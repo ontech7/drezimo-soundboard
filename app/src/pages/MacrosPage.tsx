@@ -387,6 +387,13 @@ export function MacrosPage({ status, guide, onGuideClose }: { status: Status; gu
           onSelection={setSelection}
           onChange={setTimeline}
           history={undoable}
+          onPlay={() => {
+            if (running) stopMacro();
+            else if (playable)
+              flush()
+                .then(() => tryMacro(item.id))
+                .catch((error) => console.error("cannot try the macro", error));
+          }}
           cursor={cursor}
           onCursor={setCursor}
           describeAction={(action) => describe(action, texts, library, targets)}

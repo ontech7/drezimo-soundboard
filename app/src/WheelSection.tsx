@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { AnchorPicker, Row, Section, Segmented, Slider, Toggle } from "./controls";
-import type { Library, PageTarget } from "./customPages";
+import { type Library, type PageTarget, pageTargets, useCustomPages, useLibrary } from "./customPages";
 import { useTexts } from "./i18n";
 import { ChevronLeft, ChevronRight } from "./icons";
 import { goneTarget, MAX_SLICES, MIN_SLICES, WHEEL_ACTIONS } from "./knob";
-import type { Macro } from "./macros";
+import { type Macro, useMacros } from "./macros";
 import { SearchSelect } from "./SearchSelect";
 import { type PressAction, type SettingsView, saveSettings, type WheelSettings } from "./settings";
 import type { Status } from "./status";
@@ -13,10 +13,43 @@ import { WheelPicture, wheelSlice } from "./WheelPicture";
 
 type Kind = "page" | "action" | "macro";
 
+const GESTURES = ["turn", "holdTurn", "tap", "doubleTap", "longPress"] as const;
+
+/** The Drezimo page's Wheel tab: the wheel to make, and which knob gesture opens it, if any */
+export function WheelTab(props: { settings: SettingsView; status: Status; onOpenKnob: () => void }) {
+  const { settings } = props;
+  const texts = useTexts();
+  const words = texts.knobTab.wheel;
+  const library = useLibrary();
+  const [pages] = useCustomPages();
+  const [macros] = useMacros();
+  const targets = pageTargets(pages ?? [], library, settings.shownPages, texts);
+  const opening = GESTURES.filter((gesture) => settings.knob[gesture].action === "wheel").map(
+    (gesture) => texts.knobTab.gestures[gesture]
+  );
+  return (
+    <>
+      <div className={opening.length ? "notice" : "notice warning"}>
+        <span className={opening.length ? "dot ok" : "dot warning"} />
+        <p>
+          <strong>{opening.length ? words.openedBy(opening.join(", ").toLowerCase()) : words.notOpened}</strong>
+          <span className="muted">{opening.length ? words.openedByText : words.notOpenedText}</span>
+        </p>
+        <div className="notice-actions">
+          <button type="button" className={opening.length ? "button secondary" : "button"} onClick={props.onOpenKnob}>
+            {words.toKnob}
+          </button>
+        </div>
+      </div>
+      <WheelSection settings={settings} status={props.status} targets={targets} macros={macros} library={library} />
+    </>
+  );
+}
+
 const kindOf = (slice: PressAction): Kind => (slice.action === "page" ? "page" : slice.action === "macro" ? "macro" : "action");
 
-/** The action wheel's slices and its look on the screen, in the Knob tab, once a gesture opens it */
-export function WheelSection(props: {
+/** The action wheel's slices and its look on the screen */
+function WheelSection(props: {
   settings: SettingsView;
   status: Status;
   targets: PageTarget[];

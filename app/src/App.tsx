@@ -7,7 +7,7 @@ import { BoardPage, type BoardTab } from "./pages/BoardPage";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { MacrosPage } from "./pages/MacrosPage";
-import { OverlayPage } from "./pages/OverlayPage";
+import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
 import { DisplayButton } from "./DisplayPreview";
@@ -32,6 +32,9 @@ export default function App() {
   const view = useBoardView();
   const [page, setPage] = useState<PageId>("soundboard");
   const [boardTab, setBoardTab] = useState<BoardTab>("pad");
+  const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
+  // The style meter just found: a toast leads to it for a while
+  const [styleFound, setStyleFound] = useState(false);
   // A page of the user's own to open in the Pages editor, from the Soundboard page
   const [editing, setEditing] = useState<string | null>(null);
   // Until opened or closed here, the tour shows while not seen yet: at the first start, in the first frame
@@ -57,6 +60,12 @@ export default function App() {
   const newsVersion = newsAgain ?? (fresh && news ? news.version : null);
   let newsShown = null;
   if (newsVersion && !tourShown) newsShown = newsAgain ? newsOfLine(newsAgain, language) : fresh;
+
+  useEffect(() => {
+    if (!styleFound) return;
+    const timer = setTimeout(() => setStyleFound(false), HINT_TIME * 2);
+    return () => clearTimeout(timer);
+  }, [styleFound]);
 
   // The hint waits for the news to close, so it is seen
   const hintShown = hint && !newsShown;
@@ -134,6 +143,7 @@ export default function App() {
               shownPages={settings.shownPages}
               pressAgainByMode={settings.pressAgainByMode}
               singleStop={status.singleSoundStop}
+              preview={{ playing: status.previewing, possible: status.voicemod.state === "connected" }}
               onOpenMacros={() => open("macros")}
             />
           )}
@@ -156,10 +166,16 @@ export default function App() {
               onOpenPages={() => open("pages")}
             />
           )}
-          {shown === "overlay" && <OverlayPage settings={settings} status={status} />}
+          {shown === "overlay" && <OverlayPage settings={settings} status={status} tab={overlayTab} onTab={setOverlayTab} />}
           {shown === "diagnostics" && <DiagnosticsPage status={status} activity={activity} />}
           {shown === "settings" && (
-            <SettingsPage settings={settings} status={status} onTour={() => setTour(true)} onNews={setNewsAgain} />
+            <SettingsPage
+              settings={settings}
+              status={status}
+              onTour={() => setTour(true)}
+              onNews={setNewsAgain}
+              onStyleFound={() => setStyleFound(true)}
+            />
           )}
         </main>
       </div>
@@ -185,7 +201,22 @@ export default function App() {
           }}
         />
       )}
-      {hintShown && (
+      {styleFound && (
+        <div className="toast style-found" role="status">
+          {texts.styleMeter.found}
+          <button
+            type="button"
+            onClick={() => {
+              setStyleFound(false);
+              setOverlayTab("style");
+              open("overlay");
+            }}
+          >
+            {texts.styleMeter.open}
+          </button>
+        </div>
+      )}
+      {hintShown && !styleFound && (
         <div className="toast" role="status">
           {texts.tour.later}
           <button

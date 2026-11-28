@@ -10,6 +10,7 @@ use crate::firmware::{self, FirmwareUpdate, Updater};
 use crate::last_page;
 use crate::macros::{Macro, MacrosState};
 use crate::overlay::display::{Control, DisplayLook, DisplayUpdate, Touch};
+use crate::overlay::style::{StyleLook, StyleUpdate};
 use crate::overlay::{self, Look, OverlayUpdate};
 use crate::pictures::Pictures;
 use crate::protocol::{self, BUTTON_COUNT, BoardMessage, DisplaySettings, PAD_COUNT};
@@ -46,6 +47,16 @@ enum Input {
         pressed: bool,
     },
     Key(u8),
+    /// The Pages editor's preview of a sound, at the pad's volume or Voicemod's
+    PreviewSound {
+        id: String,
+        volume: Option<u8>,
+    },
+    PreviewVolume(Option<u8>),
+    StopPreview,
+    /// The style meter's pictures changed, or its preview asked for
+    StylePictures,
+    StyleDemo,
     /// The notice's Hear them again
     HearAgain,
     /// A sound's mode changed in Voicemod from the Pages editor
@@ -110,6 +121,8 @@ pub struct Status {
     pub muted_play: Option<MutedBy>,
     /// Voicemod's bridge was found: a pad can stop a single sound
     pub single_sound_stop: bool,
+    /// The sound the Pages editor previews, while it plays
+    pub previewing: Option<String>,
 }
 
 #[tauri::command]
@@ -186,6 +199,8 @@ pub fn start(app: AppHandle) {
     app.state::<Pictures>().connect(voicemod.clone());
     let overlay = overlay::start(&app);
     let settings = app.state::<SettingsState>().get();
+    let style = overlay::style::start(&app, style_look(&settings));
+    let _ = style.send(StyleUpdate::Pictures(crate::style_pictures::load(&app)));
     let display = overlay::display::start(&app, settings.language.texts(), settings.overlay.screen);
     thread::spawn(move || {
         let outputs = Outputs {
@@ -193,6 +208,7 @@ pub fn start(app: AppHandle) {
             voicemod,
             overlay,
             display,
+            style,
         };
         run(&app, &received, &firmware_inputs, &outputs);
     });
@@ -205,6 +221,8 @@ struct Outputs {
     overlay: Sender<OverlayUpdate>,
     /// The display on the PC screen
     display: Sender<DisplayUpdate>,
+    /// The style meter on the PC screen
+    style: Sender<StyleUpdate>,
 }
 
 fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input>, outputs: &Outputs) {
@@ -213,6 +231,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
         voicemod,
         overlay,
         display,
+        style,
     } = outputs;
     let mut settings = app.state::<SettingsState>().get();
     let mut controller = Controller::new(settings.language.texts());
@@ -220,6 +239,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
     controller.set_knob(settings.knob.clone(), Instant::now());
     controller.set_wheel(settings.wheel.clone());
     controller.set_screen_display(settings.screen_display.clone());
+    controller.set_style(settings.style.on());
     // Whether Drezimo's display shows on the PC screen, as the controller last said
     let mut display_shown = false;
     controller.set_shown_pages(settings.shown_pages.clone());
@@ -350,6 +370,8 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 let _ = display.send(DisplayUpdate::Screen(new.overlay.screen.clone()));
                 controller.set_screen_display(new.screen_display.clone());
                 let _ = display.send(DisplayUpdate::Look(screen_look(&new, display_shown)));
+                controller.set_style(new.style.on());
+                let _ = style.send(StyleUpdate::Look(style_look(&new)));
                 if new.led_brightness != settings.led_brightness {
                     board.send(brightness_message(led_brightness(&new, tester.is_some())));
                 }
@@ -391,6 +413,15 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 // A click: pressed and let go at once
                 window_touch(display, Touch::Press(Control::Key(index), true));
                 window_touch(display, Touch::Press(Control::Key(index), false));
+            }
+            Some(Input::PreviewSound { id, volume }) => controller.preview_sound(&id, volume, now),
+            Some(Input::PreviewVolume(volume)) => controller.set_preview_volume(volume),
+            Some(Input::StopPreview) => controller.stop_preview(now),
+            Some(Input::StylePictures) => {
+                let _ = style.send(StyleUpdate::Pictures(crate::style_pictures::load(app)));
+            }
+            Some(Input::StyleDemo) => {
+                let _ = style.send(StyleUpdate::Demo);
             }
             Some(Input::HearAgain) => controller.hear_sounds_again(),
             Some(Input::SoundMode { id, mode }) => controller.set_sound_mode(&id, mode),
@@ -459,6 +490,9 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                     let _ = overlay.send(OverlayUpdate::Content(shown));
                 }
                 Output::Overrides(kept) => crate::sound_overrides::save(app, &kept),
+                Output::Style(shown) => {
+                    let _ = style.send(StyleUpdate::Shown(shown));
+                }
                 Output::ScreenDisplay(shown) => {
                     display_shown = shown;
                     let _ = display.send(DisplayUpdate::Look(screen_look(&settings, shown)));
@@ -514,6 +548,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
         status.page = controller.page();
         status.loaded = controller.soundboards_loaded();
         status.running_macro = controller.macro_progress();
+        status.previewing = controller.previewing().map(str::to_string);
         status.voicemod_log = controller.follows_log();
         status.muted_play = controller.played_while_muted();
         status.firmware_update = updater.state();
@@ -585,6 +620,15 @@ fn led_brightness(settings: &Settings, testing: bool) -> u8 {
         settings.led_brightness.min(TEST_BRIGHTNESS)
     } else {
         settings.led_brightness
+    }
+}
+
+/// On the overlay's screen
+fn style_look(settings: &Settings) -> StyleLook {
+    StyleLook {
+        anchor: settings.style.anchor,
+        size: f32::from(settings.style.size) / 100.0,
+        screen: settings.overlay.screen.clone(),
     }
 }
 
@@ -688,6 +732,61 @@ pub fn press_pad(app: AppHandle, index: u8, pressed: bool) {
     if index < PAD_COUNT {
         send(&app, Input::Pad { index, pressed });
     }
+}
+
+/// A picture for a rank of the style meter, trimmed and cleaned by the window
+#[tauri::command]
+pub fn set_style_picture(
+    app: AppHandle,
+    rank: usize,
+    width: usize,
+    height: usize,
+    rgba: String,
+    png: String,
+) -> Result<(), String> {
+    crate::style_pictures::save(&app, rank, width, height, &rgba, &png)?;
+    send(&app, Input::StylePictures);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clear_style_picture(app: AppHandle, rank: usize) {
+    crate::style_pictures::clear(&app, rank);
+    send(&app, Input::StylePictures);
+}
+
+#[tauri::command]
+pub fn style_pictures(app: AppHandle) -> Vec<Option<String>> {
+    crate::style_pictures::previews(&app)
+}
+
+#[tauri::command]
+pub fn preview_style(app: AppHandle) {
+    send(&app, Input::StyleDemo);
+}
+
+/// `volume`: the pad's own, in percent
+#[tauri::command]
+pub fn preview_sound(app: AppHandle, id: String, volume: Option<u8>) {
+    if id.len() <= crate::custom_pages::MAX_ID {
+        send(
+            &app,
+            Input::PreviewSound {
+                id,
+                volume: volume.map(|percent| percent.min(100)),
+            },
+        );
+    }
+}
+
+#[tauri::command]
+pub fn set_preview_volume(app: AppHandle, volume: Option<u8>) {
+    send(&app, Input::PreviewVolume(volume.map(|percent| percent.min(100))));
+}
+
+#[tauri::command]
+pub fn stop_preview(app: AppHandle) {
+    send(&app, Input::StopPreview);
 }
 
 /// For good, in Voicemod, as its own window changes it

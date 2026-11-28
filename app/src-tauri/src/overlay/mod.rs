@@ -4,6 +4,7 @@
 
 pub mod display;
 mod draw;
+pub mod style;
 mod text;
 mod wheel;
 

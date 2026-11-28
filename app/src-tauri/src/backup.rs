@@ -772,6 +772,11 @@ mod tests {
                 only_mine: true,
                 ..Default::default()
             },
+            style: crate::settings::StyleSettings {
+                found: true,
+                enabled: true,
+                ..Default::default()
+            },
         }
     }
 

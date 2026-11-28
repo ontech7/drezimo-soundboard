@@ -23,6 +23,8 @@ mod report;
 mod settings;
 mod sound_overrides;
 mod soundboard;
+mod style;
+mod style_pictures;
 mod tour;
 mod tray;
 mod updates;
@@ -68,6 +70,13 @@ pub fn run() {
             device::display_frame,
             device::board_view,
             device::press_pad,
+            device::preview_sound,
+            device::set_style_picture,
+            device::clear_style_picture,
+            device::style_pictures,
+            device::preview_style,
+            device::set_preview_volume,
+            device::stop_preview,
             device::press_key,
             device::hear_sounds_again,
             device::set_sound_mode,

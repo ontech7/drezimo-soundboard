@@ -13,12 +13,18 @@ import { type Library, type Rgb, rgb, SOUND_COLOUR } from "../customPages";
 import { type Texts, useTexts } from "../i18n";
 import { PlusIcon, RedoIcon, TrashIcon, UndoIcon } from "../icons";
 import {
+  allOf,
+  type Copied,
+  copiedLength,
+  copiedOf,
   contains,
   cutsOthers,
   duplicatedAll,
   edgesOf,
+  fits,
   type Item,
   movedAll,
+  pasted,
   removedAll,
   SNAP,
   snapped,
@@ -65,6 +71,13 @@ const MENU_HEIGHT = 400;
 const SNAP_REACH = 8;
 /** The arrow keys move this much, with Shift ten times as much, in milliseconds */
 const NUDGE = 100;
+/** How long the bar tells what a shortcut did */
+const TOLD_TIME = 1800;
+/** A selecting rectangle near the scroller's edge scrolls it this much at each move, in pixels */
+const EDGE_SCROLL = 24;
+
+/** What Ctrl+C or Ctrl+X took, for Ctrl+V in this macro or another one, while the window is open; the guide's own */
+const clipboards = new Map<string, Copied>();
 
 interface Described {
   title: string;
@@ -100,6 +113,18 @@ interface Props {
   actionChoices?: ActionChoice[];
   /** Undo and redo, where the editor keeps a history */
   history?: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
+  /** Space: Try, or Stop while it runs */
+  onPlay?: () => void;
+  /** Time lines that share what is copied: the guide's sample sounds never reach a real macro */
+  clipboard?: string;
+}
+
+/** The rectangle being drawn to select, in the canvas' pixels */
+interface Marquee {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -235,7 +260,84 @@ export function MacroTimeline(props: Props) {
     clips: props.timeline.clips.map((clip, i) => (i === index ? change(clip) : clip)),
   });
 
+  // What the last shortcut did, for a moment in the bar
+  const [told, setTold] = useState<string | null>(null);
+  useEffect(() => {
+    if (!told) return;
+    const timer = setTimeout(() => setTold(null), TOLD_TIME);
+    return () => clearTimeout(timer);
+  }, [told]);
+
+  const scope = props.clipboard ?? "macros";
+  const clipboard = clipboards.get(scope) ?? null;
+  const copy = (items: Item[]) => {
+    clipboards.set(scope, copiedOf(props.timeline, items));
+    setTold(texts.copiedCount(items.length));
+  };
+  const cut = (items: Item[]) => {
+    clipboards.set(scope, copiedOf(props.timeline, items));
+    props.onChange(removedAll(props.timeline, items));
+    onSelection([]);
+    setTold(texts.cutCount(items.length));
+  };
+  /** At `at`, the cursor then after the pasted block, so that pasting again lines them up */
+  const paste = (at: number, track: number | null) => {
+    if (!clipboard) return;
+    if (!fits(props.timeline, clipboard)) {
+      setTold(clipboard.clips.length ? texts.tooManyClips : texts.tooManyActions);
+      return;
+    }
+    // On the track pointed at, the block keeping its own tracks below it, as far down as there are tracks
+    const tracks = clipboard.clips.map((clip) => clip.track);
+    const top = Math.min(...tracks);
+    const to = track === null ? top : Math.min(track, MAX_TRACKS - 1 - (Math.max(...tracks) - top));
+    const moved =
+      clipboard.clips.length === 0
+        ? clipboard
+        : { ...clipboard, clips: clipboard.clips.map((clip) => ({ ...clip, track: clip.track - top + to })) };
+    const done = pasted(props.timeline, moved, at, library);
+    props.onChange(done.timeline);
+    onSelection(done.items);
+    onCursor(Math.min(MAX_AT, at + copiedLength(clipboard, library)));
+  };
+
+  /** Ctrl or Cmd with a key: true when it is one of the time line's */
+  const shortcut = (key: string): boolean => {
+    const some = selection.length > 0;
+    switch (key) {
+      case "a":
+        onSelection(allOf(props.timeline));
+        return true;
+      case "d":
+        if (some && fits(props.timeline, copiedOf(props.timeline, selection))) duplicate(selection);
+        else if (some) setTold(texts.tooManyToCopy);
+        return true;
+      case "c":
+        if (some) copy(selection);
+        return true;
+      case "x":
+        if (some) cut(selection);
+        return true;
+      case "v":
+        paste(cursor, null);
+        return true;
+      default:
+        return false;
+    }
+  };
+
   const keys = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && shortcut(event.key.toLowerCase())) {
+      event.preventDefault();
+      root.current?.focus({ preventScroll: true });
+      return;
+    }
+    // On the time line itself: a clip focused from the keyboard takes Space to be selected
+    if (event.key === " " && event.target === root.current && props.onPlay) {
+      event.preventDefault();
+      if (!event.repeat) props.onPlay();
+      return;
+    }
     if (selection.length === 0) return;
     if (event.key === "Escape") {
       onSelection([]);
@@ -261,6 +363,65 @@ export function MacroTimeline(props: Props) {
     props.onChange(movedAll(props.timeline, selection, move[0], move[1]));
     // A clip moved to another track is drawn anew: the keys stay with the time line
     root.current?.focus({ preventScroll: true });
+  };
+
+  // A rectangle drawn from an empty spot of a track selects what it touches; Shift adds to the selection
+  const [marquee, setMarquee] = useState<Marquee | null>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const select = (event: ReactPointerEvent) => {
+    if (event.target !== event.currentTarget || event.button !== 0) return;
+    const area = canvas.current;
+    const scrolling = scroller.current;
+    if (!area || !scrolling) return;
+    event.preventDefault();
+    root.current?.focus({ preventScroll: true });
+    const before = event.shiftKey ? selection : [];
+    const start = { x: event.clientX, y: event.clientY };
+    const local = (clientX: number, clientY: number) => {
+      const box = area.getBoundingClientRect();
+      return { x: clamp(clientX - box.left, 0, box.width), y: clamp(clientY - box.top, 0, box.height) };
+    };
+    const from = local(start.x, start.y);
+    let moved = false;
+    let last = start;
+    const update = () => {
+      const to = local(last.x, last.y);
+      const rect = {
+        x: Math.min(from.x, to.x),
+        y: Math.min(from.y, to.y),
+        width: Math.abs(to.x - from.x),
+        height: Math.abs(to.y - from.y),
+      };
+      setMarquee(rect);
+      const box = area.getBoundingClientRect();
+      const hits = touched(area, {
+        left: box.left + rect.x,
+        top: box.top + rect.y,
+        right: box.left + rect.x + rect.width,
+        bottom: box.top + rect.y + rect.height,
+      });
+      onSelection([...before, ...hits.filter((hit) => !contains(before, hit))]);
+    };
+    const onMove = (next: PointerEvent) => {
+      last = { x: next.clientX, y: next.clientY };
+      if (!moved && Math.abs(last.x - start.x) + Math.abs(last.y - start.y) < 3) return;
+      moved = true;
+      const edges = scrolling.getBoundingClientRect();
+      if (last.x > edges.right - EDGE_SCROLL) scrolling.scrollLeft += EDGE_SCROLL;
+      else if (last.x < edges.left + EDGE_SCROLL) scrolling.scrollLeft -= EDGE_SCROLL;
+      update();
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setMarquee(null);
+      // A plain click on an empty spot lets go of the selection
+      if (!moved && !event.shiftKey) onSelection([]);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   // The right-click menu: on a clip or an action what can be done to it, elsewhere on a track what can be added there
@@ -291,6 +452,7 @@ export function MacroTimeline(props: Props) {
     const above = event.clientY - (frame?.top ?? 0);
     const up = below < MENU_HEIGHT && above > below;
     setMenu({
+      paste: clipboard !== null,
       x: event.clientX - box.left,
       y: event.clientY - box.top,
       width: box.width,
@@ -327,9 +489,11 @@ export function MacroTimeline(props: Props) {
         <span className="muted">
           {running
             ? texts.stepOf(running.step, running.steps)
-            : selection.length > 1
-              ? texts.selectedCount(selection.length)
-              : texts.timelineLength(texts.secondsOf(timelineLength(timeline, library)))}
+            : told
+              ? told
+              : selection.length > 1
+                ? texts.selectedCount(selection.length)
+                : texts.timelineLength(texts.secondsOf(timelineLength(timeline, library)))}
         </span>
         <span className="spacer" />
         {history && (
@@ -376,7 +540,7 @@ export function MacroTimeline(props: Props) {
           </div>
         </div>
         <div className="mt-scroller" ref={scroller}>
-          <div className="mt-canvas" style={{ width }} onContextMenu={openMenu}>
+          <div className="mt-canvas" ref={canvas} style={{ width }} onContextMenu={openMenu}>
             <Ruler
               shown={shown}
               zoom={zoom}
@@ -385,14 +549,7 @@ export function MacroTimeline(props: Props) {
               onPick={(pixels) => onCursor(clamp(snapped(millisAt(pixels), 0, [], 0), 0, MAX_AT))}
             />
             {Array.from({ length: tracks }, (_, track) => (
-              <div
-                key={track}
-                className="mt-lane"
-                data-track={track}
-                style={{ height: LANE }}
-                // A click on the empty track lets go of the selection
-                onPointerDown={(event) => event.target === event.currentTarget && event.button === 0 && onSelection([])}
-              >
+              <div key={track} className="mt-lane" data-track={track} style={{ height: LANE }} onPointerDown={select}>
                 {timeline.clips.map((clip, index) =>
                   clip.track === track ? (
                     <ClipBlock
@@ -456,11 +613,7 @@ export function MacroTimeline(props: Props) {
                 )}
               </div>
             ))}
-            <div
-              className="mt-lane actions"
-              style={{ height: ACTION_LANE }}
-              onPointerDown={(event) => event.target === event.currentTarget && event.button === 0 && onSelection([])}
-            >
+            <div className="mt-lane actions" style={{ height: ACTION_LANE }} onPointerDown={select}>
               {timeline.actions.map((action, index) => {
                 const shown = props.describeAction(action);
                 const item: Item = { kind: "action", index };
@@ -483,6 +636,13 @@ export function MacroTimeline(props: Props) {
               })}
             </div>
             <div className="mt-cursor" style={{ left: x(cursor) }} aria-hidden="true" />
+            {marquee && (
+              <div
+                className="mt-marquee"
+                style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
+                aria-hidden="true"
+              />
+            )}
             {playhead !== null && <div className="mt-playhead" style={{ left: x(playhead) }} aria-hidden="true" />}
           </div>
         </div>
@@ -500,6 +660,9 @@ export function MacroTimeline(props: Props) {
             onSelection([{ kind: "action", index: props.timeline.actions.length }]);
           }}
           onDuplicate={duplicate}
+          onCopy={copy}
+          onCut={cut}
+          onPaste={() => paste(menu.at, menu.track)}
           onDelete={(items) => {
             props.onChange(removedAll(props.timeline, items));
             onSelection([]);
@@ -524,6 +687,8 @@ interface MenuAt {
   track: number | null;
   /** What it acts on: what was clicked, or the selection it is part of; null on an empty spot */
   targets: Item[] | null;
+  /** Something copied can be pasted there: sounds go on the sound tracks only */
+  paste: boolean;
 }
 
 /** What a right click offers: duplicate or delete what it is on, else add a sound or an action at that point */
@@ -535,6 +700,9 @@ function TimelineMenu(props: {
   onAddSound: () => void;
   onAddAction: (step: Step) => void;
   onDuplicate: (items: Item[]) => void;
+  onCopy: (items: Item[]) => void;
+  onCut: (items: Item[]) => void;
+  onPaste: () => void;
   onDelete: (items: Item[]) => void;
 }) {
   const texts = useTexts();
@@ -583,9 +751,19 @@ function TimelineMenu(props: {
             onClick={run(() => props.onDuplicate(targets))}
           >
             {texts.duplicate}
+            <kbd>{texts.shortcut("D")}</kbd>
+          </button>
+          <button type="button" role="menuitem" onClick={run(() => props.onCopy(targets))}>
+            {texts.copy}
+            <kbd>{texts.shortcut("C")}</kbd>
+          </button>
+          <button type="button" role="menuitem" onClick={run(() => props.onCut(targets))}>
+            {texts.cut}
+            <kbd>{texts.shortcut("X")}</kbd>
           </button>
           <button type="button" role="menuitem" className="danger" onClick={run(() => props.onDelete(targets))}>
             {texts.deleteItem}
+            <kbd>{texts.deleteKey}</kbd>
           </button>
         </>
       ) : actions ? (
@@ -627,6 +805,12 @@ function TimelineMenu(props: {
           >
             {texts.addActionHere}…
           </button>
+          {menu.paste && (
+            <button type="button" role="menuitem" onClick={run(props.onPaste)}>
+              {texts.pasteHere}
+              <kbd>{texts.shortcut("V")}</kbd>
+            </button>
+          )}
         </>
       )}
     </div>
@@ -989,4 +1173,15 @@ export function AddToTimeline(props: {
       {props.actionMenu}
     </div>
   );
+}
+
+/** The clips and actions drawn inside the canvas that a rectangle on the screen touches */
+function touched(canvas: HTMLElement, area: { left: number; top: number; right: number; bottom: number }): Item[] {
+  const items: Item[] = [];
+  for (const element of canvas.querySelectorAll<HTMLElement>(".mt-clip, .mt-action")) {
+    const box = element.getBoundingClientRect();
+    if (box.right < area.left || box.left > area.right || box.bottom < area.top || box.top > area.bottom) continue;
+    items.push({ kind: element.classList.contains("mt-clip") ? "clip" : "action", index: Number(element.dataset.index) });
+  }
+  return items;
 }

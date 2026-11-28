@@ -3,7 +3,7 @@ import { AnchorPicker, Row, Section, Segmented, Toggle } from "../controls";
 import { useTexts } from "../i18n";
 import { type ScreenDisplaySettings, type SettingsView, saveSettings, type ShowDisplay } from "../settings";
 
-const SIZES = [2, 3];
+const SIZES = [1, 2, 3];
 const WHEN: ShowDisplay[] = ["never", "always", "onActions"];
 const ACTIONS = ["onMenu", "onVolumes", "onKnob", "onPage"] as const;
 
