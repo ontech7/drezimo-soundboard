@@ -255,12 +255,19 @@ export function PagesPage(props: PagesProps) {
     setSelected((shown) => (shown === pad ? null : page.compact && shown !== null && shown > pad ? shown - 1 : shown));
   };
 
+  // Two pads change places; on a page without gaps the pad goes in there instead, the others making room
   const move = (from: number, to: number) => {
     if (from === to) return;
     const pads = [...page.pads];
-    [pads[from], pads[to]] = [pads[to], pads[from]];
+    if (page.compact) {
+      const [moved] = pads.splice(from, 1);
+      pads.splice(to, 0, moved);
+    } else {
+      [pads[from], pads[to]] = [pads[to], pads[from]];
+    }
+    const shown = selected === null ? null : page.pads[selected];
     savePage({ ...page, pads });
-    setSelected((shown) => (shown === from ? whereNow(pads, to) : shown === to ? whereNow(pads, from) : shown));
+    setSelected(shown ? tidy({ ...page, pads }).pads.indexOf(shown) : null);
   };
 
   return (

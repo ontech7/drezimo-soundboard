@@ -3,7 +3,7 @@ import type { Language } from "../settings";
 
 /** The scenes a version's news can show (`WhatsNew.tsx`) */
 export type Scene =
-  "macroTogether" | "ledsAtRest" | "displayOnScreen" | "knobTimes" | "pagesNoGaps" | "macroSelect" | "padPreview";
+  "macroTogether" | "ledsAtRest" | "displayOnScreen" | "knobTimes" | "pagesNoGaps" | "macroSelect" | "padPreview" | "ownSounds";
 
 export interface Highlight {
   scene: Scene;
@@ -384,8 +384,76 @@ const V1_3_0: Record<Shown, Changelog> = {
   },
 };
 
+/** The 1.4.0 scene draws its own words, from the Sounds page's */
+const NO_WORDS: SceneWords = {
+  track: "",
+  loop: "",
+  stopsOthers: "",
+  mutesOthers: "",
+  overEachOther: "",
+  putBack: "",
+  solid: "",
+  breathe: "",
+  blink: "",
+  never: "",
+  always: "",
+  withActions: "",
+  seconds: () => "",
+  untilNow: "",
+  asYouSet: "",
+  startFrom: "",
+};
+
+const V1_4_0: Record<Shown, Changelog> = {
+  english: {
+    highlights: [
+      {
+        scene: "ownSounds",
+        title: "Make your own sounds",
+        text: (
+          <>
+            The new <em>Sounds</em> page records <strong>what the computer plays</strong>, a YouTube video say, your{" "}
+            <strong>microphone</strong> or both. Cut out the part you want with the yellow handles, listen to it (only you hear
+            it) and save: it goes into <strong>your soundboard in Voicemod</strong> and onto a pad in a click.
+          </>
+        ),
+      },
+    ],
+    fixes: [
+      "On a page with No empty pads, a pad dragged onto another goes in its place and the others make room, instead of the two swapping.",
+      "On a Mac, Voicemod no longer shows an error each time Drezimo starts.",
+    ],
+    words: NO_WORDS,
+  },
+  italian: {
+    highlights: [
+      {
+        scene: "ownSounds",
+        title: "Crea i tuoi suoni",
+        text: (
+          <>
+            La nuova pagina <em>Suoni</em> registra <strong>l'audio del computer</strong>, per esempio un video di YouTube, il{" "}
+            <strong>microfono</strong> o entrambi. Ritaglia il pezzo che vuoi con le maniglie gialle, ascoltalo (lo senti solo
+            tu) e salva: finisce nella <strong>tua soundboard di Voicemod</strong> e su un pad con un clic.
+          </>
+        ),
+      },
+    ],
+    fixes: [
+      "In una pagina con Niente pad vuoti, un pad trascinato su un altro prende il suo posto e gli altri gli fanno spazio, invece di scambiarsi.",
+      "Sul Mac, Voicemod non mostra più un errore a ogni avvio di Drezimo.",
+    ],
+    words: NO_WORDS,
+  },
+};
+
 /** By version, in each language the window speaks: a version without news shows only the line of its release */
-const CHANGELOGS: Record<string, Record<Shown, Changelog>> = { "1.2.0": V1_2_0, "1.2.1": V1_2_1, "1.3.0": V1_3_0 };
+const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
+  "1.2.0": V1_2_0,
+  "1.2.1": V1_2_1,
+  "1.3.0": V1_3_0,
+  "1.4.0": V1_4_0,
+};
 
 export function hasChangelog(version: string): boolean {
   return version in CHANGELOGS;

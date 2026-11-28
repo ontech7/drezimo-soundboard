@@ -82,6 +82,7 @@ fn build(app: AppHandle, label: String) {
             .on_page_load(|window, payload| {
                 if payload.event() == PageLoadEvent::Started {
                     crate::device::end_board_test(window.app_handle());
+                    crate::own_sounds::window_closed(window.app_handle());
                 }
             });
         #[cfg(target_os = "macos")]
@@ -146,8 +147,9 @@ fn close(window: &Window) {
     let _ = window.hide();
     // The page stays: it learns it was closed, rather than only hidden or minimised
     let _ = window.emit("window-closed", ());
-    // Nobody sees the test any more: the board plays again
+    // Nobody sees the test any more: the board plays again; nor the recorder, which stops listening
     crate::device::end_board_test(window.app_handle());
+    crate::own_sounds::window_closed(window.app_handle());
 
     let app = window.app_handle().clone();
     let label = window.label().to_string();

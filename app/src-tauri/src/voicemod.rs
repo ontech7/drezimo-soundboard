@@ -3,7 +3,7 @@
 
 use crate::mixer::Channel;
 use crate::soundboard::{PlaybackMode, Soundboard, Voice};
-use crate::voicemod_bridge::{Bridge, BridgeEvent};
+use crate::voicemod_bridge::{Bridge, BridgeEvent, NewSound, Refusal};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -189,6 +189,7 @@ pub enum License {
 #[derive(Clone)]
 pub struct Voicemod {
     requests: UnboundedSender<Request>,
+    bridge: Bridge,
 }
 
 impl Voicemod {
@@ -217,8 +218,8 @@ impl Voicemod {
                 BridgeEvent::SoundLengths(lengths) => VoicemodEvent::SoundLengths(lengths),
             })
         });
-        tauri::async_runtime::spawn(keep_connected(outgoing, move |event| on_event(event), bridge));
-        Self { requests }
+        tauri::async_runtime::spawn(keep_connected(outgoing, move |event| on_event(event), bridge.clone()));
+        Self { requests, bridge }
     }
 
     /// Sends a request to Voicemod. Dropped if Voicemod is not connected.
@@ -227,11 +228,46 @@ impl Voicemod {
         let _ = self.requests.send(request);
     }
 
+    /// Adds a sound to one of the user's own soundboards, through the bridge: its id in Voicemod. The soundboards are
+    /// read again, so that the new sound shows everywhere.
+    pub async fn add_sound(&self, sound: NewSound) -> Result<String, Refusal> {
+        let added = self.bridge.add_sound(sound).await;
+        if added.is_ok() {
+            self.send(Request::ReadSoundboards);
+        }
+        added
+    }
+
+    pub async fn remove_sound(&self, sound: &str, soundboard: &str) -> Result<(), Refusal> {
+        let removed = self.bridge.remove_sound(sound, soundboard).await;
+        self.send(Request::ReadSoundboards);
+        removed
+    }
+
+    pub async fn make_soundboard(&self, name: &str) -> Result<String, Refusal> {
+        let made = self.bridge.make_soundboard(name).await;
+        if made.is_ok() {
+            self.send(Request::ReadSoundboards);
+        }
+        made
+    }
+
+    /// Whether sounds can be added and removed now: through the bridge only
+    pub fn takes_sounds(&self) -> bool {
+        self.bridge.is_there()
+    }
+
     /// No connection: the requests go to the receiver returned.
     #[cfg(test)]
     pub fn unconnected() -> (Self, UnboundedReceiver<Request>) {
         let (requests, sent) = mpsc::unbounded_channel();
-        (Self { requests }, sent)
+        (
+            Self {
+                requests,
+                bridge: Bridge::absent(),
+            },
+            sent,
+        )
     }
 }
 

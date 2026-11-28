@@ -13,6 +13,7 @@ mod macros;
 mod mixer;
 mod news;
 mod overlay;
+mod own_sounds;
 #[cfg(target_os = "macos")]
 mod picoboot;
 mod pictures;
@@ -120,6 +121,20 @@ pub fn run() {
             news::news,
             news::dismiss_news,
             overlay::screens,
+            own_sounds::recording_devices,
+            own_sounds::open_recorder,
+            own_sounds::set_recorder_gain,
+            own_sounds::start_recording,
+            own_sounds::stop_recording,
+            own_sounds::close_recorder,
+            own_sounds::close_sound,
+            own_sounds::own_sounds,
+            own_sounds::sound_peaks,
+            own_sounds::sound_audio,
+            own_sounds::save_own_sound,
+            own_sounds::send_own_sound,
+            own_sounds::delete_own_sound,
+            own_sounds::export_own_sound,
             updates::update_state,
             updates::check_for_updates,
             updates::install_update,
@@ -142,6 +157,7 @@ pub fn run() {
             app.manage(custom_pages::load(app.handle()));
             app.manage(macros::load(app.handle()));
             app.manage(news::load(app.handle()));
+            app.manage(own_sounds::load(app.handle()));
             tray::create(app.handle())?;
             device::start(app.handle().clone());
             // A build made here does not replace itself with a published one

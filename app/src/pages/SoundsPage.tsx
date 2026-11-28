@@ -1,0 +1,489 @@
+import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState } from "react";
+import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
+import { useDismiss } from "../dismiss";
+import { type Texts, useTexts } from "../i18n";
+import { DotsIcon, EditIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
+import { drawPeaks, type OwnSound, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import type { Status } from "../status";
+import { Dialog } from "./PadPicker";
+import { SoundEditor } from "./SoundEditor";
+import { SoundRecorder } from "./SoundRecorder";
+
+type View = { kind: "list" } | { kind: "record" } | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string };
+
+const TOAST_TIME = 4000;
+
+export function SoundsPage({ status }: { status: Status }) {
+  const all = useTexts();
+  const texts = all.sounds;
+  const sounds = useOwnSounds();
+  const library = useLibrary();
+  const [pages, savePages] = useCustomPages();
+  const [view, setView] = useState<View>({ kind: "list" });
+  const [placing, setPlacing] = useState<string | null>(null);
+  // Just saved for Voicemod: once it is there, the pad picker opens, or a toast says so
+  const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const voicemodOpen = status.voicemod.state === "connected";
+  const ownSoundboard = library?.soundboards.find((soundboard) => soundboard.custom) ?? null;
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), TOAST_TIME);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // What was waiting to be sent before going on a pad, once it is there or could not go. Until the sending starts, the
+  // list may still show the sound as it was saved
+  useEffect(() => {
+    const sound = sounds?.find((one) => one.id === waiting?.id);
+    if (!waiting || !sound || sound.sending) return;
+    if (sound.failure) {
+      setWaiting(null);
+    } else if (sound.pending) {
+      setWaiting(null);
+      setToast(texts.toasts.pending);
+    } else if (sound.voicemod && !sound.outdated) {
+      setWaiting(null);
+      if (waiting.onPad) setPlacing(sound.id);
+      else setToast(texts.toasts.inVoicemod(sound.name));
+    }
+  }, [sounds, waiting, texts]);
+
+  if (view.kind === "record") {
+    return (
+      <SoundRecorder
+        onBack={() => setView({ kind: "list" })}
+        onRecorded={(recorded, sources: Sources) =>
+          setView({ kind: "edit", sound: null, recorded, name: texts.editor.names[sources] })
+        }
+      />
+    );
+  }
+
+  if (view.kind === "edit") {
+    return (
+      <SoundEditor
+        sound={view.sound}
+        recorded={view.recorded}
+        name={view.name}
+        voicemod={{ open: voicemodOpen, soundboard: ownSoundboard?.name ?? null }}
+        onBack={() => setView({ kind: "list" })}
+        onRecordAgain={view.sound ? undefined : () => setView({ kind: "record" })}
+        onSaved={(id, toVoicemod, onPad) => {
+          setView({ kind: "list" });
+          if (!toVoicemod) setToast(texts.toasts.saved);
+          else setWaiting({ id, onPad });
+        }}
+      />
+    );
+  }
+
+  const placingSound = sounds?.find((sound) => sound.id === placing && sound.voicemod);
+  const deletingSound = sounds?.find((sound) => sound.id === deleting);
+
+  return (
+    <div className="sounds-view">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>{all.nav.sounds}</h1>
+          <p className="muted">{texts.intro}</p>
+        </div>
+        {sounds && sounds.length > 0 && (
+          <div className="page-tools">
+            <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+              <PlusIcon />
+              {texts.newSound}
+            </button>
+          </div>
+        )}
+      </header>
+
+      {sounds && sounds.length === 0 && (
+        <section className="card sounds-empty">
+          <p className="status-title">{texts.empty}</p>
+          <p className="muted">{texts.emptyText}</p>
+          <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+            <PlusIcon />
+            {texts.newSound}
+          </button>
+        </section>
+      )}
+
+      <ul className="own-sounds">
+        {sounds?.map((sound) => (
+          <SoundRow
+            key={sound.id}
+            sound={sound}
+            library={library}
+            pages={pages ?? []}
+            onEdit={() => setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name })}
+            onPlace={() => setPlacing(sound.id)}
+            onDelete={() => setDeleting(sound.id)}
+            onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
+          />
+        ))}
+      </ul>
+
+      {placingSound && (
+        <PadPlacer
+          sound={placingSound}
+          pages={pages ?? []}
+          onPlace={(next, page, pad) => {
+            savePages(next);
+            setPlacing(null);
+            setToast(texts.toasts.placed(page, pad + 1));
+          }}
+          onClose={() => setPlacing(null)}
+        />
+      )}
+      {deletingSound && (
+        <DeleteDialog
+          sound={deletingSound}
+          inVoicemod={stillInVoicemod(deletingSound, library)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where a sound in Voicemod sits on the user's pages: the first pad that plays it */
+function placeOf(pages: CustomPage[], voicemodId: string): { page: string; pad: number } | null {
+  for (const page of pages) {
+    const pad = page.pads.findIndex((one) => one?.kind === "sound" && one.id === voicemodId);
+    if (pad >= 0) return { page: page.name, pad: pad + 1 };
+  }
+  return null;
+}
+
+/** Still in Voicemod: unless Voicemod's soundboards, once sent, no longer have it, as when deleted there */
+function stillInVoicemod(sound: OwnSound, library: Library | null): boolean {
+  if (!sound.voicemod) return false;
+  if (!library || library.soundboards.length === 0) return true;
+  return library.soundboards.some((soundboard) => soundboard.sounds.some((one) => one.id === sound.voicemod!.id));
+}
+
+type State = keyof Texts["sounds"]["states"];
+
+function stateOf(sound: OwnSound, inVoicemod: boolean): State {
+  if (sound.sending) return "sending";
+  if (sound.failure) return "failed";
+  if (sound.pending) return "pending";
+  if (!inVoicemod) return "here";
+  return sound.outdated ? "outdated" : "voicemod";
+}
+
+interface RowProps {
+  sound: OwnSound;
+  library: Library | null;
+  pages: CustomPage[];
+  onEdit: () => void;
+  onPlace: () => void;
+  onDelete: () => void;
+  onExported: (done: boolean) => void;
+}
+
+function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported }: RowProps) {
+  const all = useTexts();
+  const texts = all.sounds;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const player = usePlayer();
+  const [playing, setPlaying] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useDismiss<HTMLDivElement>(menuOpen, () => setMenuOpen(false));
+  const inVoicemod = stillInVoicemod(sound, library);
+  const state = stateOf(sound, inVoicemod);
+  const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
+
+  useEffect(() => {
+    if (canvas.current) drawPeaks(canvas.current, sound.peaks, "#9a9aa3");
+  }, [sound.peaks]);
+
+  const listen = async () => {
+    if (playing) {
+      player.stop();
+      setPlaying(false);
+      return;
+    }
+    try {
+      const file = await soundAudio(sound.id, sound.cut);
+      if (await player.play(file, 0, () => setPlaying(false))) setPlaying(true);
+    } catch (reason) {
+      console.error("cannot play an own sound", reason);
+    }
+  };
+
+  const send = () => invoke("send_own_sound", { id: sound.id }).catch(() => {});
+
+  const exportFile = async () => {
+    setMenuOpen(false);
+    const path = await save({
+      title: texts.exportTitle,
+      defaultPath: `${sound.name.replace(/[\\/:*?"<>|]/g, "_")}.wav`,
+      filters: [{ name: "WAV", extensions: ["wav"] }],
+    }).catch(() => null);
+    if (!path) return;
+    invoke("export_own_sound", { id: sound.id, path })
+      .then(() => onExported(true))
+      .catch(() => onExported(false));
+  };
+
+  let action = null;
+  if (state === "failed" || state === "here") {
+    action = (
+      <button type="button" className="button secondary" onClick={send}>
+        {state === "failed" ? texts.retry : texts.send}
+      </button>
+    );
+  } else if (state === "outdated") {
+    action = (
+      <button type="button" className="button secondary" onClick={send}>
+        {texts.update}
+      </button>
+    );
+  } else if (state === "voicemod") {
+    action = (
+      <button type="button" className="button secondary" onClick={onPlace}>
+        {place ? texts.onPage(place.page, place.pad) : texts.onPad}
+      </button>
+    );
+  }
+
+  const length = sound.cut.end - sound.cut.start;
+  return (
+    <li className="own-sound">
+      <button
+        type="button"
+        className={playing ? "play-round on" : "play-round"}
+        aria-label={playing ? texts.stop : texts.listen}
+        title={playing ? texts.stop : texts.listen}
+        onClick={listen}
+      >
+        {playing ? <StopIcon /> : <PlayIcon />}
+      </button>
+      <div className="own-sound-name">
+        <p>{sound.name}</p>
+        <p className="muted">
+          {texts.seconds(length)} · {made(sound.created, texts)}
+        </p>
+      </div>
+      <canvas ref={canvas} className="own-sound-wave" aria-hidden="true" />
+      <span className={`sound-state ${state}`}>
+        {state === "sending" && <i className="spinner" aria-hidden="true" />}
+        {texts.states[state]}
+      </span>
+      <div className="own-sound-actions">
+        {action}
+        <button type="button" className="icon-button" aria-label={texts.cutAgain} title={texts.cutAgain} onClick={onEdit}>
+          <EditIcon />
+        </button>
+        <div className="anchor" ref={menu}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={texts.more}
+            title={texts.more}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <DotsIcon />
+          </button>
+          {menuOpen && (
+            <div className="menu right" role="menu">
+              <button type="button" role="menuitem" onClick={exportFile}>
+                {texts.exportFile}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+              >
+                {texts.deleteSound}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {state === "failed" && sound.failure && <p className="own-sound-failure">{texts.failures[sound.failure]}</p>}
+    </li>
+  );
+}
+
+/** Today, yesterday or the date, as the window's language writes it */
+function made(created: number, texts: Texts["sounds"]): string {
+  const day = (time: number) => new Date(time).toDateString();
+  if (day(created) === day(Date.now())) return texts.today;
+  if (day(created) === day(Date.now() - 86_400_000)) return texts.yesterday;
+  return new Date(created).toLocaleDateString(document.documentElement.lang || undefined, {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+interface PlacerProps {
+  sound: OwnSound;
+  pages: CustomPage[];
+  /** The pages with the sound on its pad, and where it went */
+  onPlace: (pages: CustomPage[], page: string, pad: number) => void;
+  onClose: () => void;
+}
+
+/** Puts a sound in Voicemod on a pad of the user's own pages */
+function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
+  const texts = useTexts().sounds.picker;
+  const [pageId, setPageId] = useState(pages[0]?.id ?? "");
+  const page = pages.find((one) => one.id === pageId) ?? pages[0];
+  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: null };
+
+  // A page without gaps takes it on its first free pad
+  const placeAt = (index: number) => {
+    const placed = page.pads.map((old, i) => (i === index ? pad : old));
+    const pads = page.compact ? closedUp(placed) : placed;
+    onPlace(
+      pages.map((one) => (one.id === page.id ? { ...one, pads } : one)),
+      page.name,
+      pads.indexOf(pad)
+    );
+  };
+
+  return (
+    <Dialog
+      label={texts.title(sound.name)}
+      title={texts.title(sound.name)}
+      subtitle={texts.text}
+      className="placer"
+      onClose={onClose}
+    >
+      <div className="dialog-body">
+        {page ? (
+          <>
+            {pages.length > 1 && (
+              <label className="placer-page">
+                {texts.page}
+                <select value={page.id} onChange={(event) => setPageId(event.target.value)} data-autofocus>
+                  {pages.map((one) => (
+                    <option key={one.id} value={one.id}>
+                      {one.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="pads placer-pads">
+              {Array.from({ length: PAD_COUNT }, (_, i) => {
+                const current = page.pads[i];
+                const currentName = current
+                  ? current.label || ("name" in current && current.name) || (current.kind === "action" ? "•" : "")
+                  : "";
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className={current ? "pad placer-pad used" : "pad placer-pad empty"}
+                    title={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
+                    aria-label={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
+                    onClick={() => placeAt(i)}
+                  >
+                    {current ? <span>{currentName}</span> : <PlusIcon />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <div className="placer-none">
+            <p className="muted">{texts.noPages}</p>
+            <button
+              type="button"
+              className="button"
+              data-autofocus
+              onClick={() => {
+                const made = emptyPage(texts.pageName);
+                made.pads[0] = pad;
+                onPlace([made], made.name, 0);
+              }}
+            >
+              {texts.makePage}
+            </button>
+          </div>
+        )}
+      </div>
+      <footer>
+        <p />
+        <button type="button" className="button secondary" onClick={onClose}>
+          {texts.later}
+        </button>
+      </footer>
+    </Dialog>
+  );
+}
+
+/** `inVoicemod`: its copy is still there, as far as Voicemod's soundboards tell */
+function DeleteDialog({ sound, inVoicemod, onClose }: { sound: OwnSound; inVoicemod: boolean; onClose: () => void }) {
+  const texts = useTexts().sounds.deleting;
+  const [fromVoicemod, setFromVoicemod] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await invoke("delete_own_sound", { id: sound.id, fromVoicemod: fromVoicemod && inVoicemod });
+      onClose();
+    } catch (reason) {
+      setError(reason === "voicemodAway" ? texts.voicemodAway : texts.refused);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      label={texts.title(sound.name)}
+      title={texts.title(sound.name)}
+      subtitle={texts.text}
+      className="compact"
+      onClose={onClose}
+    >
+      <div className="dialog-body">
+        {inVoicemod && (
+          <label className="check-row">
+            <input type="checkbox" checked={fromVoicemod} onChange={(event) => setFromVoicemod(event.target.checked)} />
+            <span>
+              {texts.alsoVoicemod}
+              <small>{texts.alsoVoicemodText}</small>
+            </span>
+          </label>
+        )}
+        {error && (
+          <p className="recorder-note failed" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <footer>
+        <p />
+        <button type="button" className="button secondary" onClick={onClose}>
+          {texts.cancel}
+        </button>
+        <button type="button" className="button danger" disabled={busy} onClick={confirm} data-autofocus>
+          {texts.confirm}
+        </button>
+      </footer>
+    </Dialog>
+  );
+}

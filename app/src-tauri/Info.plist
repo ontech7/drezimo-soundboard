@@ -5,6 +5,11 @@
 	<!-- A menu bar app. Without it, macOS puts the app back in the Dock when it is opened again while running -->
 	<key>LSUIElement</key>
 	<true/>
+	<!-- The Sounds page records the microphone and what the computer plays; translated in macos/*.lproj -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Drezimo records your microphone when you make a new sound.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Drezimo records what the computer plays when you make a new sound.</string>
 	<!-- The system's own save and open dialogs speak the system's language when it is one of these -->
 	<key>CFBundleLocalizations</key>
 	<array>
