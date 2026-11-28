@@ -73,10 +73,10 @@ const ENGLISH = {
     asOverlay: "As the overlay",
     inherited: "At the overlay's place, beside it, at a size near it.",
     ownLook: "Its own place and size.",
-    preview: "Show it now",
+    preview: "Preview",
   },
   displayOnScreenPlace: "On the overlay's screen.",
-  displayOnScreenSize: "Each dot of the display 2 or 3 times as big, always sharp.",
+  displayOnScreenSize: "Each dot of the display 1, 2 or 3 times as big, always sharp.",
   latestInputs: "Latest keys",
   latestInputsText:
     "Below the display, what Drezimo sent: in amber the keys still held, → ← the knob's steps. In grey, what came from this window.",
@@ -129,7 +129,24 @@ const ENGLISH = {
   alsoStopsOthers: "also stops the other sounds",
   ownChoices: (count: number) => `Pads with a choice of their own: ${count}`,
   seeInPages: "See in Pages",
-  boardTabs: { pad: "Pads", knob: "Knob", pages: "Pages", leds: "LEDs and display" },
+  boardTabs: { pad: "Pads", knob: "Knob", wheel: "Action wheel", pages: "Pages", leds: "LEDs and display" },
+  overlayTabs: { sounds: "Page sounds", display: "Drezimo's display", style: "Style" },
+  styleMeter: {
+    found: "You found the style meter: chain different sounds to climb from D to SSS.",
+    open: "Open it",
+    title: "Style meter",
+    text: "Sounds played one after another, each a different one, fill the bar and climb the rank from D to SSS. The same sound again is worth little, a pause empties the bar.",
+    show: "Show the rank",
+    showText: "On the screen, above the other windows, while you play.",
+    screenText: "On the overlay's screen.",
+    pictures: "Rank pictures",
+    picturesText:
+      "The app draws its own letters. Choose a picture of yours for any rank: the app cuts away its margins and a black background by itself.",
+    choose: "Choose…",
+    change: "Change…",
+    remove: "Remove",
+    failed: "That picture cannot be used: try a PNG or a JPEG.",
+  },
   shownPagesTab: {
     title: "Pages on Drezimo",
     text: "Drezimo shows your own pages first, then these from Voicemod. Turn off the ones you never use: the knob and the page keys skip them.",
@@ -204,7 +221,8 @@ const ENGLISH = {
     peekHint: "Hold the knob and press a pad to read its name.",
     wheelHeld: "Turn to a slice and let go: at the centre, nothing happens",
     wheelPress: "Turn to a slice, then tap to do it; it closes by itself after 8 s",
-    wheelOff: "The action wheel puts your pages, actions and macros on a wheel on the screen: pick it for one of the gestures.",
+    wheelOff:
+      "The action wheel puts your pages, actions and macros on a wheel on the screen: pick it for one of the gestures, and make it in the Action wheel tab.",
     wheel: {
       title: "Action wheel",
       text: "The shortcuts a knob gesture opens on the screen, around Drezimo's logo.",
@@ -225,8 +243,13 @@ const ENGLISH = {
       inherited: (anchor: string, size: number, opacity: number) =>
         `Now ${anchor}, ${size} % big, ${opacity} % opaque: it follows the overlay's settings.`,
       ownLook: "The wheel has its own place, size and opacity.",
-      show: "Show it on the screen",
+      show: "Preview",
       showNeeds: "It shows while Voicemod is open.",
+      openedBy: (gestures: string) => `Opened with the knob: ${gestures}`,
+      openedByText: "Change it in the Knob tab.",
+      notOpened: "No knob gesture opens it yet",
+      notOpenedText: "Make it here, then pick Action wheel for a gesture in the Knob tab.",
+      toKnob: "Go to the knob",
     },
   },
   pressAgainNames: {
@@ -508,6 +531,11 @@ const ENGLISH = {
   change: "Change",
   clearPad: "Clear the pad",
   padOptions: "Pad options",
+  previewSound: "Preview",
+  stopPreview: "Stop the preview",
+  previewSoundHint:
+    "Plays it as this pad does, at its volume, to hear how it sounds. It goes through Voicemod: in a call, the others hear it too.",
+  previewNeedsVoicemod: "The preview needs Voicemod open, with this sound in it.",
   padVolume: "Volume on this pad",
   padVolumeVoicemods: "As in Voicemod",
   padVolumeHint:
@@ -625,6 +653,14 @@ const ENGLISH = {
   undo: MAC ? "Undo (⌘Z)" : "Undo (Ctrl+Z)",
   redo: MAC ? "Redo (⇧⌘Z)" : "Redo (Ctrl+Y)",
   selectedCount: (count: number) => `${count} selected`,
+  copy: "Copy",
+  cut: "Cut",
+  pasteHere: "Paste here",
+  copiedCount: (count: number) => (count === 1 ? "Copied" : `${count} copied`),
+  cutCount: (count: number) => (count === 1 ? "Cut" : `${count} cut`),
+  tooManyToCopy: "No room for the copies: a macro holds 50 sounds and 50 actions at most",
+  shortcut: (key: string) => (MAC ? `⌘${key}` : `Ctrl+${key}`),
+  deleteKey: MAC ? "⌫" : "Del",
   groupHint: "Drag them together, move them with the arrow keys, or right-click one",
   cutsOthers: (names: string[]) =>
     `When it starts, Voicemod stops the other sounds (its own option for this sound): it cuts ${names.join(", ")}.`,
@@ -758,10 +794,10 @@ const ENGLISH = {
       {
         title: "Several at once",
         points: [
-          "Shift+click adds a sound or an action to what is selected, or takes it out.",
+          "Shift+click adds a sound or an action to what is selected, or takes it out. Or drag from an empty spot of a track: the rectangle selects what it touches.",
           "Drag one of them and they all move together; the arrow keys move them all too.",
-          "Right-click one of them: Duplicate copies them all, Delete removes them all. The box below does the same.",
-          "A click on one of them, without dragging, keeps that one alone.",
+          `${MAC ? "⌘D" : "Ctrl+D"} puts a copy right after them; ${MAC ? "⌘C, ⌘X and ⌘V" : "Ctrl+C, Ctrl+X and Ctrl+V"} copy, cut and paste on the amber line, in this macro or another; ${MAC ? "⌘A" : "Ctrl+A"} selects everything.`,
+          "Right-click one of them for the same, and Space plays the macro or stops it.",
         ],
         tryIt: "Try it: the two sounds are selected, drag one of them.",
       },
@@ -807,15 +843,15 @@ const ENGLISH = {
       },
       {
         title: "Your pages",
-        text: "Make pages of your own and put a sound, a voice, an action or a macro on each pad, with its label, its colour and the sound's mode in Voicemod. Drag a pad below the page to clear it. Pick a pad and try.",
+        text: "Make pages of your own and put a sound, a voice, an action or a macro on each pad, with its label, its colour and the sound's mode in Voicemod. Drag a pad below the page to clear it. Pick a pad: ▶ on its corner plays it as the pad would.",
       },
       {
         title: "Macros",
-        text: "Sounds on tracks along a time line, on a single pad: one after the other or over each other, cut where you want, with their own volume, and voices, the microphone and more. At the end it can put everything back. Press Try; How it works, at the top of the section, shows it all step by step.",
+        text: `Sounds on tracks along a time line, on a single pad: one after the other or over each other, cut where you want, with their own volume, and voices, the microphone and more. At the end it can put everything back. Drag a rectangle to select several, ${MAC ? "⌘D" : "Ctrl+D"} duplicates, copy and paste work too. Press Try; How it works, at the top of the section, shows it all step by step.`,
       },
       {
         title: "Drezimo, your way",
-        text: "Choose what each knob gesture does, Voicemod's volumes and an action wheel of your shortcuts on the screen included, what a pad does when pressed again and which of Voicemod's pages Drezimo shows. On the Drezimo page, ▶ shows how each row works.",
+        text: "Choose what each knob gesture does, Voicemod's volumes and an action wheel of your shortcuts on the screen included, what a pad does when pressed again and which of Voicemod's pages Drezimo shows; the action wheel has its own tab. On the Drezimo page, ▶ shows how each row works.",
       },
       {
         title: "All set",
@@ -942,10 +978,10 @@ const ITALIAN: Texts = {
     asOverlay: "Come l'overlay",
     inherited: "Al posto dell'overlay, accanto, di grandezza simile.",
     ownLook: "Posto e grandezza suoi.",
-    preview: "Mostralo ora",
+    preview: "Anteprima",
   },
   displayOnScreenPlace: "Sullo schermo dell'overlay.",
-  displayOnScreenSize: "Ogni punto del display 2 o 3 volte più grande, sempre nitido.",
+  displayOnScreenSize: "Ogni punto del display grande 1, 2 o 3 volte, sempre nitido.",
   latestInputs: "Ultimi tasti",
   latestInputsText:
     "Sotto il display, cosa ha mandato Drezimo: in ambra i tasti ancora premuti, → ← gli scatti della manopola. In grigio, quelli dati da questa finestra.",
@@ -997,7 +1033,24 @@ const ITALIAN: Texts = {
   alsoStopsOthers: "ferma anche gli altri suoni",
   ownChoices: (count) => `Pad con una scelta loro: ${count}`,
   seeInPages: "Vedi nelle Pagine",
-  boardTabs: { pad: "Pad", knob: "Manopola", pages: "Pagine", leds: "LED e display" },
+  boardTabs: { pad: "Pad", knob: "Manopola", wheel: "Ruota delle azioni", pages: "Pagine", leds: "LED e display" },
+  overlayTabs: { sounds: "Suoni della pagina", display: "Display di Drezimo", style: "Stile" },
+  styleMeter: {
+    found: "Hai trovato il misuratore di stile: suoni diversi uno dopo l'altro ti portano da D a SSS.",
+    open: "Aprilo",
+    title: "Misuratore di stile",
+    text: "Suoni fatti partire uno dopo l'altro, ognuno diverso, riempiono la barra e fanno salire il rank da D a SSS. Lo stesso suono di nuovo vale poco, una pausa svuota la barra.",
+    show: "Mostra il rank",
+    showText: "Sullo schermo, sopra le altre finestre, mentre suoni.",
+    screenText: "Sullo schermo dell'overlay.",
+    pictures: "Immagini dei rank",
+    picturesText:
+      "L'app disegna le sue lettere. Scegli una tua immagine per qualsiasi rank: l'app toglie da sola i margini e lo sfondo nero.",
+    choose: "Scegli…",
+    change: "Cambia…",
+    remove: "Togli",
+    failed: "Questa immagine non si può usare: prova un PNG o un JPEG.",
+  },
   shownPagesTab: {
     title: "Pagine sul Drezimo",
     text: "Drezimo mostra prima le tue pagine, poi queste di Voicemod. Spegni quelle che non usi mai: la manopola e i tasti pagina le saltano.",
@@ -1072,7 +1125,8 @@ const ITALIAN: Texts = {
     peekHint: "Tieni premuta la manopola e premi un pad per leggerne il nome.",
     wheelHeld: "Gira fino a uno spicchio e lascia: al centro non succede niente",
     wheelPress: "Gira fino a uno spicchio, poi tocca per farlo; si chiude da sola dopo 8 s",
-    wheelOff: "La ruota delle azioni mette pagine, azioni e macro su una ruota sullo schermo: sceglila per uno dei gesti.",
+    wheelOff:
+      "La ruota delle azioni mette pagine, azioni e macro su una ruota sullo schermo: sceglila per uno dei gesti, e preparala nella tab Ruota delle azioni.",
     wheel: {
       title: "Ruota delle azioni",
       text: "Le scorciatoie che un gesto della manopola apre sullo schermo, intorno al logo di Drezimo.",
@@ -1093,8 +1147,13 @@ const ITALIAN: Texts = {
       inherited: (anchor, size, opacity) =>
         `Ora ${anchor}, grande ${size} %, opaca ${opacity} %: segue le impostazioni dell'overlay.`,
       ownLook: "La ruota ha posizione, grandezza e opacità sue.",
-      show: "Mostrala sullo schermo",
+      show: "Anteprima",
       showNeeds: "Si vede mentre Voicemod è aperto.",
+      openedBy: (gestures) => `Si apre con la manopola: ${gestures}`,
+      openedByText: "Lo cambi nella tab Manopola.",
+      notOpened: "Nessun gesto della manopola la apre ancora",
+      notOpenedText: "Preparala qui, poi scegli Ruota delle azioni per un gesto nella tab Manopola.",
+      toKnob: "Vai alla manopola",
     },
   },
   pressAgainNames: {
@@ -1381,6 +1440,11 @@ const ITALIAN: Texts = {
   change: "Cambia",
   clearPad: "Svuota il pad",
   padOptions: "Opzioni del pad",
+  previewSound: "Anteprima",
+  stopPreview: "Ferma l'anteprima",
+  previewSoundHint:
+    "Lo suona come fa questo pad, al suo volume, per sentire com'è. Passa da Voicemod: se sei in chiamata, lo sentono anche gli altri.",
+  previewNeedsVoicemod: "Per l'anteprima serve Voicemod aperto, con questo suono.",
   padVolume: "Volume su questo pad",
   padVolumeVoicemods: "Come in Voicemod",
   padVolumeHint:
@@ -1496,6 +1560,14 @@ const ITALIAN: Texts = {
   undo: MAC ? "Annulla (⌘Z)" : "Annulla (Ctrl+Z)",
   redo: MAC ? "Ripeti (⇧⌘Z)" : "Ripeti (Ctrl+Y)",
   selectedCount: (count) => `${count} selezionati`,
+  copy: "Copia",
+  cut: "Taglia",
+  pasteHere: "Incolla qui",
+  copiedCount: (count) => (count === 1 ? "Copiato" : `${count} copiati`),
+  cutCount: (count) => (count === 1 ? "Tagliato" : `${count} tagliati`),
+  tooManyToCopy: "Non c'è posto per le copie: una macro tiene al massimo 50 suoni e 50 azioni",
+  shortcut: (key) => (MAC ? `⌘${key}` : `Ctrl+${key}`),
+  deleteKey: MAC ? "⌫" : "Canc",
   groupHint: "Trascinali insieme, spostali con le frecce, o fai clic destro su uno",
   cutsOthers: (names) =>
     `Quando parte, Voicemod ferma gli altri suoni (opzione sua per questo suono): taglia ${names.join(", ")}.`,
@@ -1629,10 +1701,10 @@ const ITALIAN: Texts = {
       {
         title: "Più di uno alla volta",
         points: [
-          "Shift+clic aggiunge un suono o un'azione a quello che è selezionato, o lo toglie.",
+          "Shift+clic aggiunge un suono o un'azione a quello che è selezionato, o lo toglie. Oppure trascina da un punto vuoto di una traccia: il rettangolo seleziona quello che tocca.",
           "Trascinane uno e si spostano tutti insieme; anche le frecce li spostano tutti.",
-          "Clic destro su uno di loro: Duplica li copia tutti, Elimina li toglie tutti. Il riquadro sotto fa lo stesso.",
-          "Un clic su uno di loro, senza trascinare, tiene solo quello.",
+          `${MAC ? "⌘D" : "Ctrl+D"} mette una copia subito dopo; ${MAC ? "⌘C, ⌘X e ⌘V" : "Ctrl+C, Ctrl+X e Ctrl+V"} copiano, tagliano e incollano sulla linea ambra, in questa macro o in un'altra; ${MAC ? "⌘A" : "Ctrl+A"} seleziona tutto.`,
+          "Clic destro su uno di loro per le stesse cose, e Spazio fa partire la macro o la ferma.",
         ],
         tryIt: "Prova: i due suoni sono selezionati, trascinane uno.",
       },
@@ -1678,15 +1750,15 @@ const ITALIAN: Texts = {
       },
       {
         title: "Le tue pagine",
-        text: "Crea pagine tue e metti in ogni tasto un suono, una voce, un'azione o una macro, con etichetta, colore e modalità del suono in Voicemod. Trascina un tasto sotto la pagina per svuotarlo. Scegli un tasto e prova.",
+        text: "Crea pagine tue e metti in ogni tasto un suono, una voce, un'azione o una macro, con etichetta, colore e modalità del suono in Voicemod. Trascina un tasto sotto la pagina per svuotarlo. Scegli un tasto: ▶ nel suo angolo lo suona come farebbe il pad.",
       },
       {
         title: "Macro",
-        text: "Suoni su tracce lungo una linea del tempo, su un solo tasto: uno dopo l'altro o uno sopra l'altro, tagliati dove vuoi, col loro volume, e poi voci, microfono e altro. Alla fine può rimettere tutto com'era. Premi Prova; Come funziona, in cima alla sezione, spiega tutto passo per passo.",
+        text: `Suoni su tracce lungo una linea del tempo, su un solo tasto: uno dopo l'altro o uno sopra l'altro, tagliati dove vuoi, col loro volume, e poi voci, microfono e altro. Alla fine può rimettere tutto com'era. Trascina un rettangolo per selezionarne più di uno, ${MAC ? "⌘D" : "Ctrl+D"} duplica, e funzionano copia e incolla. Premi Prova; Come funziona, in cima alla sezione, spiega tutto passo per passo.`,
       },
       {
         title: "Drezimo, a modo tuo",
-        text: "Scegli cosa fa ogni gesto della manopola, volumi di Voicemod e una ruota delle azioni con le tue scorciatoie sullo schermo compresi, cosa fa un pad ripremuto e quali pagine di Voicemod mostra Drezimo. Nella pagina Drezimo, ▶ mostra come funziona ogni riga.",
+        text: "Scegli cosa fa ogni gesto della manopola, volumi di Voicemod e una ruota delle azioni con le tue scorciatoie sullo schermo compresi, cosa fa un pad ripremuto e quali pagine di Voicemod mostra Drezimo; la ruota delle azioni ha la sua tab. Nella pagina Drezimo, ▶ mostra come funziona ogni riga.",
       },
       {
         title: "Tutto pronto",

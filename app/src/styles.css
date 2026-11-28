@@ -1262,6 +1262,11 @@ select:disabled {
   gap: 16px;
 }
 
+/* Below a card's last row and its line */
+.rows > .actions {
+  padding-top: 16px;
+}
+
 .button {
   padding: 8px 18px;
   border: none;
@@ -1644,6 +1649,27 @@ select:disabled {
 .pad-menu-button .icon {
   width: 14px;
   height: 14px;
+}
+
+.pad-menu-button.playing {
+  background: var(--ok);
+  color: #111;
+}
+
+.pad-menu-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pad-menu-button:disabled:hover {
+  background: rgb(0 0 0 / 55%);
+  color: var(--text);
+}
+
+/* The preview's button beside the menu's */
+.pad-menu.anchor {
+  display: flex;
+  gap: 4px;
 }
 
 .pad-menu .menu {
@@ -2827,6 +2853,266 @@ main:focus {
   }
 }
 
+/* Several selected with a rectangle, then copied right after */
+.news-clip.pick-0,
+.news-clip.pick-1 {
+  justify-content: center;
+}
+
+.news-clip.pick-0 {
+  left: 6%;
+  width: 30%;
+  background: var(--amber);
+}
+
+.news-clip.pick-1 {
+  left: 18%;
+  width: 26%;
+  background: #ffd27a;
+}
+
+.news-clip.picked {
+  animation: news-picked 5s ease infinite;
+}
+
+.news-clip.copy.pick-0 {
+  left: 46%;
+}
+
+.news-clip.copy.pick-1 {
+  left: 58%;
+}
+
+.news-clip.copy {
+  opacity: 0;
+  animation: news-copied 5s ease infinite;
+}
+
+.news-marquee {
+  position: absolute;
+  top: 2px;
+  left: 3%;
+  width: 0;
+  height: 0;
+  border: 1px solid var(--amber);
+  border-radius: 3px;
+  background: rgb(255 176 32 / 12%);
+  animation: news-marquee 5s ease infinite;
+}
+
+.news-keys {
+  animation: news-keys 5s ease infinite;
+}
+
+@keyframes news-marquee {
+  0%,
+  8% {
+    width: 0;
+    height: 0;
+    opacity: 1;
+  }
+
+  32%,
+  40% {
+    width: 45%;
+    height: 140px;
+    opacity: 1;
+  }
+
+  46%,
+  100% {
+    width: 45%;
+    height: 140px;
+    opacity: 0;
+  }
+}
+
+@keyframes news-picked {
+  0%,
+  28% {
+    box-shadow: none;
+  }
+
+  34%,
+  92% {
+    box-shadow: 0 0 0 2px var(--text);
+  }
+
+  100% {
+    box-shadow: none;
+  }
+}
+
+@keyframes news-copied {
+  0%,
+  52% {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+
+  60%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes news-keys {
+  0%,
+  48% {
+    box-shadow: none;
+  }
+
+  52%,
+  64% {
+    box-shadow: 0 0 0 3px rgb(255 176 32 / 35%);
+  }
+
+  70%,
+  100% {
+    box-shadow: none;
+  }
+}
+
+/* A pad's preview: ▶ then ■ while it sounds */
+.news-preview {
+  position: absolute;
+  inset: 30px 0 70px;
+  display: grid;
+  place-items: center;
+}
+
+.news-preview-pad {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 130px;
+  height: 110px;
+  border: 1px solid #3a6bff;
+  border-radius: 12px;
+  background: #151a2e;
+  box-shadow: 0 0 0 2px var(--amber);
+  font-size: 13px;
+}
+
+.news-preview-picture {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(140deg, #ffd27a, #ff7a45);
+}
+
+.news-preview-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: #111;
+  font-size: 10px;
+  font-style: normal;
+  animation: news-preview-button 4s steps(1) infinite;
+}
+
+.news-preview-button i {
+  grid-area: 1 / 1;
+  font-style: normal;
+}
+
+.news-preview-button .stop {
+  animation: news-preview-stop 4s steps(1) infinite;
+}
+
+.news-preview-button .play {
+  animation: news-preview-play 4s steps(1) infinite;
+}
+
+.news-waves {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.news-waves i {
+  grid-area: 1 / 1;
+  width: 130px;
+  height: 110px;
+  border: 2px solid var(--ok);
+  border-radius: 16px;
+  opacity: 0;
+  animation: news-wave 4s ease-out infinite;
+}
+
+.news-waves i:nth-child(2) {
+  animation-delay: 0.4s;
+}
+
+.news-waves i:nth-child(3) {
+  animation-delay: 0.8s;
+}
+
+@keyframes news-preview-button {
+  0% {
+    background: var(--amber);
+  }
+
+  25%,
+  85% {
+    background: var(--ok);
+  }
+}
+
+@keyframes news-preview-play {
+  0% {
+    opacity: 1;
+  }
+
+  25%,
+  85% {
+    opacity: 0;
+  }
+}
+
+@keyframes news-preview-stop {
+  0% {
+    opacity: 0;
+  }
+
+  25%,
+  85% {
+    opacity: 1;
+  }
+}
+
+@keyframes news-wave {
+  0%,
+  25% {
+    opacity: 0;
+    transform: scale(1);
+  }
+
+  30% {
+    opacity: 0.8;
+  }
+
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
 /* Pads at rest */
 .news-pads {
   position: absolute;
@@ -3266,6 +3552,107 @@ main:focus {
 
 .toast button:hover {
   background: #2a2a31;
+}
+
+/* The style meter's pictures, one per rank */
+.rank-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.rank-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.rank-picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0b0b0d;
+  overflow: hidden;
+}
+
+.rank-picture img {
+  max-width: 90%;
+  max-height: 72px;
+  object-fit: contain;
+}
+
+.rank-letters {
+  font-family: "Drezimo Rank", serif;
+  font-size: 50px;
+  line-height: 1;
+  color: transparent;
+  background: linear-gradient(180deg, var(--top) 0%, var(--middle) 48%, var(--band) 52%, var(--middle) 100%);
+  background-clip: text;
+  -webkit-text-stroke: 1px #08080c;
+  filter: drop-shadow(0 0 6px var(--glow));
+}
+
+.rank-letters.rank-0 {
+  --top: #ebeef5;
+  --middle: #787e8c;
+  --band: #282c36;
+  --glow: rgb(170 180 200 / 50%);
+}
+
+.rank-letters.rank-1 {
+  --top: #f0f6ff;
+  --middle: #96afd7;
+  --band: #3c4b6e;
+  --glow: rgb(160 190 240 / 50%);
+}
+
+.rank-letters.rank-2 {
+  --top: #c8e6ff;
+  --middle: #2882f0;
+  --band: #0a286e;
+  --glow: rgb(40 140 255 / 55%);
+}
+
+.rank-letters.rank-3 {
+  --top: #aad7ff;
+  --middle: #145fd7;
+  --band: #051950;
+  --glow: rgb(30 110 255 / 55%);
+}
+
+.rank-letters.rank-4,
+.rank-letters.rank-5,
+.rank-letters.rank-6 {
+  --top: #fffad7;
+  --middle: #ffbe28;
+  --band: #963c00;
+  --glow: rgb(255 170 30 / 55%);
+}
+
+.rank-letters.rank-5 {
+  font-size: 42px;
+}
+
+.rank-letters.rank-6 {
+  font-size: 34px;
+}
+
+.rank-buttons {
+  display: flex;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.rank-failed {
+  margin: 0;
+  color: #ff8a8a;
+  font-size: 11.5px;
+  text-align: center;
 }
 
 /* Drezimo as it looks, at 1.5 points per millimetre */
@@ -4181,6 +4568,29 @@ main:focus {
 .mt-menu .heading {
   padding: 4px 10px 2px;
   font-size: 11.5px;
+}
+
+.mt-menu button:has(kbd) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mt-menu kbd {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11.5px;
+}
+
+/* The rectangle drawn to select clips and actions */
+.mt-marquee {
+  position: absolute;
+  z-index: 4;
+  border: 1px solid var(--amber);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  pointer-events: none;
 }
 
 .mt-menu .with-icon {

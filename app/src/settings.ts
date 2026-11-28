@@ -51,6 +51,17 @@ export interface Settings {
   knob: KnobSettings;
   wheel: WheelSettings;
   shownPages: ShownPages;
+  style: StyleSettings;
+}
+
+/** The style meter, a hidden extra (src-tauri/src/style.rs) */
+export interface StyleSettings {
+  /** Found from the Settings page: until then nothing shows it */
+  found: boolean;
+  enabled: boolean;
+  anchor: Anchor;
+  /** In percent of the full size */
+  size: number;
 }
 
 /** The action wheel, for the knob's gestures that open it (src-tauri/src/wheel.rs) */
@@ -187,7 +198,7 @@ export function useSettings(): SettingsView | null {
 export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
-  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages } = view;
+  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style } = view;
   const settings = {
     language,
     ledBrightness,
@@ -202,6 +213,7 @@ export function saveSettings(view: Settings): void {
     knob,
     wheel,
     shownPages,
+    style,
   };
   invoke("set_settings", { settings }).catch((error) => console.error("cannot save the settings", error));
 }

@@ -1,6 +1,6 @@
 // What the Macro editor does to a time line: pure, on a copy, for any number of its clips and actions at once.
 import type { Library, LibraryItem } from "./customPages";
-import { clipLength, MAX_AT, MAX_TRACKS, type Timeline } from "./macros";
+import { type Clip, clipLength, MAX_AT, MAX_CLIPS, MAX_STEPS, MAX_TRACKS, type TimedStep, type Timeline } from "./macros";
 
 /** A clip or an action of the time line, by its place in its list */
 export type Item = { kind: "clip" | "action"; index: number };
@@ -77,34 +77,82 @@ export function movedAll(timeline: Timeline, items: Item[], millis: number, trac
   };
 }
 
+/** Clips and actions taken from a time line, timed from the first of them: copied, or about to be duplicated */
+export interface Copied {
+  clips: Clip[];
+  actions: TimedStep[];
+}
+
+export function copiedOf(timeline: Timeline, items: Item[]): Copied {
+  const clips = items.filter((item) => item.kind === "clip").map((item) => timeline.clips[item.index]);
+  const actions = items.filter((item) => item.kind === "action").map((item) => timeline.actions[item.index]);
+  const first = Math.min(...clips.map((clip) => clip.at), ...actions.map((action) => action.at));
+  return {
+    clips: clips.map((clip) => ({ ...clip, at: clip.at - first })),
+    actions: actions.map((action) => ({ ...action, at: action.at - first })),
+  };
+}
+
+/** How long the copied block lasts, at least a little for actions alone */
+export function copiedLength(copied: Copied, library: Library | null): number {
+  const ends = [
+    ...copied.clips.map((clip) => clip.at + clipLength(clip, library).millis),
+    ...copied.actions.map((action) => action.at),
+  ];
+  return Math.max(0, ...ends) || ACTION_GAP;
+}
+
+/** Whether the time line has room for all of them */
+export function fits(timeline: Timeline, copied: Copied): boolean {
+  return (
+    timeline.clips.length + copied.clips.length <= MAX_CLIPS && timeline.actions.length + copied.actions.length <= MAX_STEPS
+  );
+}
+
 /**
- * Copies of the items right after the block they make, each clip on its own track if free there, else on the first
- * free one; the copies are the new selection
+ * The copied items placed from `at`, each clip on its own track if free there, else on the first free one; the copies
+ * are the new selection
  */
+export function pasted(
+  timeline: Timeline,
+  copied: Copied,
+  at: number,
+  library: Library | null
+): { timeline: Timeline; items: Item[] } {
+  let next: Timeline = timeline;
+  const items: Item[] = [];
+  for (const clip of copied.clips) {
+    const millis = clipLength(clip, library).millis;
+    const start = Math.min(MAX_AT, at + clip.at);
+    const own = clip.track < MAX_TRACKS && isFree(next, clip.track, start, millis, library);
+    const track = own ? clip.track : freeTrack(next, start, millis, library);
+    items.push({ kind: "clip", index: next.clips.length });
+    next = { ...next, clips: [...next.clips, { ...clip, at: start, track }] };
+  }
+  for (const action of copied.actions) {
+    items.push({ kind: "action", index: next.actions.length });
+    next = { ...next, actions: [...next.actions, { ...action, at: Math.min(MAX_AT, at + action.at) }] };
+  }
+  return { timeline: next, items };
+}
+
+/** Copies of the items right after the block they make, as Ctrl+D does */
 export function duplicatedAll(
   timeline: Timeline,
   items: Item[],
   library: Library | null
 ): { timeline: Timeline; items: Item[] } {
-  const clips = items.filter((item) => item.kind === "clip").map((item) => timeline.clips[item.index]);
-  const actions = items.filter((item) => item.kind === "action").map((item) => timeline.actions[item.index]);
-  const starts = [...clips.map((clip) => clip.at), ...actions.map((action) => action.at)];
-  const ends = [...clips.map((clip) => clip.at + clipLength(clip, library).millis), ...actions.map((action) => action.at)];
-  const span = Math.max(...ends) - Math.min(...starts) || ACTION_GAP;
-  let next: Timeline = timeline;
-  const copies: Item[] = [];
-  for (const clip of clips) {
-    const millis = clipLength(clip, library).millis;
-    const at = Math.min(MAX_AT, clip.at + span);
-    const track = isFree(next, clip.track, at, millis, library) ? clip.track : freeTrack(next, at, millis, library);
-    copies.push({ kind: "clip", index: next.clips.length });
-    next = { ...next, clips: [...next.clips, { ...clip, at, track }] };
-  }
-  for (const action of actions) {
-    copies.push({ kind: "action", index: next.actions.length });
-    next = { ...next, actions: [...next.actions, { ...action, at: Math.min(MAX_AT, action.at + span) }] };
-  }
-  return { timeline: next, items: copies };
+  const copied = copiedOf(timeline, items);
+  const first = Math.min(...items.map((item) => (item.kind === "clip" ? timeline.clips : timeline.actions)[item.index].at));
+  return pasted(timeline, copied, first + copiedLength(copied, library), library);
+}
+
+/** Every clip and action of the time line */
+export function allOf(timeline: Timeline): Item[] {
+  return [
+    ...timeline.clips.map((_, index) => ({ kind: "clip" as const, index })),
+    ...timeline.actions.map((_, index) => ({ kind: "action" as const, index })),
+  ];
 }
 
 /** Where moves land on: the start, the cursor, and the starts and ends of what is not moving */

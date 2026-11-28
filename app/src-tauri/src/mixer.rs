@@ -146,6 +146,11 @@ impl Mixer {
         Some(next)
     }
 
+    /// The sound's volume saved in Voicemod, once read
+    pub fn saved_volume(&self, sound: &str) -> Option<f32> {
+        self.saved.get(sound).copied()
+    }
+
     /// The volume a sound starts at, for this play, as a pad of the user's own gives it
     pub fn play_at(&mut self, sound: &str, volume: f32) {
         self.playing.insert(sound.to_string(), volume);

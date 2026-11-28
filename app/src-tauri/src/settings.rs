@@ -157,7 +157,7 @@ impl Default for ScreenDisplaySettings {
 impl ScreenDisplaySettings {
     pub fn checked(self) -> Self {
         Self {
-            size: self.size.clamp(2, 3),
+            size: self.size.clamp(1, 3),
             ..self
         }
     }
@@ -174,6 +174,41 @@ impl Default for OverlaySettings {
             size: 100,
             screen: OverlayScreen::default(),
         }
+    }
+}
+
+/// The style meter, a hidden extra (src/style.rs): found from the Settings page, then turned on in the Overlay page
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StyleSettings {
+    pub found: bool,
+    pub enabled: bool,
+    pub anchor: Anchor,
+    /// In percent of the full size
+    pub size: u8,
+}
+
+impl Default for StyleSettings {
+    fn default() -> Self {
+        Self {
+            found: false,
+            enabled: false,
+            anchor: Anchor::Right,
+            size: 100,
+        }
+    }
+}
+
+impl StyleSettings {
+    pub fn checked(self) -> Self {
+        Self {
+            size: self.size.clamp(60, 160),
+            ..self
+        }
+    }
+
+    pub fn on(&self) -> bool {
+        self.found && self.enabled
     }
 }
 
@@ -205,6 +240,7 @@ pub struct Settings {
     pub wheel: WheelSettings,
     /// Which of Voicemod's pages the board shows
     pub shown_pages: ShownPages,
+    pub style: StyleSettings,
 }
 
 impl Default for Settings {
@@ -223,6 +259,7 @@ impl Default for Settings {
             knob: KnobSettings::default(),
             wheel: WheelSettings::default(),
             shown_pages: ShownPages::default(),
+            style: StyleSettings::default(),
         }
     }
 }
@@ -236,6 +273,7 @@ impl Settings {
         self.knob = self.knob.checked();
         self.wheel = self.wheel.checked();
         self.shown_pages = self.shown_pages.checked();
+        self.style = self.style.checked();
         self
     }
 }

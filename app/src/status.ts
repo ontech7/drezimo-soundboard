@@ -41,6 +41,8 @@ export interface Status {
   mutedPlay: "switch" | "volume" | null;
   /** Voicemod's bridge was found: a pad can stop a single sound */
   singleSoundStop: boolean;
+  /** The sound the Pages editor previews, while it plays */
+  previewing: string | null;
 }
 
 export function useStatus(): Status | null {

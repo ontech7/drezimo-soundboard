@@ -3762,3 +3762,82 @@ fn a_pad_of_one_s_own_breathes_or_blinks_at_rest_as_picked() {
         )
     );
 }
+
+#[test]
+fn a_preview_plays_at_the_pads_volume_and_is_over_once_its_sound_ends() {
+    let (mut controller, start) = ready(vec![soundboard("b", vec![sound("a")])]);
+    controller.voicemod_event(VoicemodEvent::SingleSoundStop(true), start);
+    controller.take_outputs();
+
+    controller.preview_sound("a", Some(40), start);
+    let outputs = controller.take_outputs();
+    assert_eq!(
+        requests(&outputs),
+        [
+            &play("a", true),
+            &Request::SetSoundVolume {
+                id: "a".into(),
+                volume: 0.4
+            }
+        ]
+    );
+    assert_eq!(controller.previewing(), Some("a"));
+
+    controller.update(start + Duration::from_secs(10));
+    assert_eq!(controller.previewing(), None);
+    // Played again from its pad, it is no preview: picking another one does not stop it
+    press(&mut controller, 0, true, start + Duration::from_secs(11));
+    controller.stop_preview(start + Duration::from_secs(11));
+    assert!(requests(&controller.take_outputs()).is_empty());
+}
+
+#[test]
+fn a_preview_of_a_sound_playing_takes_it_over_and_stops_it() {
+    let (mut controller, start) = ready(vec![soundboard("b", vec![sound("a")])]);
+    controller.voicemod_event(VoicemodEvent::SingleSoundStop(true), start);
+    press(&mut controller, 0, true, start);
+
+    controller.preview_sound("a", None, start);
+    assert!(requests(&controller.take_outputs()).is_empty());
+    assert_eq!(controller.previewing(), Some("a"));
+
+    controller.stop_preview(start);
+    assert_eq!(requests(&controller.take_outputs()), [&Request::StopSound("a".into())]);
+    assert_eq!(controller.previewing(), None);
+}
+
+fn style_rank(outputs: &[Output]) -> Option<Option<usize>> {
+    outputs.iter().rev().find_map(|output| match output {
+        Output::Style(shown) => Some(shown.map(|shown| shown.rank)),
+        _ => None,
+    })
+}
+
+#[test]
+fn different_pads_one_after_another_climb_the_style_meter_and_it_goes_out() {
+    let sounds = (0..12).map(|number| sound(&format!("s{number}"))).collect();
+    let (mut controller, start) = ready(vec![soundboard("b", sounds)]);
+    assert_eq!(style_rank(&press(&mut controller, 0, true, start)), None);
+
+    controller.set_style(true);
+    let mut now = start;
+    let mut rank = None;
+    for pad in 1..12 {
+        now += Duration::from_millis(900);
+        let outputs = press(&mut controller, pad, true, now);
+        rank = style_rank(&outputs).flatten().or(rank);
+        press(&mut controller, pad, false, now);
+    }
+    assert!(rank.unwrap() >= 3, "{rank:?}");
+
+    // Left alone, it drops back and goes out
+    for _ in 0..200 {
+        let Some(at) = controller.next_update() else { break };
+        controller.update(at.max(now));
+        now = at.max(now);
+        if style_rank(&controller.take_outputs()) == Some(None) {
+            return;
+        }
+    }
+    panic!("the style meter never went out");
+}

@@ -25,7 +25,7 @@ import {
   VOICE_COLOUR,
 } from "../customPages";
 import { type Texts, useTexts } from "../i18n";
-import { CheckIcon, DotsIcon, PlusIcon, PressAgainIcon, TrashIcon } from "../icons";
+import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, StopIcon, TrashIcon } from "../icons";
 import { useDismiss } from "../dismiss";
 import { Slider } from "../controls";
 import { ColourPicker, RenameField } from "../editing";
@@ -162,10 +162,18 @@ interface PagesProps {
   pressAgainByMode: PressAgainByMode;
   /** Voicemod's bridge was found: a pad can stop a single sound */
   singleStop: boolean;
+  /** The sound previewed, while it plays, and whether Voicemod is there to play one */
+  preview: Preview;
   onOpenMacros: () => void;
 }
 
-export function PagesPage({ view, open, shownPages, pressAgainByMode, singleStop, onOpenMacros }: PagesProps) {
+interface Preview {
+  playing: string | null;
+  possible: boolean;
+}
+
+export function PagesPage(props: PagesProps) {
+  const { view, open, shownPages, pressAgainByMode, singleStop, onOpenMacros } = props;
   const texts = useTexts();
   const [pages, save, saveError] = useCustomPages();
   const library = useLibrary();
@@ -305,6 +313,7 @@ export function PagesPage({ view, open, shownPages, pressAgainByMode, singleStop
           }}
           onMove={move}
           onClear={clear}
+          preview={props.preview}
           dragging={dragging !== null}
           onDragging={setDragging}
         />
@@ -326,7 +335,13 @@ export function PagesPage({ view, open, shownPages, pressAgainByMode, singleStop
           outcomes={outcomes}
           targets={lookup.targets.filter((target) => target.id !== page.id)}
           singleStop={singleStop}
-          onChange={(pad) => setPad(selected, pad)}
+          onChange={(pad) => {
+            // Heard at once while it plays
+            if (pad.kind === "sound" && props.preview.playing === pad.id && pad.volume !== selectedPad.volume) {
+              invoke("set_preview_volume", { volume: pad.volume ?? null }).catch(() => {});
+            }
+            setPad(selected, pad);
+          }}
           onReplace={() => setPicking(pickerStart(selected, selectedPad))}
           onClear={() => clear(selected)}
         />
@@ -579,13 +594,14 @@ interface GridProps {
   onReplace: (pad: number) => void;
   onMove: (from: number, to: number) => void;
   onClear: (pad: number) => void;
+  preview: Preview;
   dragging: boolean;
   /** The pad being dragged, or null once let go */
   onDragging: (pad: number | null) => void;
 }
 
 function PadGrid(props: GridProps) {
-  const { page, lookup, selected, onSelect, onOpen, onReplace, onMove, onClear, dragging, onDragging } = props;
+  const { page, lookup, selected, onSelect, onOpen, onReplace, onMove, onClear, preview, dragging, onDragging } = props;
   const texts = useTexts();
   const dragged = useRef<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -665,7 +681,15 @@ function PadGrid(props: GridProps) {
       })}
       {/* Out of the way of a pad dropped on its cell */}
       {!dragging && selected !== null && page.pads[selected] && (
-        <PadMenu key={selected} pad={selected} onReplace={() => onReplace(selected)} onClear={() => onClear(selected)} />
+        <PadMenu
+          key={selected}
+          pad={selected}
+          content={page.pads[selected]}
+          playable={preview.possible && soundPlayable(page.pads[selected], lookup)}
+          playing={preview.playing}
+          onReplace={() => onReplace(selected)}
+          onClear={() => onClear(selected)}
+        />
       )}
     </div>
   );
@@ -673,13 +697,44 @@ function PadGrid(props: GridProps) {
 
 const COLUMNS = 6;
 
+/** A sound pad whose sound Voicemod has, in the licence */
+function soundPlayable(pad: CustomPad | null, lookup: Lookup): boolean {
+  if (pad?.kind !== "sound") return false;
+  const sound = lookup.sound(pad.id)?.item;
+  return !!sound && sound.enabled;
+}
+
 function cell(pad: number): CSSProperties {
   return { gridRow: Math.floor(pad / COLUMNS) + 1, gridColumn: (pad % COLUMNS) + 1 };
 }
 
-/** Over the selected pad's top right corner, in its own cell of the grid: what the bar below the page also does */
-function PadMenu({ pad, onReplace, onClear }: { pad: number; onReplace: () => void; onClear: () => void }) {
+/**
+ * Over the selected pad's top right corner, in its own cell of the grid: what the bar below the page also does, and
+ * a sound's preview
+ */
+function PadMenu(props: {
+  pad: number;
+  content: CustomPad | null;
+  /** Its sound is in Voicemod, which is there to play it */
+  playable: boolean;
+  /** The sound previewed, while it plays */
+  playing: string | null;
+  onReplace: () => void;
+  onClear: () => void;
+}) {
+  const { pad, content, onReplace, onClear } = props;
   const texts = useTexts();
+  const sound = content?.kind === "sound" ? content : null;
+  const playing = sound !== null && props.playing === sound.id;
+  // Another pad picked, or the page left: a preview does not play on by itself, as a looping one would
+  const stillPlaying = useRef(playing);
+  stillPlaying.current = playing;
+  useEffect(
+    () => () => {
+      if (stillPlaying.current) invoke("stop_preview").catch(() => {});
+    },
+    []
+  );
   const [open, setOpen] = useState(false);
   const menu = useDismiss<HTMLDivElement>(open, () => setOpen(false));
   const run = (action: () => void) => () => {
@@ -688,6 +743,22 @@ function PadMenu({ pad, onReplace, onClear }: { pad: number; onReplace: () => vo
   };
   return (
     <div className={open ? "pad-menu anchor open" : "pad-menu anchor"} style={cell(pad)} ref={menu}>
+      {sound && (
+        <button
+          type="button"
+          className={playing ? "pad-menu-button playing" : "pad-menu-button"}
+          aria-label={playing ? texts.stopPreview : texts.previewSound}
+          title={props.playable ? (playing ? texts.stopPreview : texts.previewSoundHint) : texts.previewNeedsVoicemod}
+          disabled={!props.playable && !playing}
+          onClick={() =>
+            (playing ? invoke("stop_preview") : invoke("preview_sound", { id: sound.id, volume: sound.volume ?? null })).catch(
+              (error) => console.error("cannot preview the sound", error)
+            )
+          }
+        >
+          {playing ? <StopIcon /> : <PlayIcon />}
+        </button>
+      )}
       <button
         type="button"
         className="pad-menu-button"
