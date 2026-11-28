@@ -10,6 +10,7 @@ import { MacrosPage } from "./pages/MacrosPage";
 import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
+import { SoundsPage } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
 import { VirtualKnob } from "./VirtualKnob";
@@ -93,7 +94,7 @@ export default function App() {
 
   if (!status || !settings) return null;
   const texts = TEXTS[language];
-  const pages: PageId[] = ["soundboard", "pages", "macros", "board", "overlay"];
+  const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay"];
   if (settings.diagnostics) pages.push("diagnostics");
   // Diagnostics turned off while shown
   const shown = page === "settings" || pages.includes(page) ? page : "soundboard";
@@ -109,21 +110,24 @@ export default function App() {
       <div className="app">
         <Sidebar pages={pages} page={shown} connections={connections(texts, status)} onSelect={open} />
         <main tabIndex={-1}>
-          <header className="page-header">
-            {shown === "soundboard" ? <SoundboardTitle status={status} playable={!!view} /> : <h1>{texts.nav[shown]}</h1>}
-            {shown === "soundboard" && (
-              <div className="page-tools">
-                <DisplayButton />
-                <VirtualKnob />
-              </div>
-            )}
-            {shown === "macros" && (
-              <button type="button" className="button ghost help-button" onClick={() => setMacroGuide(true)}>
-                <HelpIcon />
-                {texts.macroGuideOpen}
-              </button>
-            )}
-          </header>
+          {/* The Sounds page has its own, which changes with what it shows */}
+          {shown !== "sounds" && (
+            <header className="page-header">
+              {shown === "soundboard" ? <SoundboardTitle status={status} playable={!!view} /> : <h1>{texts.nav[shown]}</h1>}
+              {shown === "soundboard" && (
+                <div className="page-tools">
+                  <DisplayButton />
+                  <VirtualKnob />
+                </div>
+              )}
+              {shown === "macros" && (
+                <button type="button" className="button ghost help-button" onClick={() => setMacroGuide(true)}>
+                  <HelpIcon />
+                  {texts.macroGuideOpen}
+                </button>
+              )}
+            </header>
+          )}
           {shown === "soundboard" && (
             <SoundboardPage
               status={status}
@@ -136,6 +140,7 @@ export default function App() {
               }}
             />
           )}
+          {shown === "sounds" && <SoundsPage status={status} />}
           {shown === "pages" && (
             <PagesPage
               view={view ?? null}

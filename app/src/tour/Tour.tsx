@@ -3,7 +3,7 @@ import { useTexts } from "../i18n";
 import { ChevronLeft, ChevronRight } from "../icons";
 import { Board } from "./Board";
 import { type Legend, usePictures } from "./sample";
-import { AllSet, Colours, DrezimoPage, loadExplainer, Macro, OVERLAY_WIDTH, Pages, Parts, Screens } from "./slides";
+import { AllSet, Colours, DrezimoPage, loadExplainer, Macro, OVERLAY_WIDTH, Pages, Parts, Screens, Sounds } from "./slides";
 
 // The slides are drawn at this size, then scaled down to fit a smaller window
 const STAGE_WIDTH = 708;
@@ -59,9 +59,10 @@ export function Tour({ onClose }: { onClose: (finished: boolean) => void }) {
   if (slide === 2) scene = <Colours legend={legend} onPick={setLegend} />;
   if (slide === 3) scene = <Screens pictures={pictures} />;
   if (slide === 4) scene = <Pages />;
-  if (slide === 5) scene = <Macro pictures={pictures} />;
-  if (slide === 6) scene = <DrezimoPage />;
-  if (slide === 7) scene = <AllSet />;
+  if (slide === 5) scene = <Sounds />;
+  if (slide === 6) scene = <Macro pictures={pictures} />;
+  if (slide === 7) scene = <DrezimoPage />;
+  if (slide === 8) scene = <AllSet />;
 
   return (
     <dialog

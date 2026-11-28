@@ -197,6 +197,7 @@ pub fn start(app: AppHandle) {
         }
     });
     app.state::<Pictures>().connect(voicemod.clone());
+    app.manage(voicemod.clone());
     let overlay = overlay::start(&app);
     let settings = app.state::<SettingsState>().get();
     let style = overlay::style::start(&app, style_look(&settings));
@@ -337,7 +338,12 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                     }
                     VoicemodEvent::License(license) => status.license = Some(*license),
                     VoicemodEvent::Version(version) => status.voicemod_version = Some(version.clone()),
-                    VoicemodEvent::SingleSoundStop(there) => status.single_sound_stop = *there,
+                    VoicemodEvent::SingleSoundStop(there) => {
+                        status.single_sound_stop = *there;
+                        if *there {
+                            crate::own_sounds::voicemod_ready(app);
+                        }
+                    }
                     VoicemodEvent::Soundboards(soundboards) => {
                         update_library(app, |library| library.set_soundboards(soundboards));
                     }

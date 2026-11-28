@@ -23,6 +23,11 @@ fn main() {
         println!("cargo:rustc-env={KEY_VAR}={key}");
     }
     bundle_firmware();
+    // Core Audio's taps, which record what the computer plays, came with macOS 14.2: linked weakly, the app still
+    // starts on older versions, where it never calls them (src/own_sounds/recorder.rs)
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,CoreAudio");
+    }
 
     tauri_build::build()
 }

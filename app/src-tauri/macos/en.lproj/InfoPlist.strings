@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Drezimo records your microphone when you make a new sound.";
+"NSAudioCaptureUsageDescription" = "Drezimo records what the computer plays when you make a new sound.";

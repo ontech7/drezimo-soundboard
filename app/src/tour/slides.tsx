@@ -13,6 +13,7 @@ import {
 } from "../customPages";
 import { DisplayCanvas } from "../DisplayPreview";
 import { Cap } from "../Drezimo";
+import { MiniBoard } from "../MiniBoard";
 import { Swatches } from "../editing";
 import type { KnobGesture } from "../explain/story";
 import { useTexts } from "../i18n";
@@ -250,6 +251,67 @@ export function Pages() {
   );
 }
 
+/** The bars of the sample recording, a voice's bursts and pauses */
+const SAMPLE_WAVE = Array.from({ length: 64 }, (_, i) => {
+  const burst = Math.sin(i / 3.1) * Math.sin(i / 7.3);
+  return Math.round(18 + Math.abs(burst) * 82 * (0.6 + 0.4 * Math.sin(i * 1.7) ** 2));
+});
+/** Recording, cutting, sending, on a pad: the sample's steps, looping */
+const SOUND_STEPS = 4;
+const SOUND_STEP_TIME = 1800;
+
+/** A sound recorded, cut, sent to Voicemod and put on a pad, over and over; the sources can be picked */
+export function Sounds() {
+  const texts = useTexts();
+  const sounds = texts.sounds;
+  const [source, setSource] = useState<"computer" | "microphone" | "both">("computer");
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setStep((current) => (current + 1) % SOUND_STEPS), SOUND_STEP_TIME);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const state = step < 2 ? "here" : step === 2 ? "sending" : "voicemod";
+  const leds = Array.from({ length: 36 }, (_, i) => (i === 7 && step === 3 ? SOUND_COLOUR : i < 4 ? SOUND_COLOUR : null));
+  return (
+    <div className="tour-sounds">
+      <div className="tour-sources" role="radiogroup" aria-label={sounds.recorder.what}>
+        {(["computer", "microphone", "both"] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={source === option}
+            className={source === option ? "choice on" : "choice"}
+            onClick={() => setSource(option)}
+          >
+            <span className="name">{sounds.recorder.sources[option].name}</span>
+          </button>
+        ))}
+      </div>
+      <div className={`tour-wave step-${step}`} aria-hidden="true">
+        {SAMPLE_WAVE.map((height, i) => (
+          <span key={i} style={{ height: `${height}%`, "--at": i } as CSSProperties} />
+        ))}
+        <i className="tour-handle start" />
+        <i className="tour-handle end" />
+      </div>
+      <div className="tour-sound-row" aria-hidden="true">
+        <div>
+          <p className="title">{sounds.editor.names[source]}</p>
+          <p className="muted">{sounds.seconds(2.4)}</p>
+        </div>
+        <span className={`sound-state ${state}`}>
+          {state === "sending" && <i className="spinner" />}
+          {sounds.states[state]}
+        </span>
+        <MiniBoard leds={leds} solid />
+      </div>
+    </div>
+  );
+}
+
 /** How long each step of the sample macro shows, sped up */
 const STEP_TIMES = [700, 1700, 800, 700, 1300];
 
@@ -445,7 +507,7 @@ export function DrezimoPage() {
   );
 }
 
-const SIDEBAR: PageId[] = ["soundboard", "pages", "macros", "board", "overlay"];
+const SIDEBAR: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay"];
 
 /** The Settings page, where the tour stays and the backup is */
 export function AllSet() {

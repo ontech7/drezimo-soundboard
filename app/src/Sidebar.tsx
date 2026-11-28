@@ -2,13 +2,23 @@ import type { ReactNode } from "react";
 // Inline markup rather than an <img>: nothing left to load once the page is built
 import logo from "./assets/drezimo-logo.svg?raw";
 import { type Texts, useTexts } from "./i18n";
-import { BoardIcon, DiagnosticsIcon, MacroIcon, OverlayIcon, PagesIcon, SettingsIcon, SoundboardIcon } from "./icons";
+import {
+  BoardIcon,
+  DiagnosticsIcon,
+  MacroIcon,
+  MicrophoneIcon,
+  OverlayIcon,
+  PagesIcon,
+  SettingsIcon,
+  SoundboardIcon,
+} from "./icons";
 import type { Status } from "./status";
 
-export type PageId = "soundboard" | "pages" | "macros" | "board" | "overlay" | "diagnostics" | "settings";
+export type PageId = "soundboard" | "sounds" | "pages" | "macros" | "board" | "overlay" | "diagnostics" | "settings";
 
 const ICONS: Record<PageId, ReactNode> = {
   soundboard: <SoundboardIcon />,
+  sounds: <MicrophoneIcon />,
   pages: <PagesIcon />,
   macros: <MacroIcon />,
   board: <BoardIcon />,

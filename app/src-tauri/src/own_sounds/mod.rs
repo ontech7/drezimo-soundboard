@@ -1,0 +1,698 @@
+//! The user's own sounds, recorded in the window's Sounds page (docs/project.md, section 8). Each keeps its whole
+//! recording and the part of it that makes the sound, so it can be cut again. In Voicemod a sound goes to one of the
+//! user's own soundboards through the bridge (src/voicemod_bridge.rs), from where pads and macros play it.
+
+pub mod audio;
+pub mod recorder;
+
+use crate::custom_pages::{Content, CustomPagesState, LibraryState};
+use crate::macros::{MacrosState, Step};
+use crate::voicemod::Voicemod;
+use crate::voicemod_bridge::{NewSound, Refusal};
+use audio::{Cut, Frame};
+use base64::prelude::{BASE64_STANDARD, Engine};
+use recorder::{Devices, Kind, Recorder, Source};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+const FOLDER: &str = "own-sounds";
+const LIST: &str = "sounds.json";
+/// The latest recording, until saved as a sound
+const RECORDING: &str = "recording.wav";
+/// In characters
+const MAX_NAME: usize = 40;
+/// The overview each sound keeps for the list
+const PEAKS: usize = 64;
+/// The soundboard made for a user who has none
+const SOUNDBOARD_NAME: &str = "Drezimo";
+/// Voicemod sends its soundboards a moment after the bridge is found
+const SOUNDBOARDS_WAIT: Duration = Duration::from_secs(10);
+/// Voicemod just opened: its bridge is found a little after the Control API
+const BRIDGE_WAIT: Duration = Duration::from_secs(15);
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnSound {
+    pub id: String,
+    pub name: String,
+    /// When it was recorded, in milliseconds since 1970
+    pub created: u64,
+    /// The whole recording's, in seconds
+    pub recorded: f32,
+    pub cut: Cut,
+    /// The sound's overview, 0 to 255
+    pub peaks: Vec<u8>,
+    /// Where it is in Voicemod, once sent
+    pub voicemod: Option<InVoicemod>,
+    /// Changed since it was sent: Voicemod has the sound as it was
+    #[serde(default)]
+    pub outdated: bool,
+    /// To send once Voicemod is open
+    #[serde(default)]
+    pub pending: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InVoicemod {
+    pub id: String,
+    pub soundboard: String,
+}
+
+/// Why a sound could not go to Voicemod
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Failure {
+    /// Voicemod is open but does not take sounds from the app: an update may have changed it
+    NoBridge,
+    /// The user has no soundboard of their own, and Voicemod did not make one
+    NoSoundboard,
+    Refused,
+    NoAnswer,
+    /// The sound's file is gone or damaged
+    NoFile,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Busy {
+    Sending,
+    Failed(Failure),
+}
+
+/// A sound as the window shows it
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Shown {
+    #[serde(flatten)]
+    sound: OwnSound,
+    sending: bool,
+    failure: Option<Failure>,
+}
+
+/// What the window saves from the editor
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Edit {
+    /// None for the latest recording
+    pub sound: Option<String>,
+    pub name: String,
+    pub cut: Cut,
+    pub to_voicemod: bool,
+}
+
+pub struct OwnSoundsState {
+    sounds: Mutex<Vec<OwnSound>>,
+    busy: Mutex<HashMap<String, Busy>>,
+    recorder: Recorder,
+    open: Mutex<Option<Opened>>,
+}
+
+/// The recording the editor has open, read once for all its overviews and plays: by its sound, none for the latest
+/// recording
+type Opened = (Option<String>, Arc<Vec<Frame>>);
+
+impl OwnSoundsState {
+    fn get(&self, id: &str) -> Option<OwnSound> {
+        self.sounds.lock().unwrap().iter().find(|sound| sound.id == id).cloned()
+    }
+
+    fn shown(&self) -> Vec<Shown> {
+        let busy = self.busy.lock().unwrap();
+        self.sounds
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|sound| Shown {
+                sound: sound.clone(),
+                sending: busy.get(&sound.id) == Some(&Busy::Sending),
+                failure: match busy.get(&sound.id) {
+                    Some(Busy::Failed(failure)) => Some(*failure),
+                    _ => None,
+                },
+            })
+            .collect()
+    }
+}
+
+pub fn load(app: &AppHandle) -> OwnSoundsState {
+    let saved = folder(app).and_then(|folder| fs::read_to_string(folder.join(LIST)).ok());
+    let sounds = match saved.map(|text| serde_json::from_str::<Vec<OwnSound>>(&text)) {
+        Some(Ok(sounds)) => sounds,
+        Some(Err(error)) => {
+            crate::errors::log(format!("unreadable list of own sounds, starting without: {error}"));
+            if let Some(folder) = folder(app) {
+                let _ = fs::rename(folder.join(LIST), folder.join(LIST).with_extension("json.unreadable"));
+            }
+            Vec::new()
+        }
+        None => Vec::new(),
+    };
+    OwnSoundsState {
+        sounds: Mutex::new(sounds),
+        busy: Mutex::new(HashMap::new()),
+        recorder: Recorder::default(),
+        open: Mutex::new(None),
+    }
+}
+
+fn folder(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_local_data_dir().ok()?.join(FOLDER))
+}
+
+fn file(app: &AppHandle, sound: Option<&str>) -> Result<PathBuf, String> {
+    let folder = folder(app).ok_or("no data folder")?;
+    Ok(match sound {
+        Some(id) => folder.join(format!("{id}.wav")),
+        None => folder.join(RECORDING),
+    })
+}
+
+fn save_list(app: &AppHandle, sounds: &[OwnSound]) -> Result<(), String> {
+    let folder = folder(app).ok_or("no data folder")?;
+    fs::create_dir_all(&folder).map_err(|error| crate::errors::in_english(&error))?;
+    let text = serde_json::to_string_pretty(sounds).map_err(|error| error.to_string())?;
+    let written = folder.join(LIST).with_extension("json.new");
+    fs::write(&written, text).map_err(|error| crate::errors::in_english(&error))?;
+    fs::rename(&written, folder.join(LIST)).map_err(|error| crate::errors::in_english(&error))
+}
+
+/// Changes the list, saves it and shows it
+fn change(app: &AppHandle, changing: impl FnOnce(&mut Vec<OwnSound>)) -> Result<(), String> {
+    let state = app.state::<OwnSoundsState>();
+    let sounds = {
+        let mut sounds = state.sounds.lock().unwrap();
+        changing(&mut sounds);
+        sounds.clone()
+    };
+    show(app);
+    save_list(app, &sounds).inspect_err(|error| crate::errors::log(format!("cannot save the own sounds: {error}")))
+}
+
+fn show(app: &AppHandle) {
+    let _ = app.emit("own-sounds", app.state::<OwnSoundsState>().shown());
+}
+
+fn set_busy(app: &AppHandle, id: &str, busy: Option<Busy>) {
+    {
+        let state = app.state::<OwnSoundsState>();
+        let mut all = state.busy.lock().unwrap();
+        match busy {
+            Some(busy) => all.insert(id.to_string(), busy),
+            None => all.remove(id),
+        };
+    }
+    show(app);
+}
+
+fn read(app: &AppHandle, sound: Option<&str>) -> Result<Vec<Frame>, String> {
+    let bytes = fs::read(file(app, sound)?).map_err(|error| crate::errors::in_english(&error))?;
+    audio::read_wav(&bytes)
+}
+
+/// As `read`, kept for the next time while the editor has it open
+fn read_open(app: &AppHandle, sound: Option<&str>) -> Result<Arc<Vec<Frame>>, String> {
+    if let Some(frames) = opened(app, sound) {
+        return Ok(frames);
+    }
+    let frames = Arc::new(read(app, sound)?);
+    *app.state::<OwnSoundsState>().open.lock().unwrap() = Some((sound.map(str::to_string), frames.clone()));
+    Ok(frames)
+}
+
+/// As `read`, from the editor's if it has it open, without keeping it otherwise
+fn read_once(app: &AppHandle, sound: Option<&str>) -> Result<Arc<Vec<Frame>>, String> {
+    match opened(app, sound) {
+        Some(frames) => Ok(frames),
+        None => read(app, sound).map(Arc::new),
+    }
+}
+
+fn opened(app: &AppHandle, sound: Option<&str>) -> Option<Arc<Vec<Frame>>> {
+    let state = app.state::<OwnSoundsState>();
+    let open = state.open.lock().unwrap();
+    open.as_ref()
+        .filter(|(opened, _)| opened.as_deref() == sound)
+        .map(|(_, frames)| frames.clone())
+}
+
+/// The recording kept open changed or went
+fn forget_open(app: &AppHandle) {
+    *app.state::<OwnSoundsState>().open.lock().unwrap() = None;
+}
+
+/// Nobody sees the window: the sources stop, and what the editor had open goes
+pub fn window_closed(app: &AppHandle) {
+    app.state::<OwnSoundsState>().recorder.close();
+    forget_open(app);
+}
+
+fn new_id() -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    format!("own-{:x}", now.as_nanos())
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|now| now.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+/// Runs heavy work away from the async runtime's threads
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn recording_devices() -> Result<Devices, String> {
+    blocking(recorder::devices).await
+}
+
+/// Starts the sources for the meters: those that cannot start, with the system's reason
+#[tauri::command]
+pub async fn open_recorder(app: AppHandle, sources: Vec<Source>) -> Result<Vec<(Kind, String)>, String> {
+    blocking(move || app.state::<OwnSoundsState>().recorder.open(&app, &sources)).await
+}
+
+#[tauri::command]
+pub fn set_recorder_gain(state: State<OwnSoundsState>, kind: Kind, gain: f32) {
+    state.recorder.set_gain(kind, gain);
+}
+
+#[tauri::command]
+pub fn start_recording(state: State<OwnSoundsState>) -> bool {
+    state.recorder.record()
+}
+
+/// The recording's length in seconds, kept until saved or recorded again
+#[tauri::command]
+pub async fn stop_recording(app: AppHandle) -> Result<f32, String> {
+    blocking(move || {
+        let frames = app
+            .state::<OwnSoundsState>()
+            .recorder
+            .stop()
+            .filter(|frames| !frames.is_empty())
+            .ok_or("nothing recorded")?;
+        let path = file(&app, None)?;
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
+        }
+        fs::write(&path, audio::wav(&frames)).map_err(|error| crate::errors::in_english(&error))?;
+        forget_open(&app);
+        Ok(audio::seconds(&frames))
+    })
+    .await?
+}
+
+#[tauri::command]
+pub fn close_recorder(state: State<OwnSoundsState>) {
+    state.recorder.close();
+}
+
+/// The editor closed: what it had open goes
+#[tauri::command]
+pub fn close_sound(app: AppHandle) {
+    forget_open(&app);
+}
+
+#[tauri::command]
+pub fn own_sounds(state: State<OwnSoundsState>) -> Vec<Shown> {
+    state.shown()
+}
+
+/// The overview of a stretch of the recording, from `from` to `to` seconds, for the editor: `sound` none for the latest
+/// recording
+#[tauri::command]
+pub async fn sound_peaks(
+    app: AppHandle,
+    sound: Option<String>,
+    from: f32,
+    to: f32,
+    count: usize,
+) -> Result<Vec<u8>, String> {
+    blocking(move || {
+        let frames = read_open(&app, sound.as_deref())?;
+        let at = |seconds: f32| ((seconds.max(0.0) * audio::RATE as f32) as usize).min(frames.len());
+        let (from, to) = (at(from), at(to));
+        Ok(audio::peaks(&frames[from.min(to)..to], count.min(4000)))
+    })
+    .await?
+}
+
+/// The cut part as a WAV file, to hear it
+#[tauri::command]
+pub async fn sound_audio(app: AppHandle, sound: Option<String>, cut: Cut) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        let frames = read_once(&app, sound.as_deref())?;
+        Ok(tauri::ipc::Response::new(audio::wav(&audio::render(&frames, &cut))))
+    })
+    .await?
+}
+
+/// Saves a new sound from the latest recording, or a sound cut again; then sends it to Voicemod if asked. Its id.
+#[tauri::command]
+pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String> {
+    let name: String = edit.name.trim().chars().take(MAX_NAME).collect();
+    if name.is_empty() {
+        return Err("no name".into());
+    }
+    let reading = app.clone();
+    let source = edit.sound.clone();
+    let frames = blocking(move || read_once(&reading, source.as_deref())).await??;
+    let cut = Cut {
+        start: edit.cut.start.clamp(0.0, audio::seconds(&frames)),
+        end: edit.cut.end.clamp(0.0, audio::seconds(&frames)),
+        ..edit.cut
+    };
+    if cut.end - cut.start < 0.05 {
+        return Err("too short".into());
+    }
+    let peaks = audio::peaks(&audio::render(&frames, &cut), PEAKS);
+    let id = match &edit.sound {
+        Some(id) => {
+            // Saved again, it is tried again: the window no longer shows why it failed
+            let state = app.state::<OwnSoundsState>();
+            let mut busy = state.busy.lock().unwrap();
+            if matches!(busy.get(id), Some(Busy::Failed(_))) {
+                busy.remove(id);
+            }
+            drop(busy);
+            change(&app, |sounds| {
+                if let Some(sound) = sounds.iter_mut().find(|sound| &sound.id == id) {
+                    sound.outdated |= sound.voicemod.is_some() && (sound.cut != cut || sound.name != name);
+                    sound.name = name;
+                    sound.cut = cut;
+                    sound.peaks = peaks;
+                }
+            })?;
+            id.clone()
+        }
+        None => {
+            let id = new_id();
+            fs::rename(file(&app, None)?, file(&app, Some(&id))?).map_err(|error| crate::errors::in_english(&error))?;
+            forget_open(&app);
+            let sound = OwnSound {
+                id: id.clone(),
+                name,
+                created: now_millis(),
+                recorded: audio::seconds(&frames),
+                cut,
+                peaks,
+                voicemod: None,
+                outdated: false,
+                pending: false,
+            };
+            change(&app, |sounds| sounds.insert(0, sound))?;
+            id
+        }
+    };
+    let needs_sending = app
+        .state::<OwnSoundsState>()
+        .get(&id)
+        .is_some_and(|sound| sound.voicemod.is_none() || sound.outdated);
+    if edit.to_voicemod && needs_sending {
+        let sending = app.clone();
+        let sound = id.clone();
+        tauri::async_runtime::spawn(async move { send(&sending, &sound).await });
+    }
+    Ok(id)
+}
+
+#[tauri::command]
+pub async fn send_own_sound(app: AppHandle, id: String) {
+    send(&app, &id).await;
+}
+
+/// Sends a sound to Voicemod, in place of the one it was there; while Voicemod is closed it waits to be sent
+async fn send(app: &AppHandle, id: &str) {
+    let state = app.state::<OwnSoundsState>();
+    let Some(sound) = state.get(id) else { return };
+    {
+        let mut busy = state.busy.lock().unwrap();
+        if busy.get(id) == Some(&Busy::Sending) {
+            return;
+        }
+        busy.insert(id.to_string(), Busy::Sending);
+    }
+    show(app);
+    let voicemod = app.state::<Voicemod>().inner().clone();
+    if !bridge_ready(app, &voicemod).await {
+        if voicemod_open(app) {
+            set_busy(app, id, Some(Busy::Failed(Failure::NoBridge)));
+        } else {
+            let _ = change(app, |sounds| set_pending(sounds, id, true));
+            set_busy(app, id, None);
+        }
+        return;
+    }
+    let result = match soundboard(app, &voicemod).await {
+        Some(soundboard) => add(app, &voicemod, &sound, soundboard).await,
+        None => Err(Failure::NoSoundboard),
+    };
+    let added = match result {
+        Ok(added) => added,
+        Err(failure) => {
+            let _ = change(app, |sounds| set_pending(sounds, id, false));
+            set_busy(app, id, Some(Busy::Failed(failure)));
+            return;
+        }
+    };
+    // The user may have changed or deleted it while it went
+    let mut there = false;
+    let mut changed = false;
+    let _ = change(app, |sounds| {
+        if let Some(stored) = sounds.iter_mut().find(|stored| stored.id == id) {
+            there = true;
+            changed = stored.cut != sound.cut || stored.name != sound.name;
+            stored.voicemod = Some(added.clone());
+            stored.outdated = changed;
+            stored.pending = false;
+        }
+    });
+    set_busy(app, id, None);
+    if !there {
+        if voicemod.remove_sound(&added.id, &added.soundboard).await.is_err() {
+            crate::errors::log("cannot remove a deleted own sound from Voicemod");
+        }
+        return;
+    }
+    if let Some(old) = sound.voicemod.clone().filter(|old| old.id != added.id) {
+        replace_in_pads(app, &old.id, Some((&added.id, &sound.name)));
+        if voicemod.remove_sound(&old.id, &old.soundboard).await.is_err() {
+            crate::errors::log("cannot remove a sound's old copy from Voicemod");
+        }
+    }
+    if changed {
+        Box::pin(send(app, id)).await;
+    }
+}
+
+fn voicemod_open(app: &AppHandle) -> bool {
+    app.state::<Mutex<crate::device::Status>>().lock().unwrap().voicemod == crate::voicemod::VoicemodStatus::Connected
+}
+
+/// Whether Voicemod's bridge takes sounds, given a moment when Voicemod has just opened
+async fn bridge_ready(app: &AppHandle, voicemod: &Voicemod) -> bool {
+    let waiting = Instant::now();
+    while !voicemod.takes_sounds() {
+        if !voicemod_open(app) || waiting.elapsed() > BRIDGE_WAIT {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    true
+}
+
+fn set_pending(sounds: &mut [OwnSound], id: &str, pending: bool) {
+    if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+        sound.pending = pending;
+    }
+}
+
+async fn add(
+    app: &AppHandle,
+    voicemod: &Voicemod,
+    sound: &OwnSound,
+    soundboard: String,
+) -> Result<InVoicemod, Failure> {
+    let reading = app.clone();
+    let (id, cut) = (sound.id.clone(), sound.cut);
+    let data = blocking(move || {
+        let frames = read(&reading, Some(&id))?;
+        let wav = audio::wav(&audio::render(&frames, &cut));
+        Ok::<_, String>(format!("data:audio/wav;base64,{}", BASE64_STANDARD.encode(wav)))
+    })
+    .await
+    .and_then(|data| data)
+    .map_err(|error| {
+        crate::errors::log(format!("cannot read an own sound: {error}"));
+        Failure::NoFile
+    })?;
+    let new = NewSound {
+        name: sound.name.clone(),
+        file_type: "wav",
+        data,
+        soundboard: soundboard.clone(),
+    };
+    match voicemod.add_sound(new).await {
+        Ok(id) => Ok(InVoicemod { id, soundboard }),
+        Err(refusal) => {
+            crate::errors::log(format!("Voicemod did not take an own sound: {refusal:?}"));
+            Err(match refusal {
+                Refusal::Away => Failure::NoBridge,
+                Refusal::Refused(_) => Failure::Refused,
+                Refusal::NoAnswer => Failure::NoAnswer,
+            })
+        }
+    }
+}
+
+/// The user's own soundboard in Voicemod, made if there is none
+async fn soundboard(app: &AppHandle, voicemod: &Voicemod) -> Option<String> {
+    let waiting = Instant::now();
+    loop {
+        let (known, own) = {
+            let library = app.state::<LibraryState>();
+            let library = library.0.lock().unwrap();
+            (library.has_soundboards(), library.own_soundboards())
+        };
+        if let Some(first) = own.into_iter().next() {
+            return Some(first);
+        }
+        if known || waiting.elapsed() > SOUNDBOARDS_WAIT {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    voicemod
+        .make_soundboard(SOUNDBOARD_NAME)
+        .await
+        .inspect_err(|refusal| crate::errors::log(format!("Voicemod did not make a soundboard: {refusal:?}")))
+        .ok()
+}
+
+/// The bridge is there: the sounds saved while Voicemod was closed go now
+pub fn voicemod_ready(app: &AppHandle) {
+    let waiting: Vec<String> = app
+        .state::<OwnSoundsState>()
+        .sounds
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|sound| sound.pending)
+        .map(|sound| sound.id.clone())
+        .collect();
+    if waiting.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for id in waiting {
+            send(&app, &id).await;
+        }
+    });
+}
+
+/// Why a sound could not be deleted
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NotDeleted {
+    /// Voicemod is closed, or does not take changes from the app: it would keep the sound
+    VoicemodAway,
+    Refused,
+}
+
+/// Deletes a sound, and its copy in Voicemod if asked, with the pads that play it
+#[tauri::command]
+pub async fn delete_own_sound(app: AppHandle, id: String, from_voicemod: bool) -> Result<(), NotDeleted> {
+    let Some(sound) = app.state::<OwnSoundsState>().get(&id) else {
+        return Ok(());
+    };
+    if from_voicemod && let Some(copy) = &sound.voicemod {
+        let voicemod = app.state::<Voicemod>().inner().clone();
+        if !voicemod.takes_sounds() {
+            return Err(NotDeleted::VoicemodAway);
+        }
+        match voicemod.remove_sound(&copy.id, &copy.soundboard).await {
+            Ok(()) => replace_in_pads(&app, &copy.id, None),
+            Err(Refusal::Away) => return Err(NotDeleted::VoicemodAway),
+            Err(_) => return Err(NotDeleted::Refused),
+        }
+    }
+    let _ = change(&app, |sounds| sounds.retain(|sound| sound.id != id));
+    app.state::<OwnSoundsState>().busy.lock().unwrap().remove(&id);
+    forget_open(&app);
+    if let Ok(path) = file(&app, Some(&id)) {
+        let _ = fs::remove_file(path);
+    }
+    Ok(())
+}
+
+/// Writes the sound, as cut, where the user picked
+#[tauri::command]
+pub async fn export_own_sound(app: AppHandle, id: String, path: String) -> Result<(), String> {
+    let cut = app.state::<OwnSoundsState>().get(&id).ok_or("no such sound")?.cut;
+    blocking(move || {
+        let frames = read(&app, Some(&id))?;
+        fs::write(path, audio::wav(&audio::render(&frames, &cut))).map_err(|error| crate::errors::in_english(&error))
+    })
+    .await?
+}
+
+/// Points the pads and macros that play a sound in Voicemod to its new copy, or clears those pads when it is gone
+fn replace_in_pads(app: &AppHandle, old: &str, new: Option<(&str, &str)>) {
+    let mut pages = app.state::<CustomPagesState>().get();
+    let mut pages_changed = false;
+    for slot in pages.iter_mut().flat_map(|page| page.pads.iter_mut()) {
+        let Some(pad) = slot else { continue };
+        let Content::Sound { id, name } = &mut pad.content else {
+            continue;
+        };
+        if id != old {
+            continue;
+        }
+        pages_changed = true;
+        match new {
+            Some((new_id, new_name)) => {
+                *id = new_id.to_string();
+                *name = new_name.to_string();
+            }
+            None => *slot = None,
+        }
+    }
+    if pages_changed {
+        let _ = crate::custom_pages::apply(app, pages);
+    }
+    let Some((new_id, new_name)) = new else { return };
+    let mut macros = app.state::<MacrosState>().get();
+    let mut macros_changed = false;
+    for one in &mut macros {
+        for step in &mut one.steps {
+            if let Step::Sound { id, name, .. } = step
+                && id == old
+            {
+                *id = new_id.to_string();
+                *name = new_name.to_string();
+                macros_changed = true;
+            }
+        }
+        for clip in one.timeline.iter_mut().flat_map(|timeline| timeline.clips.iter_mut()) {
+            if clip.id == old {
+                clip.id = new_id.to_string();
+                clip.name = new_name.to_string();
+                macros_changed = true;
+            }
+        }
+    }
+    if macros_changed {
+        let _ = crate::macros::apply(app, macros);
+    }
+}
