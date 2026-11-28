@@ -4,7 +4,9 @@ import { AnchorPicker, Row, Section, Segmented, Slider, Toggle } from "../contro
 import { type Texts, useTexts } from "../i18n";
 import { type OverlayScreen, type OverlaySettings, type SettingsView, saveSettings } from "../settings";
 import type { Status } from "../status";
+import { Tabs } from "../Tabs";
 import { DisplayOnScreenCard } from "./DisplayOnScreenCard";
+import { StyleTab } from "./StyleTab";
 
 const DURATIONS = [2, 4, 6, 10];
 const ALWAYS = 0;
@@ -102,7 +104,32 @@ function ScreenSelect({
   );
 }
 
-export function OverlayPage({ settings, status }: { settings: SettingsView; status: Status }) {
+export type OverlayTab = "sounds" | "display" | "style";
+
+interface Props {
+  settings: SettingsView;
+  status: Status;
+  /** Kept by the window, so the page opens again on it */
+  tab: OverlayTab;
+  onTab: (tab: OverlayTab) => void;
+}
+
+export function OverlayPage({ settings, status, tab, onTab }: Props) {
+  const texts = useTexts();
+  // The style meter's tab only once found, from the Settings page
+  const tabs: OverlayTab[] = settings.style.found ? ["sounds", "display", "style"] : ["sounds", "display"];
+  const shown = tabs.includes(tab) ? tab : "sounds";
+  return (
+    <Tabs label={texts.nav.overlay} tabs={tabs} names={texts.overlayTabs} tab={shown} onTab={onTab}>
+      {shown === "sounds" && <SoundsOverlay settings={settings} status={status} />}
+      {shown === "display" && <DisplayOnScreenCard settings={settings} />}
+      {shown === "style" && <StyleTab settings={settings} />}
+    </Tabs>
+  );
+}
+
+/** The current page's sounds on the PC screen (src-tauri/src/overlay/) */
+function SoundsOverlay({ settings, status }: { settings: SettingsView; status: Status }) {
   const texts = useTexts();
   const overlay = settings.overlay;
   // A duration set by hand in the file still shows
@@ -114,66 +141,63 @@ export function OverlayPage({ settings, status }: { settings: SettingsView; stat
     overlay.enabled && status.board.state === "connected" && status.voicemod.state === "connected" && status.page !== null;
 
   return (
-    <>
-      <Section>
-        <Row label={texts.showOverlay} text={texts.showOverlayText}>
-          <Toggle label={texts.showOverlay} checked={overlay.enabled} onChange={(enabled) => change({ enabled })} />
-        </Row>
-        <Row label={texts.screen} disabled={!overlay.enabled}>
-          <ScreenSelect value={overlay.screen} disabled={!overlay.enabled} onChange={(screen) => change({ screen })} />
-        </Row>
-        <Row label={texts.position} disabled={!overlay.enabled}>
-          <AnchorPicker
-            label={texts.position}
-            names={texts.anchors}
-            value={overlay.anchor}
-            disabled={!overlay.enabled}
-            onChange={(anchor) => change({ anchor })}
-          />
-        </Row>
-        <Row label={texts.size} text={canPreview ? texts.sizeText : undefined} disabled={!overlay.enabled}>
-          <Slider
-            label={texts.size}
-            value={overlay.size}
-            min={70}
-            max={100}
-            step={5}
-            disabled={!overlay.enabled}
-            onPreview={(size) => preview({ size })}
-            onCommit={(size) => change({ size })}
-          />
-        </Row>
-        <Row label={texts.opacity} disabled={!overlay.enabled}>
-          <Slider
-            label={texts.opacity}
-            value={overlay.opacity}
-            min={40}
-            max={100}
-            step={5}
-            disabled={!overlay.enabled}
-            onPreview={(opacity) => preview({ opacity })}
-            onCommit={(opacity) => change({ opacity })}
-          />
-        </Row>
-        <Row
-          label={texts.duration}
-          text={overlay.always ? texts.durationAlwaysText : texts.durationText}
+    <Section>
+      <Row label={texts.showOverlay} text={texts.showOverlayText}>
+        <Toggle label={texts.showOverlay} checked={overlay.enabled} onChange={(enabled) => change({ enabled })} />
+      </Row>
+      <Row label={texts.screen} disabled={!overlay.enabled}>
+        <ScreenSelect value={overlay.screen} disabled={!overlay.enabled} onChange={(screen) => change({ screen })} />
+      </Row>
+      <Row label={texts.position} disabled={!overlay.enabled}>
+        <AnchorPicker
+          label={texts.position}
+          names={texts.anchors}
+          value={overlay.anchor}
           disabled={!overlay.enabled}
-        >
-          {/* Always keeps the seconds, for the page changes while the knob has hidden it */}
-          <Segmented
-            label={texts.duration}
-            options={[
-              ...durations.map((value) => ({ value, label: texts.seconds(value) })),
-              { value: ALWAYS, label: texts.always },
-            ]}
-            value={overlay.always ? ALWAYS : overlay.seconds}
-            disabled={!overlay.enabled}
-            onChange={(value) => change(value === ALWAYS ? { always: true } : { always: false, seconds: value })}
-          />
-        </Row>
-      </Section>
-
+          onChange={(anchor) => change({ anchor })}
+        />
+      </Row>
+      <Row label={texts.size} text={canPreview ? texts.sizeText : undefined} disabled={!overlay.enabled}>
+        <Slider
+          label={texts.size}
+          value={overlay.size}
+          min={70}
+          max={100}
+          step={5}
+          disabled={!overlay.enabled}
+          onPreview={(size) => preview({ size })}
+          onCommit={(size) => change({ size })}
+        />
+      </Row>
+      <Row label={texts.opacity} disabled={!overlay.enabled}>
+        <Slider
+          label={texts.opacity}
+          value={overlay.opacity}
+          min={40}
+          max={100}
+          step={5}
+          disabled={!overlay.enabled}
+          onPreview={(opacity) => preview({ opacity })}
+          onCommit={(opacity) => change({ opacity })}
+        />
+      </Row>
+      <Row
+        label={texts.duration}
+        text={overlay.always ? texts.durationAlwaysText : texts.durationText}
+        disabled={!overlay.enabled}
+      >
+        {/* Always keeps the seconds, for the page changes while the knob has hidden it */}
+        <Segmented
+          label={texts.duration}
+          options={[
+            ...durations.map((value) => ({ value, label: texts.seconds(value) })),
+            { value: ALWAYS, label: texts.always },
+          ]}
+          value={overlay.always ? ALWAYS : overlay.seconds}
+          disabled={!overlay.enabled}
+          onChange={(value) => change(value === ALWAYS ? { always: true } : { always: false, seconds: value })}
+        />
+      </Row>
       <div className="actions">
         <button
           type="button"
@@ -185,8 +209,6 @@ export function OverlayPage({ settings, status }: { settings: SettingsView; stat
         </button>
         {overlay.enabled && !canPreview && <p className="muted">{texts.previewNeeds}</p>}
       </div>
-
-      <DisplayOnScreenCard settings={settings} />
-    </>
+    </Section>
   );
 }

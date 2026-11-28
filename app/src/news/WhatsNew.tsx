@@ -120,7 +120,67 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <KnobTimes words={words} />;
     case "pagesNoGaps":
       return <PagesNoGaps words={words} />;
+    case "macroSelect":
+      return <MacroSelect words={words} />;
+    case "padPreview":
+      return <PadPreview words={words} />;
   }
+}
+
+const KEY = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";
+
+/** A rectangle drawn over two sounds, then their copies right after them */
+function MacroSelect({ words }: { words: SceneWords }) {
+  return (
+    <>
+      <div className="news-lanes">
+        {[0, 1].map((lane) => (
+          <div key={lane} className="news-lane">
+            <span className="news-lane-label">
+              {words.track} {lane + 1}
+            </span>
+            <div className={`news-clip pick-${lane} picked`}>
+              <span>{lane === 0 ? "Honk" : "Applause"}</span>
+            </div>
+            <div className={`news-clip pick-${lane} copy`}>
+              <span>{lane === 0 ? "Honk" : "Applause"}</span>
+            </div>
+          </div>
+        ))}
+        <div className="news-marquee" />
+      </div>
+      <div className="news-chips at-right">
+        <span className="news-chip on news-keys">{KEY}D</span>
+        <span className="news-chip">{words.copies}</span>
+      </div>
+    </>
+  );
+}
+
+/** A pad's ▶ turning to ■ while it plays, at the pad's volume */
+function PadPreview({ words }: { words: SceneWords }) {
+  return (
+    <>
+      <div className="news-preview">
+        <div className="news-preview-pad">
+          <span className="news-preview-picture" />
+          <span>Sad Trombone</span>
+          <span className="news-preview-button">
+            <i className="play">▶</i>
+            <i className="stop">■</i>
+          </span>
+        </div>
+        <div className="news-waves">
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
+      <div className="news-chips at-bottom">
+        <span className="news-chip on">{words.padVolume}</span>
+      </div>
+    </>
+  );
 }
 
 function MacroTogether({ words }: { words: SceneWords }) {

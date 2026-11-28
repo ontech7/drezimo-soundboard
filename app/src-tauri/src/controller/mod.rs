@@ -5,6 +5,7 @@
 mod knob;
 mod overlay;
 mod overrides;
+mod preview;
 mod running;
 mod screen;
 mod screen_display;
@@ -27,6 +28,7 @@ use crate::press_again::{self, ByMode, Command, Outcome};
 use crate::protocol::{BoardMessage, COLUMNS, Effect, LED_COUNT, Led, PAD_COUNT, ROWS};
 use crate::settings::ScreenDisplaySettings;
 use crate::soundboard::{self, Action, Pad, Page, PlaybackMode, ShownPages, Sound, Soundboard, Voice};
+use crate::style::{Move, Shown as StyleShown, StyleMeter};
 use crate::voicemod::{Request, VoicemodEvent, VoicemodStatus};
 use crate::voicemod_log::{self, LogEvent, LogInput, LogLine, LogTracker};
 use crate::wheel::WheelSettings;
@@ -90,6 +92,8 @@ pub enum Output {
     Overrides(HashMap<String, OwnOptions>),
     /// Whether Drezimo's display shows on the PC screen now
     ScreenDisplay(bool),
+    /// The style meter as it is now, or None once it went out
+    Style(Option<StyleShown>),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -184,6 +188,10 @@ pub struct Controller {
     macros: Vec<Macro>,
     /// The macro running, if any
     running: Option<running::Running>,
+    /// The sound the Pages editor previews
+    preview: Option<String>,
+    /// The style meter, while turned on
+    style: Option<StyleMeter>,
     /// The voice loaded in Voicemod, and the one a pad asked for, until Voicemod confirms it
     current_voice: Option<String>,
     voice_asked: Option<String>,
@@ -282,6 +290,8 @@ impl Default for Controller {
             custom: Vec::new(),
             macros: Vec::new(),
             running: None,
+            preview: None,
+            style: None,
             current_voice: None,
             voice_asked: None,
             soundboards_loaded: false,
@@ -590,6 +600,13 @@ impl Controller {
         }
 
         self.update_screen_display(now);
+        self.update_preview();
+        if let Some(meter) = &mut self.style
+            && meter.update(now)
+        {
+            let shown = meter.shown();
+            self.outputs.push(Output::Style(shown));
+        }
 
         let flashes = self.flashes.values().chain(self.refused.values()).copied();
         let releases = self.releases.iter().map(|(at, _)| *at);
@@ -609,6 +626,7 @@ impl Controller {
             .chain(self.override_wake())
             .chain(self.screen_display_wake())
             .chain(self.knob_wake())
+            .chain(self.style.as_ref().and_then(StyleMeter::next_change))
             .min();
     }
 
@@ -808,7 +826,11 @@ impl Controller {
         if let Some(Pad::Macro { id, .. }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
             if self.voicemod == VoicemodStatus::Connected {
+                let running_before = self.running.as_ref().is_some_and(|running| running.item.id == id);
                 self.press_macro(&id, now);
+                if !running_before && self.running.as_ref().is_some_and(|running| running.item.id == id) {
+                    self.style_move(Move::Macro(id), now);
+                }
             }
             return;
         }
@@ -817,6 +839,7 @@ impl Controller {
             self.held.insert(pad, None);
             if self.voicemod == VoicemodStatus::Connected {
                 if voice.enabled {
+                    self.style_move(Move::Voice(voice.id.clone()), now);
                     self.load_voice(voice, now);
                 } else {
                     self.refuse(pad, &voice.name, now);
@@ -858,6 +881,9 @@ impl Controller {
             self.mixer.play_at(&sound.id, volume);
         }
         self.sound_started();
+        if starts {
+            self.style_move(Move::Sound(sound.id.clone()), now);
+        }
         self.last = Some((sound.name.clone(), now));
         let release = press_again::on_release(outcome.does, sound.playback_mode, self.single_stop);
         let held_sound = release.map(|release| HeldSound {
@@ -1118,8 +1144,30 @@ impl Controller {
             let name = sound.map_or(self.texts.community, |sound| &sound.name);
             self.last = Some((name.to_string(), now));
             self.sound_started();
+            if let Some(id) = event.sound_id() {
+                self.style_move(Move::Sound(id.to_string()), now);
+            }
         }
         started_elsewhere
+    }
+
+    /// Turned on or off from the Overlay page: off, it goes at once
+    pub fn set_style(&mut self, on: bool) {
+        if on == self.style.is_some() {
+            return;
+        }
+        self.style = on.then(StyleMeter::default);
+        if !on {
+            self.outputs.push(Output::Style(None));
+        }
+    }
+
+    fn style_move(&mut self, played: Move, now: Instant) {
+        if let Some(meter) = &mut self.style {
+            meter.add(played, now);
+            let shown = meter.shown();
+            self.outputs.push(Output::Style(shown));
+        }
     }
 
     fn sound_started(&mut self) {

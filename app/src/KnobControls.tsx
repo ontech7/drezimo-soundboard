@@ -8,7 +8,6 @@ import { SearchSelect } from "./SearchSelect";
 import { type KnobSettings, type PressAction, type SettingsView, saveSettings } from "./settings";
 import type { Status } from "./status";
 import type { KnobGesture } from "./explain/story";
-import { WheelSection } from "./WheelSection";
 
 type TurnGesture = "turn" | "holdTurn";
 type PressGesture = "tap" | "doubleTap" | "longPress";
@@ -173,9 +172,6 @@ export function KnobTab({ settings, status }: { settings: SettingsView; status: 
           {!usesWheel(knob) && <p>{knobTexts.wheelOff}</p>}
         </div>
       </Section>
-      {usesWheel(knob) && (
-        <WheelSection settings={settings} status={status} targets={targets} macros={macros} library={library} />
-      )}
       {explained && (
         <Suspense fallback={null}>
           <KnobExplainer

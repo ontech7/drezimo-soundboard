@@ -259,6 +259,7 @@ function GuideTimeline(props: Props & { start: Start }) {
         selection={selection}
         onSelection={setSelection}
         onChange={change}
+        clipboard="guide"
         cursor={cursor}
         onCursor={setCursor}
         describeAction={props.describeAction}

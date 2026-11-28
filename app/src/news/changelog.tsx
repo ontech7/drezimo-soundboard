@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { Language } from "../settings";
 
 /** The scenes a version's news can show (`WhatsNew.tsx`) */
-export type Scene = "macroTogether" | "ledsAtRest" | "displayOnScreen" | "knobTimes" | "pagesNoGaps";
+export type Scene =
+  "macroTogether" | "ledsAtRest" | "displayOnScreen" | "knobTimes" | "pagesNoGaps" | "macroSelect" | "padPreview";
 
 export interface Highlight {
   scene: Scene;
@@ -41,6 +42,9 @@ export interface SceneWords {
   untilNow: string;
   asYouSet: string;
   startFrom: string;
+  /** From 1.3.0 */
+  copies?: string;
+  padVolume?: string;
 }
 
 type Shown = Exclude<Language, "system">;
@@ -256,8 +260,132 @@ const V1_2_1: Record<Shown, Changelog> = {
   },
 };
 
+const MAC = navigator.userAgent.includes("Mac");
+const KEY = MAC ? "⌘" : "Ctrl+";
+
+const V1_3_0: Record<Shown, Changelog> = {
+  english: {
+    highlights: [
+      {
+        scene: "macroSelect",
+        title: "The Macro time line, by the keys",
+        text: (
+          <>
+            Drag a <strong>rectangle</strong> from an empty spot of a track to select what it touches. <kbd>{KEY}D</kbd> puts a
+            copy <strong>right after</strong>, <kbd>{KEY}C</kbd>, <kbd>{KEY}X</kbd> and <kbd>{KEY}V</kbd> copy, cut and paste on
+            the amber line, even into another macro, <kbd>{KEY}A</kbd> selects everything and <kbd>Space</kbd> plays the macro
+            or stops it.
+          </>
+        ),
+      },
+      {
+        scene: "padPreview",
+        title: "Hear a pad while you set it",
+        text: (
+          <>
+            In the Pages editor a sound pad has a <strong>▶</strong> beside its <kbd>⋯</kbd>: it plays the sound as the pad
+            would, <strong>at the pad's volume</strong>, which you can move while it plays. It goes through Voicemod, so in a
+            call <strong>the others hear it too</strong>.
+          </>
+        ),
+      },
+      {
+        scene: "displayOnScreen",
+        title: "Overlay and wheel in tabs",
+        text: (
+          <>
+            The <em>Overlay</em> page has a tab for the <strong>page's sounds</strong> and one for{" "}
+            <strong>Drezimo's display</strong>, now also at <kbd>1×</kbd>, each with its own <em>Preview</em>. The{" "}
+            <strong>action wheel</strong> has its own tab on the Drezimo page, and says which knob gesture opens it.
+          </>
+        ),
+      },
+    ],
+    fixes: [],
+    words: {
+      track: "Track",
+      loop: "",
+      stopsOthers: "",
+      mutesOthers: "",
+      overEachOther: "",
+      putBack: "",
+      solid: "",
+      breathe: "",
+      blink: "",
+      never: "Sounds",
+      always: "Display",
+      withActions: "1× 2× 3×",
+      seconds: (seconds) => `${seconds} s`,
+      untilNow: "",
+      asYouSet: "",
+      startFrom: "",
+      copies: "copies right after",
+      padVolume: "Volume 60%",
+    },
+  },
+  italian: {
+    highlights: [
+      {
+        scene: "macroSelect",
+        title: "La linea del tempo Macro, con i tasti",
+        text: (
+          <>
+            Trascina un <strong>rettangolo</strong> da un punto vuoto di una traccia per selezionare quello che tocca.{" "}
+            <kbd>{KEY}D</kbd> mette una copia <strong>subito dopo</strong>, <kbd>{KEY}C</kbd>, <kbd>{KEY}X</kbd> e{" "}
+            <kbd>{KEY}V</kbd> copiano, tagliano e incollano sulla linea ambra, anche in un'altra macro, <kbd>{KEY}A</kbd>{" "}
+            seleziona tutto e <kbd>Spazio</kbd> fa partire la macro o la ferma.
+          </>
+        ),
+      },
+      {
+        scene: "padPreview",
+        title: "Senti un pad mentre lo imposti",
+        text: (
+          <>
+            Nell'editor delle Pagine un pad suono ha un <strong>▶</strong> accanto ai <kbd>⋯</kbd>: suona il suono come farebbe
+            il pad, <strong>al suo volume</strong>, che puoi cambiare mentre suona. Passa da Voicemod, quindi in chiamata{" "}
+            <strong>lo sentono anche gli altri</strong>.
+          </>
+        ),
+      },
+      {
+        scene: "displayOnScreen",
+        title: "Overlay e ruota in tab",
+        text: (
+          <>
+            La pagina <em>Overlay</em> ha una tab per i <strong>suoni della pagina</strong> e una per il{" "}
+            <strong>display di Drezimo</strong>, ora anche a <kbd>1×</kbd>, ognuna con la sua <em>Anteprima</em>. La{" "}
+            <strong>ruota delle azioni</strong> ha una tab sua nella pagina Drezimo, e dice quale gesto della manopola la apre.
+          </>
+        ),
+      },
+    ],
+    fixes: [],
+    words: {
+      track: "Traccia",
+      loop: "",
+      stopsOthers: "",
+      mutesOthers: "",
+      overEachOther: "",
+      putBack: "",
+      solid: "",
+      breathe: "",
+      blink: "",
+      never: "Suoni",
+      always: "Display",
+      withActions: "1× 2× 3×",
+      seconds: (seconds) => `${seconds} s`,
+      untilNow: "",
+      asYouSet: "",
+      startFrom: "",
+      copies: "copie subito dopo",
+      padVolume: "Volume 60%",
+    },
+  },
+};
+
 /** By version, in each language the window speaks: a version without news shows only the line of its release */
-const CHANGELOGS: Record<string, Record<Shown, Changelog>> = { "1.2.0": V1_2_0, "1.2.1": V1_2_1 };
+const CHANGELOGS: Record<string, Record<Shown, Changelog>> = { "1.2.0": V1_2_0, "1.2.1": V1_2_1, "1.3.0": V1_3_0 };
 
 export function hasChangelog(version: string): boolean {
   return version in CHANGELOGS;

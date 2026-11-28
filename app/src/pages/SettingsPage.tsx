@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackupCard } from "../BackupCard";
 import { Row, Section, Segmented, Toggle } from "../controls";
 import { type Texts, useTexts } from "../i18n";
@@ -87,10 +87,27 @@ interface Props {
   onTour: () => void;
   /** Shows this version's news again, for a version that has some */
   onNews: (version: string) => void;
+  /** The style meter was just found */
+  onStyleFound: () => void;
 }
 
-export function SettingsPage({ settings, status, onTour, onNews }: Props) {
+/** Clicks on the version, close together, that find the style meter */
+const FIND_CLICKS = 7;
+const FIND_GAP = 800;
+
+export function SettingsPage({ settings, status, onTour, onNews, onStyleFound }: Props) {
   const texts = useTexts();
+  const clicks = useRef<number[]>([]);
+  const clickVersion = () => {
+    if (settings.style.found) return;
+    const now = Date.now();
+    const close = clicks.current.filter((at) => now - at < FIND_GAP * FIND_CLICKS);
+    clicks.current = [...close, now];
+    if (clicks.current.length < FIND_CLICKS) return;
+    clicks.current = [];
+    saveSettings({ ...settings, style: { ...settings.style, found: true, enabled: true } });
+    onStyleFound();
+  };
   // Undefined until known; null where the app cannot change it
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>();
   const [about, setAbout] = useState<About>();
@@ -143,7 +160,10 @@ export function SettingsPage({ settings, status, onTour, onNews }: Props) {
       {about && (
         <Section title={texts.about}>
           <Row label={texts.version}>
-            <span className="value">{about.version}</span>
+            {/* Clicked seven times, it finds the style meter */}
+            <span className="value" onClick={clickVersion}>
+              {about.version}
+            </span>
           </Row>
           {newsOfLine(about.version, settings.shownLanguage) && (
             <Row label={texts.news.label} text={texts.news.settingText}>
