@@ -211,6 +211,20 @@ impl Library {
         self.soundboards = soundboards;
     }
 
+    /// Whether Voicemod has sent its soundboards
+    pub fn has_soundboards(&self) -> bool {
+        !self.soundboards.is_empty()
+    }
+
+    /// The user's own soundboards in Voicemod, where new sounds go
+    pub fn own_soundboards(&self) -> Vec<String> {
+        self.soundboards
+            .iter()
+            .filter(|soundboard| soundboard.custom)
+            .map(|soundboard| soundboard.id.clone())
+            .collect()
+    }
+
     pub fn set_voices(&mut self, voices: &[Voice]) {
         self.voices = voices.iter().map(|voice| item(Pad::Voice(voice.clone()))).collect();
     }
@@ -266,6 +280,12 @@ pub fn checked(pages: Vec<CustomPage>) -> Vec<CustomPage> {
                     pad.volume = None;
                 }
                 pad.volume = pad.volume.map(|volume| volume.min(100));
+            }
+            // Whoever emptied a pad, the editor or a sound deleted elsewhere, the ones after it move up
+            if page.compact {
+                let filled: Vec<_> = page.pads.drain(..).flatten().map(Some).collect();
+                page.pads = filled;
+                page.pads.resize(PADS, None);
             }
             page
         })
@@ -476,6 +496,51 @@ mod tests {
         let pad = pages[0].pads[0].as_ref().unwrap();
         assert_eq!(pad.label, "a label far too long");
         assert_eq!(pad.press_again, None, "an action is not played again");
+    }
+
+    #[test]
+    fn a_page_without_gaps_closes_up() {
+        let sound = |id: &str| {
+            Some(CustomPad {
+                content: Content::Sound {
+                    id: id.into(),
+                    name: id.into(),
+                },
+                label: String::new(),
+                colour: None,
+                animation: Default::default(),
+                press_again: None,
+                volume: None,
+            })
+        };
+        let pads = vec![sound("s1"), None, sound("s3"), None, None, sound("s6")];
+        let page = |compact| CustomPage {
+            id: "page-a".into(),
+            name: "Gaming".into(),
+            compact,
+            pads: pads.clone(),
+        };
+        let ids = |page: &CustomPage| -> Vec<Option<String>> {
+            page.pads[..4]
+                .iter()
+                .map(|pad| match pad.as_ref().map(|pad| &pad.content) {
+                    Some(Content::Sound { id, .. }) => Some(id.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let closed = &checked(vec![page(true)])[0];
+        assert_eq!(
+            ids(closed),
+            [Some("s1".into()), Some("s3".into()), Some("s6".into()), None]
+        );
+        assert_eq!(closed.pads.len(), PADS);
+        let open = &checked(vec![page(false)])[0];
+        assert_eq!(
+            ids(open),
+            [Some("s1".into()), None, Some("s3".into()), None],
+            "gaps stay where allowed"
+        );
     }
 
     #[test]

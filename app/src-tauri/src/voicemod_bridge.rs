@@ -1,7 +1,7 @@
 //! Voicemod's own bridge between its window and its engine: a WebSocket on this computer, on a port that changes at
 //! each start of Voicemod, outside the Control API and undocumented. The app uses it for what the Control API cannot
-//! do: stop a single sound, read and set the mixer's and a playing sound's volumes, and change a sound's own options in
-//! Voicemod (its mode, its saved volume). While it is not found, a pad falls back to stopping every sound and the
+//! do: stop a single sound, read and set the mixer's and a playing sound's volumes, change a sound's own options in
+//! Voicemod (its mode, its saved volume), and add or remove the user's own sounds. While it is not found, a pad falls back to stopping every sound and the
 //! volumes do nothing (docs/project.md, section 8).
 
 use crate::mixer::Channel;
@@ -37,6 +37,10 @@ const READ_WAIT: Duration = Duration::from_secs(10);
 /// A change of a sound's options Voicemod has not answered in this long, since it was sent and since the answer before,
 /// never will: answers go to those after it. Voicemod answers one after the other, the first after a while idle in 1.4 s.
 const ANSWER_WAIT: Duration = Duration::from_secs(5);
+/// A new sound is converted by Voicemod and sent to its servers: five minutes of audio took 5 s
+const ADD_WAIT: Duration = Duration::from_secs(120);
+/// Removing a sound and making a soundboard go through Voicemod's servers too
+const CONTENT_WAIT: Duration = Duration::from_secs(20);
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 /// Voicemod's ports, by process, that did not answer as the bridge, and since when
@@ -69,6 +73,39 @@ enum Job {
         /// From the options known however old, as for a play that cannot wait for a read
         stale_ok: bool,
     },
+    AddSound {
+        sound: NewSound,
+        done: oneshot::Sender<Result<String, String>>,
+    },
+    RemoveSound {
+        sound: String,
+        soundboard: String,
+        done: oneshot::Sender<bool>,
+    },
+    MakeSoundboard {
+        name: String,
+        done: oneshot::Sender<Option<String>>,
+    },
+}
+
+/// A sound for one of the user's own soundboards, as Voicemod's window sends a dropped file
+pub struct NewSound {
+    pub name: String,
+    /// "wav", "mp3", "ogg" or "flac"
+    pub file_type: &'static str,
+    /// The file as a data URL
+    pub data: String,
+    pub soundboard: String,
+}
+
+/// Why Voicemod did not take a new sound
+#[derive(Debug, PartialEq)]
+pub enum Refusal {
+    /// The bridge is not there
+    Away,
+    /// Voicemod's own reason, such as `UnableToCreateSound`
+    Refused(String),
+    NoAnswer,
 }
 
 #[derive(Clone)]
@@ -84,6 +121,16 @@ impl Bridge {
         let connected = Arc::new(AtomicBool::new(false));
         tauri::async_runtime::spawn(keep_connected(received, connected.clone(), on_event));
         Self { jobs, connected }
+    }
+
+    /// Never there, for tests
+    #[cfg(test)]
+    pub fn absent() -> Self {
+        let (jobs, _) = mpsc::unbounded_channel();
+        Self {
+            jobs,
+            connected: Arc::new(AtomicBool::new(false)),
+        }
     }
 
     /// Stops a single sound, once Voicemod has answered, so that a press sent next comes after it. False when the
@@ -150,6 +197,56 @@ impl Bridge {
         });
     }
 
+    /// Adds a sound to one of the user's own soundboards, once Voicemod has it on its servers: its id there
+    pub async fn add_sound(&self, sound: NewSound) -> Result<String, Refusal> {
+        let (done, answered) = oneshot::channel();
+        self.ask(Job::AddSound { sound, done })?;
+        match timeout(ADD_WAIT, answered).await {
+            Ok(Ok(answer)) => answer.map_err(Refusal::Refused),
+            _ => Err(Refusal::NoAnswer),
+        }
+    }
+
+    /// Removes one of the user's own sounds from Voicemod, and from its servers
+    pub async fn remove_sound(&self, sound: &str, soundboard: &str) -> Result<(), Refusal> {
+        let (done, answered) = oneshot::channel();
+        self.ask(Job::RemoveSound {
+            sound: sound.to_string(),
+            soundboard: soundboard.to_string(),
+            done,
+        })?;
+        match timeout(CONTENT_WAIT, answered).await {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(false)) => Err(Refusal::Refused("UnableToRemoveSound".into())),
+            _ => Err(Refusal::NoAnswer),
+        }
+    }
+
+    /// A soundboard of the user's own, for a user who has none: its id. Voicemod's free licence allows only one.
+    pub async fn make_soundboard(&self, name: &str) -> Result<String, Refusal> {
+        let (done, answered) = oneshot::channel();
+        self.ask(Job::MakeSoundboard {
+            name: name.to_string(),
+            done,
+        })?;
+        match timeout(CONTENT_WAIT, answered).await {
+            Ok(Ok(Some(soundboard))) => Ok(soundboard),
+            Ok(Ok(None)) => Err(Refusal::Refused("UnableToCreateCollection".into())),
+            _ => Err(Refusal::NoAnswer),
+        }
+    }
+
+    pub fn is_there(&self) -> bool {
+        self.connected.load(Ordering::Relaxed)
+    }
+
+    fn ask(&self, job: Job) -> Result<(), Refusal> {
+        if !self.is_there() || self.jobs.send(job).is_err() {
+            return Err(Refusal::Away);
+        }
+        Ok(())
+    }
+
     /// Dropped while the bridge is not there
     fn send(&self, job: Job) {
         if self.connected.load(Ordering::Relaxed) {
@@ -207,6 +304,7 @@ async fn serve(
     let mut last_answer = Instant::now();
     // Quiet changes waiting for the options to be read
     let mut quiet_waiting: HashSet<String> = HashSet::new();
+    let mut content = Content::default();
     // Values from before this connection may be gone, as after Voicemod restarted
     for channel in Channel::ALL {
         socket.send(gain_request(&stops.next_id(), channel)).await?;
@@ -231,6 +329,9 @@ async fn serve(
                         quiet_waiting.clear();
                     }
                     Some(BridgeMessage::OptionsSet { sound, options: set }) => options.set(sound, set),
+                    Some(BridgeMessage::SoundAdded { upload, result }) => content.added(&upload, result),
+                    Some(BridgeMessage::SoundRemoved { sound }) => content.removed(sound.as_deref()),
+                    Some(BridgeMessage::SoundboardMade(soundboard)) => content.made(soundboard),
                     Some(BridgeMessage::OptionsAnswer { changed }) => {
                         // One never answered would shift every answer after it onto the wrong change
                         while asked.front().is_some_and(|(_, _, at)| (*at).max(last_answer).elapsed() > ANSWER_WAIT) {
@@ -288,8 +389,60 @@ async fn serve(
                         Change::Wait => {}
                     }
                 }
+                Some(Job::AddSound { sound, done }) => {
+                    let upload = stops.next_id();
+                    socket.send(add_sound_request(&upload, &sound)).await?;
+                    content.adding.insert(upload, done);
+                }
+                Some(Job::RemoveSound { sound, soundboard, done }) => {
+                    socket.send(remove_sound_request(&stops.next_id(), &sound, &soundboard)).await?;
+                    content.removing.push_back((sound, done));
+                }
+                Some(Job::MakeSoundboard { name, done }) => {
+                    socket.send(make_soundboard_request(&stops.next_id(), &name)).await?;
+                    content.making.push_back(done);
+                }
                 None => return Ok(()),
             },
+        }
+    }
+}
+
+/// The user's own sounds and soundboards asked for, waiting for Voicemod's answers
+#[derive(Default)]
+struct Content {
+    /// By the id the upload was sent with, which Voicemod's answer carries
+    adding: HashMap<String, oneshot::Sender<Result<String, String>>>,
+    /// In order: a refusal does not say which sound it was about
+    removing: VecDeque<(String, oneshot::Sender<bool>)>,
+    making: VecDeque<oneshot::Sender<Option<String>>>,
+}
+
+impl Content {
+    fn added(&mut self, upload: &str, result: Result<String, String>) {
+        if let Some(done) = self.adding.remove(upload) {
+            let _ = done.send(result);
+        }
+        // Those whose caller gave up waiting
+        self.adding.retain(|_, done| !done.is_closed());
+    }
+
+    /// `sound`: the one removed; none when Voicemod refused
+    fn removed(&mut self, sound: Option<&str>) {
+        self.removing.retain(|(_, done)| !done.is_closed());
+        let position = match sound {
+            Some(sound) => self.removing.iter().position(|(asked, _)| asked == sound),
+            None => (!self.removing.is_empty()).then_some(0),
+        };
+        if let Some((_, done)) = position.and_then(|position| self.removing.remove(position)) {
+            let _ = done.send(sound.is_some());
+        }
+    }
+
+    fn made(&mut self, soundboard: Option<String>) {
+        self.making.retain(|done| !done.is_closed());
+        if let Some(done) = self.making.pop_front() {
+            let _ = done.send(soundboard);
         }
     }
 }
@@ -439,7 +592,10 @@ impl Stops {
             BridgeMessage::Gain { .. }
             | BridgeMessage::Resources(_)
             | BridgeMessage::OptionsSet { .. }
-            | BridgeMessage::OptionsAnswer { .. } => None,
+            | BridgeMessage::OptionsAnswer { .. }
+            | BridgeMessage::SoundAdded { .. }
+            | BridgeMessage::SoundRemoved { .. }
+            | BridgeMessage::SoundboardMade(_) => None,
             BridgeMessage::SoundState { sound, state } => {
                 if !matches!(state.as_str(), "created" | "ready") {
                     self.loading.remove(&sound);
@@ -503,6 +659,28 @@ fn resources_request(message_id: &str) -> Message {
     request(message_id, "appMessage", "GetAllResources", json!({}))
 }
 
+/// As Voicemod's window sends a file dropped on a soundboard; the upload's id comes back with the answer
+fn add_sound_request(upload: &str, sound: &NewSound) -> Message {
+    let object = json!({
+        "uploadingSoundId": upload,
+        "filename": sound.name,
+        "fileType": sound.file_type,
+        "data": sound.data,
+        "collectionId": sound.soundboard,
+    });
+    request(upload, "appMessage", "addNewUserBase64Sound", object)
+}
+
+fn remove_sound_request(message_id: &str, sound: &str, soundboard: &str) -> Message {
+    let object = json!({ "resourceId": sound, "collectionId": soundboard });
+    request(message_id, "appMessage", "RemoveCustomSound", object)
+}
+
+fn make_soundboard_request(message_id: &str, name: &str) -> Message {
+    let object = json!({ "name": name, "description": "", "dependencies": [] });
+    request(message_id, "busMessage", "createCustomCollection", object)
+}
+
 pub enum BridgeEvent {
     /// Whether the bridge is there
     Found(bool),
@@ -551,12 +729,47 @@ enum BridgeMessage {
     OptionsAnswer {
         changed: bool,
     },
+    /// A new sound in Voicemod, by the id of its upload: its id, or Voicemod's reason for refusing it
+    SoundAdded {
+        upload: String,
+        result: Result<String, String>,
+    },
+    /// The sound removed; none when Voicemod refused
+    SoundRemoved {
+        sound: Option<String>,
+    },
+    /// A soundboard of the user's own made, by its id; none when Voicemod refused
+    SoundboardMade(Option<String>),
 }
 
 fn message(text: &str) -> Option<BridgeMessage> {
     let data = data(text)?;
     let object = &data["object"];
+    // Voicemod answers an upload under several types, always with the upload's id
+    if let Some(upload) = object["uploadingSoundId"].as_str() {
+        let result = match (&data["error"], object["manifest"]["id"].as_str()) {
+            (Value::Null, Some(sound)) => Ok(sound.to_string()),
+            (Value::Null, None) => return None,
+            (error, _) => Err(error["code"].as_str().unwrap_or("unknown").to_string()),
+        };
+        return Some(BridgeMessage::SoundAdded {
+            upload: upload.to_string(),
+            result,
+        });
+    }
     match data["type"].as_str()? {
+        "RemoveCustomSound" => Some(BridgeMessage::SoundRemoved {
+            sound: object["resourceId"]
+                .as_str()
+                .filter(|_| data["error"].is_null())
+                .map(str::to_string),
+        }),
+        "createCustomCollection" => Some(BridgeMessage::SoundboardMade(
+            object["manifest"]["id"]
+                .as_str()
+                .filter(|_| data["error"].is_null())
+                .map(str::to_string),
+        )),
         "stopSound" => Some(BridgeMessage::StopAnswer {
             message_id: object["frontendMessageId"].as_str()?.to_string(),
             stopped: data["error"].is_null(),
@@ -666,9 +879,10 @@ async fn find(refused: &mut Refused) -> Option<Socket> {
 }
 
 /// On Windows the bridge greets every client with the state of Voicemod's window. On macOS it waits to be asked: it is
-/// asked to stop a sound that does not exist, which it answers with an error and nothing else.
+/// asked for the microphone's gain, a read with nothing to show. A stop of a sound that does not exist, asked before,
+/// made Voicemod's window show an error each time the app started.
 async fn is_bridge(socket: &mut Socket) -> bool {
-    let probe = stop_request("drezimo-probe", "drezimo-probe");
+    let probe = gain_request("drezimo-probe", Channel::Microphone);
     if cfg!(target_os = "macos") && socket.send(probe).await.is_err() {
         return false;
     }
@@ -1243,6 +1457,100 @@ mod tests {
         assert_eq!(volume["bridgeData"]["data"]["type"], "updateSoundVolume");
         assert_eq!(volume["bridgeData"]["data"]["object"]["id"], "s1");
         assert!((volume["bridgeData"]["data"]["object"]["volume"].as_f64().unwrap() - 0.35).abs() < 1e-6);
+    }
+
+    #[test]
+    fn reads_the_answers_about_own_sounds() {
+        // As Voicemod 3.17.43 answered on 2026-11-28
+        let processing = r#"{"bridgeData":{"data":{"id":"","object":{"processing":true},
+            "type":"addNewUserBase64Sound"},"type":"appMessage"}}"#;
+        assert_eq!(message(processing), None);
+        let added = r#"{"bridgeData":{"data":{"id":"","object":{"collectionId":"b1","uploadingSoundId":"drezimo-7",
+            "manifest":{"id":"s9","name":"Drezimo test"}},"type":"NewFileImported"},"type":"appMessage"}}"#;
+        assert_eq!(
+            message(added),
+            Some(BridgeMessage::SoundAdded {
+                upload: "drezimo-7".into(),
+                result: Ok("s9".into())
+            })
+        );
+        for refused in [
+            r#"{"bridgeData":{"data":{"error":{"code":"UnableToCreateSound","description":"x"},"id":"",
+                "object":{"uploadingSoundId":"drezimo-8"},"type":"NewFileImported"},"type":"appMessage"}}"#,
+            r#"{"bridgeData":{"data":{"error":{"code":"UnableToCreateSound","description":"x"},"id":"",
+                "object":{"uploadingSoundId":"drezimo-8"},"type":"addNewUserSound"},"type":"appMessage"}}"#,
+        ] {
+            assert_eq!(
+                message(refused),
+                Some(BridgeMessage::SoundAdded {
+                    upload: "drezimo-8".into(),
+                    result: Err("UnableToCreateSound".into())
+                })
+            );
+        }
+        let removed = r#"{"bridgeData":{"data":{"id":"","object":{"resourceId":"s9"},"type":"RemoveCustomSound"},
+            "type":"appMessage"}}"#;
+        assert_eq!(
+            message(removed),
+            Some(BridgeMessage::SoundRemoved {
+                sound: Some("s9".into())
+            })
+        );
+        let not_removed = r#"{"bridgeData":{"data":{"error":{"code":"UnableToRemoveSound"},"id":"","object":null,
+            "type":"RemoveCustomSound"},"type":"appMessage"}}"#;
+        assert_eq!(message(not_removed), Some(BridgeMessage::SoundRemoved { sound: None }));
+        let not_made = r#"{"bridgeData":{"data":{"error":{"code":"UnableToCreateCollection"},"id":"","object":null,
+            "type":"createCustomCollection"},"type":"busMessage"}}"#;
+        assert_eq!(message(not_made), Some(BridgeMessage::SoundboardMade(None)));
+        let made = r#"{"bridgeData":{"data":{"id":"","object":{"manifest":{"id":"b2","name":"Drezimo"}},
+            "type":"createCustomCollection"},"type":"busMessage"}}"#;
+        assert_eq!(message(made), Some(BridgeMessage::SoundboardMade(Some("b2".into()))));
+    }
+
+    #[test]
+    fn each_answer_goes_to_its_own_request() {
+        let mut content = Content::default();
+        let (first, mut first_added) = oneshot::channel();
+        let (second, mut second_added) = oneshot::channel();
+        content.adding.insert("drezimo-1".into(), first);
+        content.adding.insert("drezimo-2".into(), second);
+        content.added("drezimo-2", Ok("s2".into()));
+        assert_eq!(second_added.try_recv(), Ok(Ok("s2".into())));
+        assert!(first_added.try_recv().is_err(), "still waiting");
+
+        let (a, mut a_removed) = oneshot::channel();
+        let (b, mut b_removed) = oneshot::channel();
+        content.removing.push_back(("a".into(), a));
+        content.removing.push_back(("b".into(), b));
+        content.removed(Some("b"));
+        assert_eq!(b_removed.try_recv(), Ok(true));
+        content.removed(None);
+        assert_eq!(a_removed.try_recv(), Ok(false), "a refusal goes to the oldest");
+    }
+
+    #[test]
+    fn builds_the_own_sound_messages() {
+        let text = |message: Message| serde_json::from_str::<Value>(message.to_text().unwrap()).unwrap();
+        let sound = NewSound {
+            name: "Bruh".into(),
+            file_type: "wav",
+            data: "data:audio/wav;base64,AAAA".into(),
+            soundboard: "b1".into(),
+        };
+        assert_eq!(
+            text(add_sound_request("drezimo-3", &sound)),
+            json!({"bridgeData": {"type": "appMessage", "data": {"id": "drezimo-3", "type": "addNewUserBase64Sound",
+                "object": {"uploadingSoundId": "drezimo-3", "filename": "Bruh", "fileType": "wav",
+                    "data": "data:audio/wav;base64,AAAA", "collectionId": "b1"}}}})
+        );
+        assert_eq!(
+            text(remove_sound_request("drezimo-4", "s9", "b1"))["bridgeData"]["data"]["object"],
+            json!({"resourceId": "s9", "collectionId": "b1"})
+        );
+        assert_eq!(
+            text(make_soundboard_request("drezimo-5", "Drezimo"))["bridgeData"]["type"],
+            "busMessage"
+        );
     }
 
     /// A WebSocket for clients on this computer that passes on every text it receives

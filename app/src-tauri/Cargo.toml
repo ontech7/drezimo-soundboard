@@ -1,6 +1,6 @@
 [package]
 name = "drezimo"
-version = "1.3.0"
+version = "1.4.0"
 description = "Drezimo Soundboard: the bridge between the board and Voicemod"
 authors = ["ontech7"]
 license = "MIT"
@@ -39,6 +39,8 @@ fontdue = "0.9"
 base64 = "0.23"
 # The board checks a new firmware against its MD5
 md5 = "0.8"
+# The Sounds page records the microphone and what the computer plays
+cpal = "0.18.2"
 
 # The overlay draws its own picture (src/overlay/), into a native window
 [target.'cfg(target_os = "macos")'.dependencies]

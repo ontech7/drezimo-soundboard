@@ -2,6 +2,7 @@ import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } f
 import { useTexts } from "../i18n";
 import { CheckIcon, ChevronLeft, ChevronRight } from "../icons";
 import { Stage } from "../tour/Tour";
+import { Sounds } from "../tour/slides";
 import type { News, Scene, SceneWords } from "./changelog";
 
 /** What is new in the version just installed, page by page as the tour, the fixes last */
@@ -124,6 +125,8 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <MacroSelect words={words} />;
     case "padPreview":
       return <PadPreview words={words} />;
+    case "ownSounds":
+      return <Sounds />;
   }
 }
 

@@ -5034,3 +5034,827 @@ button.wheel-label {
   border-color: var(--amber);
   color: var(--text);
 }
+
+/* The Sounds page (pages/SoundsPage.tsx): the user's own sounds, the recorder and the editor */
+
+.sounds-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sounds-subheader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.sounds-subheader h1 {
+  flex: 1;
+  margin: 0;
+}
+
+.back-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px 6px 6px;
+}
+
+.button.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+}
+
+.button.with-icon .icon {
+  stroke-width: 2.4;
+}
+
+.button.danger {
+  background: var(--error);
+  color: #fff;
+}
+
+.button .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.sounds-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.sounds-empty .button {
+  margin-top: 8px;
+}
+
+.own-sounds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Fixed columns, so the waves and states line up from row to row */
+.own-sound {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 150px 150px auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.own-sound:hover {
+  border-color: #33333b;
+}
+
+.play-round {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--raised);
+  cursor: pointer;
+}
+
+.play-round:hover,
+.play-round.on {
+  border-color: var(--amber);
+}
+
+.play-round .icon {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.own-sound-name p:first-child {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.own-sound-name .muted {
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+
+.own-sound-wave {
+  width: 150px;
+  height: 30px;
+}
+
+.sound-state {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.sound-state.voicemod {
+  border-color: #1f4d2c;
+  color: var(--ok);
+}
+
+.sound-state.voicemod::before {
+  content: "✓";
+}
+
+.sound-state.sending,
+.sound-state.pending,
+.sound-state.outdated {
+  border-color: #5a4313;
+  color: var(--amber);
+}
+
+.sound-state.failed {
+  border-color: #5a1f1f;
+  color: #ff8a8a;
+}
+
+.spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.own-sound-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.own-sound-actions .button.secondary {
+  padding: 7px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.own-sound-failure {
+  grid-column: 2 / -1;
+  color: #ff8a8a;
+  font-size: 12.5px;
+}
+
+/* The recorder */
+
+.recorder-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.recorder-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  text-align: left;
+  cursor: pointer;
+}
+
+.recorder-source:hover:not(:disabled) {
+  border-color: #3a3a42;
+}
+
+.recorder-source.on {
+  border-color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+
+.recorder-source.on .icon {
+  stroke: var(--amber);
+}
+
+.recorder-source:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.recorder-source > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.recorder-source .muted {
+  font-size: 12.5px;
+}
+
+.recorder-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.recorder-input {
+  display: grid;
+  grid-template-areas:
+    "label device device"
+    ". meter level"
+    ". note note";
+  grid-template-columns: 130px minmax(0, 1fr) 140px;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.recorder-input label {
+  grid-area: label;
+}
+
+.recorder-input select {
+  grid-area: device;
+}
+
+.recorder-input .level-meter {
+  grid-area: meter;
+}
+
+.recorder-input input[type="range"] {
+  grid-area: level;
+  width: 100%;
+}
+
+.recorder-input label {
+  color: var(--muted);
+}
+
+.recorder-input select {
+  min-width: 0;
+}
+
+.recorder-note {
+  grid-area: note;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.recorder-note.failed {
+  color: #ff8a8a;
+}
+
+.level-meter {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #121215;
+}
+
+.level-meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--ok) 0 70%, var(--amber) 70% 90%, var(--error) 90%);
+  background-size: 160px 100%;
+  transition: width 60ms linear;
+}
+
+.recorder-hint {
+  margin-top: 14px;
+  padding: 9px 12px;
+  border: 1px solid #4a3a14;
+  border-radius: 8px;
+  background: #2a2210;
+  color: #f3d9a0;
+  font-size: 13px;
+}
+
+.recorder-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 16px 18px;
+  text-align: center;
+}
+
+.recorder-live {
+  width: 100%;
+  height: 110px;
+}
+
+.recorder-timer {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+}
+
+.recorder-timer small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.recording-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #ff3b4a;
+  vertical-align: 3px;
+  animation: blink 1s steps(1) infinite;
+}
+
+.record-button {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border: 3px solid #3a3a42;
+  border-radius: 50%;
+  background: var(--card);
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.record-button:hover:not(:disabled) {
+  border-color: #55555e;
+}
+
+.record-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.record-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.record-button i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ff3b4a;
+  transition:
+    border-radius 0.15s,
+    width 0.15s,
+    height 0.15s;
+}
+
+.record-button.on {
+  border-color: #ff3b4a;
+  box-shadow: 0 0 0 6px rgb(255 59 74 / 14%);
+}
+
+.record-button.on i {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+/* The editor */
+
+.wave-editor {
+  position: relative;
+  height: 170px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #111114;
+  cursor: text;
+  touch-action: none;
+}
+
+.wave-editor canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wave-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 50%);
+  pointer-events: none;
+}
+
+.wave-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 16px;
+  margin-left: -8px;
+  cursor: ew-resize;
+}
+
+.wave-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 7px;
+  width: 2px;
+  background: var(--amber);
+}
+
+.wave-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 12px;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: 4px;
+  background: var(--amber);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 50%);
+}
+
+.wave-handle:focus-visible {
+  outline: none;
+}
+
+.wave-handle:focus-visible::after {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.wave-handle b {
+  position: absolute;
+  top: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--amber);
+  color: #141414;
+  font:
+    600 11px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  white-space: nowrap;
+}
+
+.wave-handle.start b {
+  left: 10px;
+}
+
+.wave-handle.end b {
+  right: 10px;
+}
+
+.wave-ruler {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--muted);
+  font:
+    11px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+}
+
+.wave-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 14px;
+}
+
+.wave-transport > .button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 110px;
+  justify-content: center;
+}
+
+.wave-transport > .button .icon {
+  fill: currentColor;
+}
+
+.wave-keys {
+  margin-top: 12px;
+  font-size: 12.5px;
+}
+
+.wave-keys kbd,
+.sounds-view kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+  font:
+    11px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+}
+
+.wave-zoom {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+}
+
+.wave-zoom .button.ghost {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.wave-length {
+  color: var(--muted);
+}
+
+.wave-length strong {
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.sound-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 28px;
+}
+
+.sound-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sound-field > label:first-child {
+  margin-bottom: -6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sound-field input[type="text"] {
+  height: 36px;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.check-row input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--amber);
+}
+
+.check-row small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sound-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sound-actions p {
+  flex: 1;
+}
+
+/* Putting a sound on a pad */
+
+.dialog.placer {
+  height: fit-content;
+}
+
+.placer-page {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+.placer-pads .placer-pad {
+  justify-content: center;
+  height: 48px;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.placer-pad span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.placer-pad.used {
+  background: var(--raised);
+}
+
+.placer-pad:hover,
+.placer-pad:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+
+.placer-pad.empty .icon {
+  width: 16px;
+  height: 16px;
+  color: #45454e;
+}
+
+.placer-pad.empty:hover .icon {
+  color: var(--amber);
+}
+
+.placer-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+@media (max-width: 980px) {
+  .own-sound {
+    grid-template-columns: 36px minmax(0, 1fr) 150px auto;
+  }
+
+  .own-sound-wave {
+    display: none;
+  }
+
+  .recorder-source {
+    padding: 10px 12px;
+  }
+}
+
+/* The tour's Sounds slide: a recording cut, sent and put on a pad, looping */
+
+.tour-sounds {
+  position: absolute;
+  inset: 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tour-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tour-wave {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 3px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #111114;
+}
+
+.tour-wave span {
+  flex: 1;
+  border-radius: 2px;
+  background: #ff8a94;
+  transform: scaleY(0);
+  animation: tour-wave-in 1.8s ease-out forwards;
+  animation-delay: calc(var(--at) * 22ms);
+}
+
+@keyframes tour-wave-in {
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.tour-wave:not(.step-0) span {
+  background: #3a3a42;
+  transform: none;
+  animation: none;
+}
+
+.tour-wave:not(.step-0) span:nth-child(n + 12):nth-child(-n + 46) {
+  background: var(--amber);
+}
+
+.tour-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--amber);
+  opacity: 0;
+  transition:
+    left 0.6s ease,
+    opacity 0.3s;
+}
+
+.tour-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 12px;
+  height: 30px;
+  margin-top: -15px;
+  border-radius: 4px;
+  background: var(--amber);
+}
+
+.tour-handle.start {
+  left: 12px;
+}
+
+.tour-handle.end {
+  left: calc(100% - 14px);
+}
+
+.tour-wave:not(.step-0) .tour-handle {
+  opacity: 1;
+}
+
+.tour-wave:not(.step-0) .tour-handle.start {
+  left: 17.5%;
+}
+
+.tour-wave:not(.step-0) .tour-handle.end {
+  left: 71.5%;
+}
+
+.tour-sound-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.tour-sound-row > div:first-child {
+  flex: 1;
+}
+
+.tour-sound-row .title {
+  font-weight: 600;
+}
+
+.tour-sound-row .mini-board.solid {
+  grid-template-columns: repeat(6, 9px);
+  gap: 3px;
+}
+
+.tour-sound-row .mini-board.solid span {
+  height: 9px;
+  border-radius: 2px;
+}
