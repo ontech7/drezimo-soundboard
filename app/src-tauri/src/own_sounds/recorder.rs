@@ -154,18 +154,7 @@ impl Capture {
         let kept_channels = self.kept_channels();
         let mut heard = self.heard.lock().unwrap();
         heard.started = true;
-        let frames = data.len() / self.channels;
-        // WASAPI's loopback sends nothing while the computer plays nothing: that silence is put back, so the sources
-        // stay together and the recording as long as its time
-        if let Some(since) = heard.since.filter(|_| heard.keeping) {
-            let due = (since.elapsed().as_secs_f64() * f64::from(self.rate)) as usize * kept_channels;
-            let missing = due.saturating_sub(heard.kept + frames * kept_channels);
-            if missing > self.rate as usize * kept_channels / 10 {
-                for _ in 0..missing {
-                    self.keep(&mut heard, 0.0);
-                }
-            }
-        }
+        self.put_back_silence(&mut heard, Instant::now(), data.len() / self.channels);
         let mut frame = Vec::with_capacity(self.channels);
         for samples in data.chunks_exact(self.channels) {
             frame.clear();
@@ -184,16 +173,55 @@ impl Capture {
         }
     }
 
-    fn keep(&self, heard: &mut Heard, sample: f32) {
-        let chunk = self.rate as usize * self.kept_channels();
-        if heard.kept >= MAX_LENGTH.as_secs() as usize * chunk {
+    /// WASAPI's loopback sends nothing while the computer plays nothing: that silence is put back, up to `now` less the
+    /// frames arriving, so the sources stay together and the recording as long as its time
+    fn put_back_silence(&self, heard: &mut Heard, now: Instant, arriving: usize) {
+        let Some(since) = heard.since.filter(|_| heard.keeping) else {
             return;
+        };
+        let channels = self.kept_channels();
+        let due = (now.saturating_duration_since(since).as_secs_f64() * f64::from(self.rate)) as usize * channels;
+        let missing = due.saturating_sub(heard.kept + arriving * channels);
+        if missing > self.rate as usize * channels / 10 {
+            self.keep_silence(heard, missing);
+        }
+    }
+
+    fn keep(&self, heard: &mut Heard, sample: f32) {
+        if let Some(last) = self.room(heard) {
+            last.push(sample);
+            heard.kept += 1;
+        }
+    }
+
+    fn keep_silence(&self, heard: &mut Heard, mut samples: usize) {
+        let most = MAX_LENGTH.as_secs() as usize * self.rate as usize * self.kept_channels();
+        samples = samples.min(most.saturating_sub(heard.kept));
+        while samples > 0 {
+            let chunk = self.chunk();
+            let Some(last) = self.room(heard) else { return };
+            let added = samples.min(chunk - last.len());
+            last.resize(last.len() + added, 0.0);
+            heard.kept += added;
+            samples -= added;
+        }
+    }
+
+    /// One second of samples
+    fn chunk(&self) -> usize {
+        self.rate as usize * self.kept_channels()
+    }
+
+    /// The chunk the next sample goes in, none once the recording is as long as it can be
+    fn room<'a>(&self, heard: &'a mut Heard) -> Option<&'a mut Vec<f32>> {
+        let chunk = self.chunk();
+        if heard.kept >= MAX_LENGTH.as_secs() as usize * chunk {
+            return None;
         }
         if heard.chunks.last().is_none_or(|last| last.len() == chunk) {
             heard.chunks.push(Vec::with_capacity(chunk));
         }
-        heard.chunks.last_mut().unwrap().push(sample);
-        heard.kept += 1;
+        heard.chunks.last_mut()
     }
 
     /// Stereo at the sounds' rate, from what it kept
@@ -254,7 +282,7 @@ impl Recorder {
     /// knows or as the system words it. It can wait for the user to allow the recording, at the first time on macOS.
     pub fn open(&self, app: &AppHandle, sources: &[Source]) -> Vec<(Kind, String)> {
         let opening = self.openings.fetch_add(1, Ordering::SeqCst) + 1;
-        self.close();
+        self.session.lock().unwrap().take();
         let host = cpal::default_host();
         let mut streams = Vec::new();
         let mut captures = Vec::new();
@@ -322,19 +350,26 @@ impl Recorder {
         let mut session = self.session.lock().unwrap().take()?;
         session.open.store(false, Ordering::Relaxed);
         session.started?;
+        let stopped = Instant::now();
         drop(std::mem::take(&mut session.streams));
         let recordings: Vec<Vec<Frame>> = session
             .captures
             .iter()
             .map(|capture| {
-                let samples = std::mem::take(&mut capture.heard.lock().unwrap().chunks).concat();
+                let mut heard = capture.heard.lock().unwrap();
+                // A loopback that went quiet before the end
+                capture.put_back_silence(&mut heard, stopped, 0);
+                let samples = std::mem::take(&mut heard.chunks).concat();
+                drop(heard);
                 capture.recording(samples)
             })
             .collect();
         Some(mix(recordings))
     }
 
+    /// Also one opening on its way: it would start after
     pub fn close(&self) {
+        self.openings.fetch_add(1, Ordering::SeqCst);
         self.session.lock().unwrap().take();
     }
 }

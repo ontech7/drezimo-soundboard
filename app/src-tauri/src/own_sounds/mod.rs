@@ -34,6 +34,8 @@ const SOUNDBOARD_NAME: &str = "Drezimo";
 const SOUNDBOARDS_WAIT: Duration = Duration::from_secs(10);
 /// Voicemod just opened: its bridge is found a little after the Control API
 const BRIDGE_WAIT: Duration = Duration::from_secs(15);
+/// Long enough for Voicemod's list of soundboards to have one just made
+const MADE_SHOWS: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -110,6 +112,8 @@ pub struct OwnSoundsState {
     busy: Mutex<HashMap<String, Busy>>,
     recorder: Recorder,
     open: Mutex<Option<Opened>>,
+    /// The soundboard made for the sounds, and when: one at a time, and Voicemod's list takes a moment to have it
+    made: tokio::sync::Mutex<Option<(String, Instant)>>,
 }
 
 /// The recording the editor has open, read once for all its overviews and plays: by its sound, none for the latest
@@ -157,6 +161,7 @@ pub fn load(app: &AppHandle) -> OwnSoundsState {
         busy: Mutex::new(HashMap::new()),
         recorder: Recorder::default(),
         open: Mutex::new(None),
+        made: tokio::sync::Mutex::new(None),
     }
 }
 
@@ -459,6 +464,12 @@ async fn send(app: &AppHandle, id: &str) {
     };
     let added = match result {
         Ok(added) => added,
+        // Voicemod closed on the way: it goes once Voicemod opens again
+        Err(Failure::NoBridge) if !voicemod_open(app) => {
+            let _ = change(app, |sounds| set_pending(sounds, id, true));
+            set_busy(app, id, None);
+            return;
+        }
         Err(failure) => {
             let _ = change(app, |sounds| set_pending(sounds, id, false));
             set_busy(app, id, Some(Busy::Failed(failure)));
@@ -557,6 +568,8 @@ async fn add(
 
 /// The user's own soundboard in Voicemod, made if there is none
 async fn soundboard(app: &AppHandle, voicemod: &Voicemod) -> Option<String> {
+    let state = app.state::<OwnSoundsState>();
+    let mut made = state.made.lock().await;
     let waiting = Instant::now();
     loop {
         let (known, own) = {
@@ -567,16 +580,23 @@ async fn soundboard(app: &AppHandle, voicemod: &Voicemod) -> Option<String> {
         if let Some(first) = own.into_iter().next() {
             return Some(first);
         }
+        if let Some((id, at)) = made.as_ref()
+            && at.elapsed() < MADE_SHOWS
+        {
+            return Some(id.clone());
+        }
         if known || waiting.elapsed() > SOUNDBOARDS_WAIT {
             break;
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    voicemod
+    let id = voicemod
         .make_soundboard(SOUNDBOARD_NAME)
         .await
         .inspect_err(|refusal| crate::errors::log(format!("Voicemod did not make a soundboard: {refusal:?}")))
-        .ok()
+        .ok()?;
+    *made = Some((id.clone(), Instant::now()));
+    Some(id)
 }
 
 /// The bridge is there: the sounds saved while Voicemod was closed go now

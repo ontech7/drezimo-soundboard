@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { useTexts } from "../i18n";
 import { ChevronLeft } from "../icons";
@@ -53,6 +54,18 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
   // For the calls that end later, in the language shown then
   const textsNow = useRef(texts);
   textsNow.current = texts;
+  const choicesNow = useRef(choices);
+  choicesNow.current = choices;
+  const back = useRef(onBack);
+  back.current = onBack;
+
+  // Closing the window stops the sources, a recording with them: the page goes back to the list
+  useEffect(() => {
+    const unlisten = listen("window-closed", () => back.current());
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
   const heardAt = useRef<Record<Kind, number>>({ microphone: Date.now(), computer: Date.now() });
   const [silent, setSilent] = useState<Kind[]>([]);
 
@@ -110,8 +123,17 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
     invoke<[Kind, string][]>("open_recorder", { sources: asked })
       .then((refused) => {
         // Closed meanwhile: what just opened would stay open
-        if (!alive.current) invoke("close_recorder").catch(() => {});
-        else if (opened === openings.current) setFailed(Object.fromEntries(refused));
+        if (!alive.current) {
+          invoke("close_recorder").catch(() => {});
+        } else if (opened === openings.current) {
+          setFailed(Object.fromEntries(refused));
+          // A level moved while the sources were starting
+          const now = choicesNow.current;
+          for (const kind of kinds) {
+            const gain = (kind === "microphone" ? now.microphoneLevel : now.computerLevel) / 100;
+            invoke("set_recorder_gain", { kind, gain }).catch(() => {});
+          }
+        }
       })
       .catch((reason) => setError(textsNow.current.cannot(String(reason))))
       .finally(() => {
