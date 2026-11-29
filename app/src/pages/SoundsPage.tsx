@@ -204,8 +204,15 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const state = stateOf(sound, inVoicemod);
   const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
 
+  // Again when its size changes: a narrow window hides it, and it shows empty once the window widens
   useEffect(() => {
-    if (canvas.current) drawPeaks(canvas.current, sound.peaks, "#9a9aa3");
+    const element = canvas.current;
+    if (!element) return;
+    const draw = () => drawPeaks(element, sound.peaks, "#9a9aa3");
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [sound.peaks]);
 
   const listen = async () => {

@@ -44,8 +44,8 @@ A physical soundboard for [Voicemod](https://www.voicemod.net/): 36 pads, 6 func
 
 - **Soundboard:** the board's current page in the window, with Voicemod's pictures and the LEDs' live colours, playable from there too, and the display's live picture. Voicemod's soundboards and voices come as pages of 36 pads; a sound outside the Voicemod licence blinks red with "PRO ONLY" when pressed.
 - **Your own pages:** sounds, voices and actions (stop the sounds, mute the microphone, the voice changer, a random voice, hear myself, mute for me, background effects, go to a page, the overlay, the volumes back) in the order you want, with your own names, LED colours and sound volumes, before Voicemod's soundboards on the board.
-- **Your own sounds:** record what the computer plays, your microphone or both, cut out the part you want and save it: it goes into your soundboard in Voicemod and onto a pad in a click.
 - **Macros:** one pad playing sounds on tracks along a time line, one after the other or over each other, cut where you want and with their own volume, with voices and switches at their times; How it works walks through the editor with a time line to try.
+- **Your own sounds:** the Sounds page records what the computer plays (a video, a game, a call), your microphone or both, up to five minutes, each source from the device you pick and at its own level. Cut out the part you want with the two handles, listen to it (only you hear it) and save: a short fade takes the click out of the cut, and an even volume brings it to the level of your other sounds. It goes into your own soundboard in Voicemod, free or PRO, and onto a pad or into a macro in a click; cut again or renamed, it takes the old copy's place on its pads.
 - **PC overlay:** the page's sounds on top of the other windows when the page changes or the knob is held, on the screen and in the corner you choose.
 - **Action wheel:** if you want it, a knob gesture opens a wheel of your shortcuts on the screen, pages, actions or macros around the Drezimo logo, and turning the knob picks one.
 - **Updates:** the app updates itself and the board's firmware, and says what is new.
@@ -57,6 +57,17 @@ A physical soundboard for [Voicemod](https://www.voicemod.net/): 36 pads, 6 func
   <br>
   <sub>The Macro editor: sounds on tracks along a time line, the music fading in and out under the others, voices and switches at their times</sub>
 </p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/app-sounds-editor.webp" alt="The Sounds page cutting a recording: the whole 16-second recording as a wave, the part between the two yellow handles, from 3.4 s to 12.6 s, in amber, with Listen, the zoom, the name, Fade at the edges, Even volume and Send to Voicemod"></td>
+    <td width="50%"><img src="docs/images/app-sounds-list.webp" alt="The Sounds page: five recorded sounds with their length, day and wave, each In Voicemod with a Put on a pad button"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A recording cut with the two handles</sub></td>
+    <td align="center"><sub>Your sounds, in Voicemod and ready for a pad</sub></td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -84,6 +95,8 @@ On a Mac with Apple Silicon, download the disk image (`.dmg`), open it and drag 
 ## How it works
 
 The board talks to a desktop bridge app over USB. The app controls Voicemod through its Control API and reads Voicemod's log to know which sounds are actually playing, so the LEDs and the display match Voicemod's own soundboard. The app draws the display's pictures and the board shows them, so the texts are translated in the app.
+
+The Sounds page records the computer's audio from its output device (WASAPI loopback on Windows, a Core Audio process tap on macOS 14.6 and later) and the microphone with `cpal`, mixed at 48 kHz. A sound keeps its whole recording, so it can be cut again, and goes to Voicemod through the bridge its own window uses for a dropped file; saved while Voicemod is closed, it goes once Voicemod opens. On a Mac, the first recording asks for permission to use the microphone or to record the computer's audio.
 
 ## Repository layout
 

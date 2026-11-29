@@ -1459,6 +1459,339 @@ kbd {
   transition-delay: 0.18s;
 }
 
+/* The Sounds section: a recording to cut, as in the app's editor. */
+.recorder .lead {
+  max-width: 62ch;
+  margin: -16px 0 36px;
+  color: var(--soft);
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.cutter {
+  box-shadow: 0 40px 120px -40px rgb(255 95 109 / 26%);
+}
+
+.cutter::before {
+  background: linear-gradient(120deg, #ff5f6d, transparent 30%, transparent 70%, var(--amber));
+}
+
+.sources {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 20px 20px 0;
+}
+
+.sources button {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #0c0c0f;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.sources button:hover {
+  border-color: #3a3a42;
+}
+
+.sources [aria-checked="true"],
+.sources [aria-checked="true"]:hover {
+  border-color: var(--amber);
+  background: #1d170b;
+}
+
+.sources strong {
+  font: 650 15px var(--display);
+}
+
+.sources small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sources button:focus-visible,
+.handle:focus-visible,
+.save:focus-visible,
+.own-pad:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.cut-area {
+  padding: 18px 20px 0;
+}
+
+.wave {
+  position: relative;
+  height: 150px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #0c0c0f;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.wave canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  margin-left: -14px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 13px;
+  width: 2px;
+  background: var(--amber);
+}
+
+.handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  width: 12px;
+  height: 30px;
+  margin-top: -15px;
+  border-radius: 5px;
+  background: var(--amber);
+  box-shadow: 0 0 14px rgb(255 176 32 / 50%);
+}
+
+.tag {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--amber);
+  color: #1a1204;
+  font: 600 11.5px var(--mono);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cut-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  box-shadow: 0 0 12px rgb(255 255 255 / 60%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.running .cut-head {
+  opacity: 1;
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.cut-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px 0;
+}
+
+.cut-foot {
+  flex-wrap: wrap;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.cut-foot p {
+  flex: 1 1 220px;
+}
+
+.save {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 11px;
+  border: none;
+  background: var(--amber);
+  color: #1a1204;
+  font: 650 15px var(--display);
+  cursor: pointer;
+}
+
+.save:disabled {
+  background: var(--raised);
+  color: var(--muted);
+  cursor: default;
+}
+
+.sound-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid #1d5a2e;
+  background: #0f2416;
+  color: #5ee08a;
+  font-size: 13px;
+  font-weight: 600;
+  animation: pop 0.3s var(--spring);
+}
+
+.sound-state[hidden] {
+  display: none;
+}
+
+.sound-state i::before {
+  content: "✓";
+  font-style: normal;
+}
+
+.sound-state.sending {
+  border-color: var(--line);
+  background: var(--raised);
+  color: var(--soft);
+}
+
+.sound-state.sending i::before {
+  content: "";
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.own-pad {
+  flex: none;
+  min-width: 58px;
+  max-width: 128px;
+  height: 58px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: none;
+  background: #e9e6df;
+  color: #1a1a1f;
+  font: 700 11px / 1.2 var(--display);
+  cursor: pointer;
+  box-shadow:
+    0 4px 0 -1px var(--amber),
+    0 6px 18px -4px var(--amber);
+  animation: pop 0.3s var(--spring);
+}
+
+.own-pad:active {
+  transform: translateY(2px);
+}
+
+.own-pad.on {
+  animation: macro-breathe 1.6s ease-in-out infinite;
+}
+
+.recorder .points {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.mini-cut-box {
+  display: grid;
+  gap: 14px;
+}
+
+.rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #ff8a94;
+  font: 600 12px var(--mono);
+  letter-spacing: 0.12em;
+}
+
+.rec i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff5f6d;
+  box-shadow: 0 0 10px #ff5f6d;
+  animation: rec 1.4s ease-in-out infinite;
+}
+
+@keyframes rec {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.mini-cut {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 56px;
+}
+
+.mini-cut i {
+  flex: 1;
+  max-width: 6px;
+  height: calc(var(--p) * 1%);
+  border-radius: 2px;
+  background: #3a3a42;
+}
+
+.mini-cut i.lit {
+  background: var(--amber);
+}
+
+.in .mini-cut i {
+  animation: bar-rise 0.7s var(--spring) backwards;
+  animation-delay: calc(var(--d) * 25ms);
+}
+
+@keyframes bar-rise {
+  from {
+    transform: scaleY(0.1);
+  }
+}
+
 .app .pair + .pair {
   margin-top: 32px;
 }
@@ -1749,18 +2082,27 @@ footer a + a {
     grid-template-columns: 1fr;
   }
 
-  .macro .points {
+  .macro .points,
+  .recorder .points {
     grid-template-columns: 1fr 1fr;
   }
 
-  .macro .lead {
+  .macro .lead,
+  .recorder .lead {
     font-size: 16px;
   }
 
   .editor-bar,
-  .editor-foot {
+  .editor-foot,
+  .sources,
+  .cut-area,
+  .cut-tools {
     padding-left: 14px;
     padding-right: 14px;
+  }
+
+  .wave {
+    height: 120px;
   }
 
   .scroller {
@@ -1796,8 +2138,29 @@ footer a + a {
 }
 
 @media (max-width: 560px) {
-  .macro .points {
+  .macro .points,
+  .recorder .points {
     grid-template-columns: 1fr;
+  }
+
+  .sources {
+    gap: 6px;
+  }
+
+  .sources button {
+    padding: 10px;
+  }
+
+  .sources strong {
+    font-size: 13.5px;
+  }
+
+  .sources small {
+    display: none;
+  }
+
+  .cut-tools .play {
+    margin-left: 0;
   }
 
   .editor-bar .length {
@@ -1836,6 +2199,10 @@ footer a + a {
   .mini-wheel i,
   .mini-leds i,
   .voice-on,
+  .sound-state,
+  .own-pad,
+  .rec i,
+  .in .mini-cut i,
   .step,
   .track,
   .pad,

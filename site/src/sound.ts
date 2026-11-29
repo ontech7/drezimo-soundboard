@@ -145,6 +145,57 @@ export interface Playing {
   stop: () => void;
 }
 
+/** A sound inside a recording, at its time and level */
+export interface Part {
+  sound: (typeof SOUNDS)[number];
+  at: number;
+  gain: number;
+}
+
+const CUT_FADE = 0.012;
+
+/** Plays a recording from one time to another, its edges faded as the app's cut is; null before the first click. */
+export function playCut(parts: readonly Part[], from: number, to: number): Playing | null {
+  const engine = audio();
+  if (!engine) return null;
+  const { ctx, out } = engine;
+  const started = ctx.currentTime + 0.08;
+  const length = to - from;
+  const fade = Math.min(CUT_FADE, length / 3);
+  const edges = ctx.createGain();
+  edges.gain.setValueAtTime(0, started);
+  edges.gain.linearRampToValueAtTime(1, started + fade);
+  edges.gain.setValueAtTime(1, started + length - fade);
+  edges.gain.linearRampToValueAtTime(0, started + length);
+  edges.connect(out);
+  const sources: AudioBufferSourceNode[] = [];
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    timelines.delete(stop);
+    for (const source of sources) source.stop();
+    edges.disconnect();
+  };
+  timelines.add(stop);
+  for (const part of parts) {
+    void buffer(part.sound, ctx).then((sound) => {
+      if (!sound || stopped) return;
+      const start = started + part.at - from;
+      const end = Math.min(start + sound.duration, started + length);
+      const when = Math.max(start, ctx.currentTime);
+      if (when >= end) return;
+      const gain = ctx.createGain();
+      gain.gain.value = part.gain;
+      const source = ctx.createBufferSource();
+      source.buffer = sound;
+      source.connect(gain).connect(edges);
+      source.start(when, when - start, end - when);
+      sources.push(source);
+    });
+  }
+  return { elapsed: () => ctx.currentTime - started, stop };
+}
+
 /** Plays a macro's clips at their times, over each other; null before the first click, tap or typed key. */
 export function playTimeline(clips: Clip[]): Playing | null {
   const engine = audio();

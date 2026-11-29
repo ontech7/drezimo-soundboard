@@ -1,5 +1,6 @@
 import { onLanguage, t } from "./i18n";
 import { buildMacroEditor } from "./macro";
+import { buildMiniCut, buildRecorder } from "./recorder";
 import { playSound } from "./sound";
 
 const hue = (i: number) => (i * 47 + 30) % 360;
@@ -186,6 +187,8 @@ export function startPage(reducedMotion: boolean) {
   buildMiniPads();
   buildMacro();
   buildMacroEditor();
+  buildRecorder();
+  buildMiniCut();
   buildKeys();
   buildPads();
   onLanguage(() => {
