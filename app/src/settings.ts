@@ -52,7 +52,26 @@ export interface Settings {
   wheel: WheelSettings;
   shownPages: ShownPages;
   style: StyleSettings;
+  replay: ReplaySettings;
 }
+
+export type ReplaySources = "computer" | "microphone" | "both";
+
+/** The instant replay (src-tauri/src/own_sounds/replay.rs) */
+export interface ReplaySettings {
+  enabled: boolean;
+  /** One of REPLAY_LENGTHS */
+  seconds: number;
+  sources: ReplaySources;
+  /** The devices picked, null for the system's */
+  microphone: string | null;
+  output: string | null;
+  /** Straight to Voicemod once saved, rather than kept to cut first */
+  send: boolean;
+  shortcut: { enabled: boolean; keys: string };
+}
+
+export const REPLAY_LENGTHS = [15, 30, 60, 120, 300];
 
 /** The style meter, a hidden extra (src-tauri/src/style.rs) */
 export interface StyleSettings {
@@ -137,6 +156,7 @@ export type PressAction =
         | "overlay"
         | "randomVoice"
         | "resetVolumes"
+        | "saveReplay"
         | "wheel"
         | "nothing";
     }
@@ -198,7 +218,7 @@ export function useSettings(): SettingsView | null {
 export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
-  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style } = view;
+  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay } = view;
   const settings = {
     language,
     ledBrightness,
@@ -214,6 +234,7 @@ export function saveSettings(view: Settings): void {
     wheel,
     shownPages,
     style,
+    replay,
   };
   invoke("set_settings", { settings }).catch((error) => console.error("cannot save the settings", error));
 }

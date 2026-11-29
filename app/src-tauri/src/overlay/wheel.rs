@@ -64,6 +64,7 @@ pub enum SliceIcon {
     RandomVoice,
     Overlay,
     ResetVolumes,
+    Replay,
 }
 
 /// The wheel's size in pixels, on a screen of `scale`.
@@ -431,6 +432,11 @@ fn icon_lines(icon: SliceIcon) -> Vec<Vec<(f32, f32)>> {
         SliceIcon::ResetVolumes => vec![
             arc(12.0, 12.0, 8.0, 180.0, -135.0),
             vec![(4.0, 4.0), (4.0, 8.0), (8.0, 8.0)],
+        ],
+        SliceIcon::Replay => vec![
+            arc(12.0, 12.0, 9.0, 180.0, -135.0),
+            vec![(3.0, 4.0), (3.0, 9.0), (8.0, 9.0)],
+            arc(12.0, 12.0, 2.5, 0.0, 360.0),
         ],
     }
 }

@@ -4,6 +4,7 @@
 
 pub mod display;
 mod draw;
+mod notice;
 pub mod style;
 mod text;
 mod wheel;
@@ -16,6 +17,8 @@ use crate::protocol::{Effect, Led};
 use crate::settings::{Anchor, OverlayScreen};
 use draw::Painter;
 use native::NativeWindow;
+use notice::NoticePainter;
+pub use notice::{Notice, NoticeIcon};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::f32::consts::TAU;
@@ -60,6 +63,8 @@ pub struct Cell {
 pub enum Content {
     Page(Overlay),
     Wheel(Wheel),
+    /// A moment's notice, as a replay saved
+    Notice(Notice),
 }
 
 impl Content {
@@ -67,13 +72,16 @@ impl Content {
         match self {
             Content::Page(_) => draw::size(scale),
             Content::Wheel(_) => wheel::size(scale),
+            Content::Notice(_) => notice::size(scale),
         }
     }
 
     fn same_kind(&self, other: &Content) -> bool {
         matches!(
             (self, other),
-            (Content::Page(_), Content::Page(_)) | (Content::Wheel(_), Content::Wheel(_))
+            (Content::Page(_), Content::Page(_))
+                | (Content::Wheel(_), Content::Wheel(_))
+                | (Content::Notice(_), Content::Notice(_))
         )
     }
 }
@@ -239,6 +247,7 @@ fn run(app: &AppHandle, updates: &Receiver<OverlayUpdate>) {
     let clock = Instant::now();
     let mut painter = Painter::new();
     let mut wheel_painter = WheelPainter::new();
+    let mut notice_painter = NoticePainter::new();
     // What the window shows, kept while it fades out
     let mut shown: Option<Content> = None;
     let mut visible = false;
@@ -332,7 +341,7 @@ fn run(app: &AppHandle, updates: &Receiver<OverlayUpdate>) {
                 .iter()
                 .flat_map(|content| match content {
                     Content::Page(overlay) => overlay.cells.as_slice(),
-                    Content::Wheel(_) => &[],
+                    Content::Wheel(_) | Content::Notice(_) => &[],
                 })
                 .any(|cell| cell.led.effect == effect)
         };
@@ -347,6 +356,7 @@ fn run(app: &AppHandle, updates: &Receiver<OverlayUpdate>) {
                         painter.draw(overlay, at.drawn as f32, |cell| level(cell.led.effect, time))
                     }
                     Content::Wheel(wheel) => wheel_painter.draw(wheel, at.drawn as f32),
+                    Content::Notice(notice) => notice_painter.draw(notice, at.drawn as f32),
                 };
                 on_window(app, move |window| {
                     if window.show(&image, at.x, at.y, at.scale, new_opacity) {

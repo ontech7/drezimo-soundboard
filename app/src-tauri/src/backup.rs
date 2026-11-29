@@ -777,6 +777,7 @@ mod tests {
                 enabled: true,
                 ..Default::default()
             },
+            replay: Default::default(),
         }
     }
 

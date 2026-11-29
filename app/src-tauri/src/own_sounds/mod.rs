@@ -4,6 +4,7 @@
 
 pub mod audio;
 pub mod recorder;
+pub mod replay;
 
 use crate::custom_pages::{Content, CustomPagesState, LibraryState};
 use crate::macros::{MacrosState, Step};
@@ -57,6 +58,36 @@ pub struct OwnSound {
     /// To send once Voicemod is open
     #[serde(default)]
     pub pending: bool,
+    #[serde(default)]
+    pub origin: Origin,
+    /// Made without the editor, as a replay, and not opened in it since
+    #[serde(default)]
+    pub fresh: bool,
+}
+
+/// How a sound was made
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Origin {
+    #[default]
+    Recorded,
+    Replay,
+}
+
+/// What saving a replay did
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ReplayOutcome {
+    Saved {
+        id: String,
+        seconds: f32,
+        sent: bool,
+    },
+    /// The replay is not on
+    Off,
+    /// Nothing but silence in its last seconds
+    Silent,
+    Failed,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -396,6 +427,7 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                     sound.name = name;
                     sound.cut = cut;
                     sound.peaks = peaks;
+                    sound.fresh = false;
                 }
             })?;
             id.clone()
@@ -414,6 +446,8 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                 voicemod: None,
                 outdated: false,
                 pending: false,
+                origin: Origin::Recorded,
+                fresh: false,
             };
             change(&app, |sounds| sounds.insert(0, sound))?;
             id
@@ -428,6 +462,83 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
         let sound = id.clone();
         tauri::async_runtime::spawn(async move { send(&sending, &sound).await });
     }
+    Ok(id)
+}
+
+/// The editor opened a sound: it is no longer new
+#[tauri::command]
+pub fn seen_own_sound(app: AppHandle, id: String) {
+    let fresh = app.state::<OwnSoundsState>().get(&id).is_some_and(|sound| sound.fresh);
+    if fresh {
+        let _ = change(&app, |sounds| {
+            if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+                sound.fresh = false;
+            }
+        });
+    }
+}
+
+/// Saves the replay's last seconds as a new sound, the silence at both ends cut off, and sends it to Voicemod if the
+/// settings say so
+pub async fn save_replay(app: &AppHandle) -> ReplayOutcome {
+    let settings = app.state::<crate::settings::SettingsState>().get().replay;
+    let taking = app.clone();
+    let Ok(Some(frames)) = blocking(move || taking.state::<replay::Replay>().take()).await else {
+        return ReplayOutcome::Off;
+    };
+    let Some((start, end)) = audio::loud_span(&frames) else {
+        return ReplayOutcome::Silent;
+    };
+    let name = format!("Replay {}", chrono::Local::now().format("%H:%M"));
+    let cut = Cut {
+        start,
+        end,
+        fade: true,
+        even: true,
+    };
+    let adding = app.clone();
+    let added = blocking(move || add_sound(&adding, &frames, name, cut, Origin::Replay)).await;
+    let id = match added {
+        Ok(Ok(id)) => id,
+        Ok(Err(error)) | Err(error) => {
+            crate::errors::log(format!("cannot save the replay: {error}"));
+            return ReplayOutcome::Failed;
+        }
+    };
+    if settings.send {
+        let sending = app.clone();
+        let sound = id.clone();
+        tauri::async_runtime::spawn(async move { send(&sending, &sound).await });
+    }
+    ReplayOutcome::Saved {
+        id,
+        seconds: end - start,
+        sent: settings.send,
+    }
+}
+
+/// A new sound from a whole recording, first in the list: its id
+fn add_sound(app: &AppHandle, frames: &[Frame], name: String, cut: Cut, origin: Origin) -> Result<String, String> {
+    let id = new_id();
+    let path = file(app, Some(&id))?;
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
+    }
+    fs::write(&path, audio::wav(frames)).map_err(|error| crate::errors::in_english(&error))?;
+    let sound = OwnSound {
+        id: id.clone(),
+        name: name.chars().take(MAX_NAME).collect(),
+        created: now_millis(),
+        recorded: audio::seconds(frames),
+        cut,
+        peaks: audio::peaks(&audio::render(frames, &cut), PEAKS),
+        voicemod: None,
+        outdated: false,
+        pending: false,
+        origin,
+        fresh: true,
+    };
+    change(app, |sounds| sounds.insert(0, sound))?;
     Ok(id)
 }
 

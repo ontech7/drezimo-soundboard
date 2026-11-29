@@ -230,6 +230,13 @@ export const ResetIcon = () => (
   </Icon>
 );
 
+export const ReplayIcon = () => (
+  <Icon>
+    <path d="M3 12a9 9 0 1 0 2.7-6.4M3 4v5h5" />
+    <circle cx="12" cy="12" r="2.5" />
+  </Icon>
+);
+
 export const UndoIcon = () => (
   <Icon>
     <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />

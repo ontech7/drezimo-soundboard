@@ -3841,3 +3841,51 @@ fn different_pads_one_after_another_climb_the_style_meter_and_it_goes_out() {
     }
     panic!("the style meter never went out");
 }
+
+#[test]
+fn a_replay_pad_saves_and_tells_what_it_did() {
+    let (mut controller, now) = ready_without_overlay(three_soundboards());
+    controller.set_replay(true);
+    controller.set_custom_pages(vec![own_page("mine", vec![custom_pad(action(Action::SaveReplay))])]);
+    controller.go_to_page(0);
+    controller.update(now);
+    controller.take_outputs();
+    let outputs = press(&mut controller, 0, true, now);
+    assert!(outputs.iter().any(|output| matches!(output, Output::SaveReplay)));
+
+    let saved = crate::own_sounds::ReplayOutcome::Saved {
+        id: "own-1".into(),
+        seconds: 12.5,
+        sent: false,
+    };
+    controller.replay_saved(&saved, now);
+    controller.update(now);
+    assert_eq!(home_name(&controller, now), "Replay saved 12.5s");
+    let notice = controller
+        .take_outputs()
+        .into_iter()
+        .find_map(|output| match output {
+            Output::Overlay(Some(crate::overlay::Content::Notice(notice))) => Some(notice),
+            _ => None,
+        })
+        .expect("a notice on the PC screen, even without the overlay");
+    assert_eq!(notice.icon, crate::overlay::NoticeIcon::Replay);
+
+    let later = now + Duration::from_secs(4);
+    controller.update(later);
+    assert!(
+        controller
+            .take_outputs()
+            .iter()
+            .any(|output| matches!(output, Output::Overlay(None))),
+        "gone after its time"
+    );
+}
+
+#[test]
+fn saving_a_replay_that_is_off_says_so() {
+    let (mut controller, now) = ready(three_soundboards());
+    controller.replay_saved(&crate::own_sounds::ReplayOutcome::Off, now);
+    controller.update(now);
+    assert_eq!(home_name(&controller, now), "Replay off");
+}

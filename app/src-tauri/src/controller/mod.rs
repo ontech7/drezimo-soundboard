@@ -6,6 +6,7 @@ mod knob;
 mod overlay;
 mod overrides;
 mod preview;
+mod replay;
 mod running;
 mod screen;
 mod screen_display;
@@ -22,7 +23,7 @@ use crate::display::texts::{ENGLISH, Texts};
 use crate::knob::{Gesture, Gestures, KnobSettings};
 use crate::macros::Macro;
 use crate::mixer::{Channel, Mixer};
-use crate::overlay::Content as OverlayContent;
+use crate::overlay::{Content as OverlayContent, Notice};
 use crate::playback::{LoggedSound, Playback, State};
 use crate::press_again::{self, ByMode, Command, Outcome};
 use crate::protocol::{BoardMessage, COLUMNS, Effect, LED_COUNT, Led, PAD_COUNT, ROWS};
@@ -94,6 +95,8 @@ pub enum Output {
     ScreenDisplay(bool),
     /// The style meter as it is now, or None once it went out
     Style(Option<StyleShown>),
+    /// Save the instant replay's last seconds: what it did comes back to `replay_saved`
+    SaveReplay,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -267,6 +270,10 @@ pub struct Controller {
     display_page: Option<(String, usize)>,
     /// One of its actions was under way at the last update
     display_wanted_before: bool,
+    /// The instant replay is on
+    replay_on: bool,
+    /// What the PC screen tells for a moment, as a replay saved, and until when
+    notice: Option<(Notice, Instant)>,
     /// When `update` has something to do without any input
     next_update: Option<Instant>,
     outputs: Vec<Output>,
@@ -337,6 +344,8 @@ impl Default for Controller {
             display_shown: false,
             display_page: None,
             display_wanted_before: false,
+            replay_on: false,
+            notice: None,
             next_update: None,
             outputs: Vec::new(),
         }
@@ -583,6 +592,7 @@ impl Controller {
         // A peek lasts while the knob is held, its blink only its time
         self.peek = self.peek.take().filter(|peek| peek.until > now || self.knob.is_down());
         self.last = self.last.take().filter(|(_, at)| now < *at + screen::LAST_SOUND_TIME);
+        self.notice = self.notice.take().filter(|(_, until)| *until > now);
         if self.board_connected {
             self.refresh_leds(now);
         }
@@ -621,6 +631,7 @@ impl Controller {
             .chain(screen_changes)
             .chain(self.display.next_frame())
             .chain(self.overlay_until)
+            .chain(self.notice.as_ref().map(|(_, until)| *until))
             .chain(self.wheel_until())
             .chain(self.macro_wake())
             .chain(self.override_wake())
@@ -808,6 +819,11 @@ impl Controller {
 
         if let Some(Pad::Action { action, name, page }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
+            // The only action that needs no Voicemod: it tells what it did by itself
+            if action == Action::SaveReplay {
+                self.save_replay();
+                return;
+            }
             if self.voicemod == VoicemodStatus::Connected {
                 self.act(action, page.as_deref(), now);
                 let tells_itself = [
@@ -972,6 +988,7 @@ impl Controller {
             }
             Action::Overlay => self.overlay_gesture(now),
             Action::ResetVolumes => self.reset_volumes(now),
+            Action::SaveReplay => self.save_replay(),
         }
     }
 
@@ -1365,6 +1382,7 @@ impl Controller {
                         .is_some_and(|id| self.pages.iter().any(|page| page.soundboard_id == *id)),
                     Action::Overlay => self.overlay_shown(now),
                     Action::ResetVolumes => self.single_stop,
+                    Action::SaveReplay => self.replay_on,
                 };
                 let color = colour.unwrap_or(action_colour(*action));
                 if on {
@@ -1395,7 +1413,7 @@ impl Controller {
 /// As the function key that does the same, where there is one
 fn action_colour(action: Action) -> [u8; 3] {
     match action {
-        Action::StopSounds | Action::MuteMic => RED,
+        Action::StopSounds | Action::MuteMic | Action::SaveReplay => RED,
         Action::VoiceChanger | Action::HearMyself => GREEN,
         Action::RandomVoice => PURPLE,
         Action::MuteForMe => AMBER,

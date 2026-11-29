@@ -12,6 +12,7 @@ use crate::macros::{Macro, MacrosState};
 use crate::overlay::display::{Control, DisplayLook, DisplayUpdate, Touch};
 use crate::overlay::style::{StyleLook, StyleUpdate};
 use crate::overlay::{self, Look, OverlayUpdate};
+use crate::own_sounds::ReplayOutcome;
 use crate::pictures::Pictures;
 use crate::protocol::{self, BUTTON_COUNT, BoardMessage, DisplaySettings, PAD_COUNT};
 use crate::settings::{OverlaySettings, Settings, SettingsState};
@@ -34,7 +35,7 @@ enum Input {
     /// The board's firmware was written, or why not
     Firmware(Result<(), String>),
     /// From the window
-    Settings(Settings),
+    Settings(Box<Settings>),
     DisplaySettings(DisplaySettings),
     LedBrightnessPreview(u8),
     /// Shows the overlay, as it would look with these settings if given
@@ -85,6 +86,9 @@ enum Input {
     Test(TestInput),
     /// Shows Drezimo's display on the PC screen for a moment, from the Overlay page
     ScreenDisplayPreview,
+    /// From the shortcut, the tray or the window: the board's own ways go through the controller
+    SaveReplay,
+    ReplaySaved(ReplayOutcome),
 }
 
 enum TestInput {
@@ -241,6 +245,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
     controller.set_wheel(settings.wheel.clone());
     controller.set_screen_display(settings.screen_display.clone());
     controller.set_style(settings.style.on());
+    controller.set_replay(settings.replay.enabled);
     // Whether Drezimo's display shows on the PC screen, as the controller last said
     let mut display_shown = false;
     controller.set_shown_pages(settings.shown_pages.clone());
@@ -377,11 +382,12 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 controller.set_screen_display(new.screen_display.clone());
                 let _ = display.send(DisplayUpdate::Look(screen_look(&new, display_shown)));
                 controller.set_style(new.style.on());
+                controller.set_replay(new.replay.enabled);
                 let _ = style.send(StyleUpdate::Look(style_look(&new)));
                 if new.led_brightness != settings.led_brightness {
                     board.send(brightness_message(led_brightness(&new, tester.is_some())));
                 }
-                settings = new;
+                settings = *new;
                 // In the new language, after any update already on its way in the old one
                 tray::show_status(app, &status);
             }
@@ -465,6 +471,8 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 _ => {}
             },
             Some(Input::ScreenDisplayPreview) => controller.preview_screen_display(now),
+            Some(Input::SaveReplay) => controller.save_replay(),
+            Some(Input::ReplaySaved(outcome)) => controller.replay_saved(&outcome, now),
             None => {}
         }
         updater.update(now);
@@ -506,6 +514,14 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 Output::Log(message) => crate::errors::log(message),
                 Output::Gesture(gesture) => {
                     let _ = app.emit("knob-gesture", gesture);
+                }
+                Output::SaveReplay => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let outcome = crate::own_sounds::save_replay(&app).await;
+                        let _ = app.emit("replay-saved", &outcome);
+                        send(&app, Input::ReplaySaved(outcome));
+                    });
                 }
             }
         }
@@ -667,8 +683,18 @@ fn send(app: &AppHandle, input: Input) {
     }
 }
 
+/// Saves the replay's last seconds, as a pad or the knob would, with what they show
+pub fn save_replay(app: &AppHandle) {
+    send(app, Input::SaveReplay);
+}
+
+#[tauri::command]
+pub fn save_replay_now(app: AppHandle) {
+    save_replay(&app);
+}
+
 pub fn apply_settings(app: &AppHandle, settings: Settings) {
-    send(app, Input::Settings(settings));
+    send(app, Input::Settings(Box::new(settings)));
 }
 
 pub fn apply_custom_pages(app: &AppHandle, pages: Vec<CustomPage>) {

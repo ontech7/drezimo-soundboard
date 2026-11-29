@@ -211,7 +211,7 @@ fn run(app: &AppHandle, updates: &Receiver<StyleUpdate>, mut look: StyleLook) {
             }
             Some(Showing::Leaving { last, since: leaving }) => {
                 let left = 1.0 - (now - leaving).as_secs_f32() / FADE_OUT.as_secs_f32();
-                (Some(last).filter(|_| left > 0.0), left.min(fade_in(now, since)))
+                ((left > 0.0).then_some(last), left.min(fade_in(now, since)))
             }
             Some(Showing::Demo(started)) => match demo(started, now) {
                 Some(shown) => (Some(shown), fade_in(now, since)),

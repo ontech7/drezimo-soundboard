@@ -5146,8 +5146,13 @@ button.wheel-label {
 }
 
 .own-sound-name p:first-child {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
   font-weight: 600;
+}
+
+.own-sound-name p:first-child span:first-child {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -5857,4 +5862,218 @@ button.wheel-label {
 .tour-sound-row .mini-board.solid span {
   height: 9px;
   border-radius: 2px;
+}
+
+/* Sounds page: the instant replay */
+
+.replay-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.replay-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.replay-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.replay-head p {
+  margin: 3px 0 0;
+  font-size: 13px;
+}
+
+.replay-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #2a1416;
+  color: #ff5f6d;
+}
+
+.replay-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.replay-live {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0c0c0f;
+}
+
+.replay-last {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: #ff8a94;
+  font:
+    600 11px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.replay-last i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5f6d;
+  box-shadow: 0 0 8px #ff5f6d;
+  animation: replay-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes replay-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.replay-wave {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+}
+
+.replay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+}
+
+.replay-label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.replay-note {
+  margin: 7px 0 0;
+  font-size: 12px;
+}
+
+.replay-devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.replay-devices select {
+  width: 100%;
+  min-width: 0;
+}
+
+.replay-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.replay-elsewhere {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.replay-elsewhere strong {
+  color: var(--text);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.key-caps {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.sounds-view .key-caps kbd,
+.key-caps kbd {
+  padding: 2px 7px;
+  border: 1px solid #5a4a22;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #2a2214;
+  color: var(--amber);
+  font:
+    600 12px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+}
+
+.sounds-view .key-caps.large kbd,
+.key-caps.large kbd {
+  padding: 6px 12px;
+  border-bottom-width: 3px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.shortcut-capture {
+  display: grid;
+  place-items: center;
+  min-height: 92px;
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0c0c0f;
+  outline: none;
+}
+
+.shortcut-capture:focus {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 4px rgb(255 176 32 / 12%);
+}
+
+.shortcut-dialog .recorder-note {
+  min-height: 18px;
+  margin: 10px 0 0;
+}
+
+.own-sound-fresh {
+  flex: none;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--amber);
+  color: #1a1204;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
+
+@media (max-width: 980px) {
+  .replay-grid {
+    grid-template-columns: 1fr;
+  }
 }

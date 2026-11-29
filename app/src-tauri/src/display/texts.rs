@@ -55,6 +55,7 @@ pub struct Texts {
     /// The display on the PC screen, before any input
     pub press_something: &'static str,
     pub wheel: Wheel,
+    pub replay: Replay,
     decimal_separator: char,
     modes: Modes,
     actions: Actions,
@@ -76,6 +77,20 @@ pub struct Wheel {
     /// On the display, at the centre
     pub let_go_closes: &'static str,
     pub press_closes: &'static str,
+}
+
+/// What saving an instant replay did: on the display, then on the PC overlay's notice
+pub struct Replay {
+    pub saved: &'static str,
+    pub off: &'static str,
+    pub silent: &'static str,
+    pub failed: &'static str,
+    pub to_cut: &'static str,
+    pub sent: &'static str,
+    pub off_title: &'static str,
+    pub off_text: &'static str,
+    pub silent_text: &'static str,
+    pub failed_text: &'static str,
 }
 
 /// The playback modes' names
@@ -101,6 +116,7 @@ struct Actions {
     go_to_page: &'static str,
     overlay: &'static str,
     reset_volumes: &'static str,
+    save_replay: &'static str,
 }
 
 impl Texts {
@@ -117,6 +133,7 @@ impl Texts {
             Action::GoToPage => names.go_to_page,
             Action::Overlay => names.overlay,
             Action::ResetVolumes => names.reset_volumes,
+            Action::SaveReplay => names.save_replay,
         }
     }
 
@@ -199,6 +216,18 @@ pub const ENGLISH: Texts = Texts {
         let_go_closes: "LET GO TO CLOSE",
         press_closes: "PRESS TO CLOSE",
     },
+    replay: Replay {
+        saved: "Replay saved",
+        off: "Replay off",
+        silent: "Nothing heard",
+        failed: "Not saved",
+        to_cut: "In Sounds, ready to cut",
+        sent: "Sent to Voicemod",
+        off_title: "Instant replay is off",
+        off_text: "Turn it on in Sounds",
+        silent_text: "The last seconds were silent",
+        failed_text: "Diagnostics says why",
+    },
     decimal_separator: '.',
     modes: Modes {
         restart: "ONE-SHOT",
@@ -219,6 +248,7 @@ pub const ENGLISH: Texts = Texts {
         go_to_page: "Go to page",
         overlay: "Overlay",
         reset_volumes: "Volumes back",
+        save_replay: "Save replay",
     },
 };
 
@@ -267,6 +297,18 @@ pub const ITALIAN: Texts = Texts {
         let_go_closes: "LASCIA PER CHIUDERE",
         press_closes: "PREMI PER CHIUDERE",
     },
+    replay: Replay {
+        saved: "Replay salvato",
+        off: "Replay spento",
+        silent: "Niente da salvare",
+        failed: "Non salvato",
+        to_cut: "In Suoni, pronto da tagliare",
+        sent: "Inviato a Voicemod",
+        off_title: "Il replay istantaneo è spento",
+        off_text: "Accendilo in Suoni",
+        silent_text: "Gli ultimi secondi erano silenzio",
+        failed_text: "Diagnostica dice perché",
+    },
     decimal_separator: ',',
     modes: Modes {
         restart: "SINGOLO",
@@ -287,6 +329,7 @@ pub const ITALIAN: Texts = Texts {
         go_to_page: "Vai a pagina",
         overlay: "Overlay",
         reset_volumes: "Rimetti volumi",
+        save_replay: "Salva replay",
     },
 };
 

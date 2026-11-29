@@ -28,6 +28,9 @@ export interface OwnSound {
   outdated: boolean;
   /** Sent once Voicemod opens */
   pending: boolean;
+  origin: "recorded" | "replay";
+  /** Made without the editor, as a replay, and not opened in it since */
+  fresh: boolean;
   sending: boolean;
   failure: Failure | null;
 }
@@ -58,6 +61,63 @@ export interface Meters {
   seconds: number | null;
   full: boolean;
   failed: [Kind, string] | null;
+}
+
+/** The instant replay's sources, as running (src-tauri/src/own_sounds/replay.rs) */
+export interface ReplayState {
+  on: boolean;
+  /** The sources that could not start or stopped, and why */
+  failed: [Kind, string][];
+}
+
+/** What saving a replay did, from the board, the shortcut or the window */
+export type ReplayOutcome =
+  | { outcome: "saved"; id: string; seconds: number; sent: boolean }
+  | { outcome: "off" }
+  | { outcome: "silent" }
+  | { outcome: "failed" };
+
+export function useReplayState(): ReplayState | null {
+  const [state, setState] = useState<ReplayState | null>(null);
+  useEffect(() => {
+    let updated = false;
+    const unlisten = listen<ReplayState>("replay", (event) => {
+      updated = true;
+      setState(event.payload);
+    });
+    unlisten
+      .then(() => invoke<ReplayState>("replay_state"))
+      .then((current) => {
+        if (!updated) setState(current);
+      })
+      .catch((error) => console.error("cannot follow the replay", error));
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
+  return state;
+}
+
+/** The bytes the replay keeps while on: 16-bit stereo at 48 kHz, the usual device */
+export function replayMemory(seconds: number, sources: "computer" | "microphone" | "both"): number {
+  return seconds * 48_000 * 2 * 2 * (sources === "both" ? 2 : 1);
+}
+
+/** The keys of a shortcut as their caps show them: "Ctrl+Shift+KeyR" is Ctrl, Shift, R; `shift` in the window's language */
+export function keyCaps(keys: string, mac: boolean, shift: string): string[] {
+  return keys
+    .split("+")
+    .filter(Boolean)
+    .map((key) => {
+      if (key === "Win" || key === "Cmd") return mac ? "⌘" : "Win";
+      if (key === "Alt" && mac) return "⌥";
+      if (key === "Shift") return mac ? "⇧" : shift;
+      if (key.startsWith("Key")) return key.slice(3);
+      if (key.startsWith("Digit")) return key.slice(5);
+      if (key.startsWith("Numpad")) return `Num ${key.slice(6)}`;
+      if (key.startsWith("Arrow")) return { Up: "↑", Down: "↓", Left: "←", Right: "→" }[key.slice(5)] ?? key;
+      return key;
+    });
 }
 
 /** As the app allows at most (src-tauri/src/own_sounds/recorder.rs) */

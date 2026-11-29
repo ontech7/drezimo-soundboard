@@ -17,7 +17,8 @@ export type Action =
   | "background"
   | "goToPage"
   | "overlay"
-  | "resetVolumes";
+  | "resetVolumes"
+  | "saveReplay";
 
 export type Content =
   | { kind: "sound"; id: string; name: string }
@@ -99,6 +100,7 @@ export const ACTION_COLOURS: Record<Action, Rgb> = {
   goToPage: [120, 120, 130],
   overlay: [255, 60, 160],
   resetVolumes: [120, 120, 130],
+  saveReplay: [255, 42, 42],
 };
 
 export const MACRO_COLOUR: Rgb = [255, 140, 0];
@@ -140,6 +142,7 @@ export const ACTIONS: Action[] = [
   "goToPage",
   "overlay",
   "resetVolumes",
+  "saveReplay",
 ];
 
 // The Favourites and Voices pages' ids (src-tauri/src/soundboard.rs)

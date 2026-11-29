@@ -1,13 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
 import { DotsIcon, EditIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
-import { drawPeaks, type OwnSound, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import { useSettings } from "../settings";
 import type { Status } from "../status";
 import { Dialog } from "./PadPicker";
+import { ReplayCard } from "./ReplayCard";
 import { SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
@@ -15,10 +18,11 @@ type View = { kind: "list" } | { kind: "record" } | { kind: "edit"; sound: OwnSo
 
 const TOAST_TIME = 4000;
 
-export function SoundsPage({ status }: { status: Status }) {
+export function SoundsPage({ status, onOpenBoard }: { status: Status; onOpenBoard: () => void }) {
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
+  const settings = useSettings();
   const library = useLibrary();
   const [pages, savePages] = useCustomPages();
   const [view, setView] = useState<View>({ kind: "list" });
@@ -27,8 +31,26 @@ export function SoundsPage({ status }: { status: Status }) {
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const textsNow = useRef(texts);
+  textsNow.current = texts;
   const voicemodOpen = status.voicemod.state === "connected";
   const ownSoundboard = library?.soundboards.find((soundboard) => soundboard.custom) ?? null;
+
+  // Saved from anywhere, the board and the shortcut included: said here too
+  useEffect(() => {
+    const unlisten = listen<ReplayOutcome>("replay-saved", ({ payload }) => {
+      const toasts = textsNow.current.toasts;
+      if (payload.outcome === "saved") {
+        const length = textsNow.current.seconds(payload.seconds);
+        setToast(payload.sent ? toasts.replaySent(length) : toasts.replay(length));
+      } else if (payload.outcome === "off") setToast(toasts.replayOff);
+      else if (payload.outcome === "silent") setToast(toasts.replaySilent);
+      else setToast(toasts.replayFailed);
+    });
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -102,6 +124,8 @@ export function SoundsPage({ status }: { status: Status }) {
         )}
       </header>
 
+      {settings && <ReplayCard settings={settings} onOpenBoard={onOpenBoard} />}
+
       {sounds && sounds.length === 0 && (
         <section className="card sounds-empty">
           <p className="status-title">{texts.empty}</p>
@@ -120,7 +144,10 @@ export function SoundsPage({ status }: { status: Status }) {
             sound={sound}
             library={library}
             pages={pages ?? []}
-            onEdit={() => setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name })}
+            onEdit={() => {
+              if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
+              setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
+            }}
             onPlace={() => setPlacing(sound.id)}
             onDelete={() => setDeleting(sound.id)}
             onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
@@ -278,9 +305,13 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
         {playing ? <StopIcon /> : <PlayIcon />}
       </button>
       <div className="own-sound-name">
-        <p>{sound.name}</p>
+        <p>
+          <span>{sound.name}</span>
+          {sound.fresh && <span className="own-sound-fresh">{texts.fresh}</span>}
+        </p>
         <p className="muted">
           {texts.seconds(length)} · {made(sound.created, texts)}
+          {texts.origins[sound.origin] && ` · ${texts.origins[sound.origin]}`}
         </p>
       </div>
       <canvas ref={canvas} className="own-sound-wave" aria-hidden="true" />
