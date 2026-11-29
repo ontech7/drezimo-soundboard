@@ -3,6 +3,7 @@
 //! user's own soundboards through the bridge (src/voicemod_bridge.rs), from where pads and macros play it.
 
 pub mod audio;
+mod import;
 pub mod pad;
 pub mod recorder;
 pub mod replay;
@@ -142,6 +143,9 @@ pub struct Edit {
     pub name: String,
     pub cut: Cut,
     pub to_voicemod: bool,
+    /// An existing sound saved as another, which keeps the first as it was
+    #[serde(default)]
+    pub as_new: bool,
 }
 
 pub struct OwnSoundsState {
@@ -356,6 +360,97 @@ pub async fn stop_recording(app: AppHandle) -> Result<f32, String> {
     .await?
 }
 
+/// A file opened in the window, kept as the latest recording for the editor
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Imported {
+    pub seconds: f32,
+    /// The file's, without its extension
+    pub name: String,
+    /// Only its first minutes were kept
+    pub cut_short: bool,
+}
+
+#[tauri::command]
+pub async fn import_sound_file(app: AppHandle, path: String) -> Result<Imported, String> {
+    blocking(move || {
+        let path = PathBuf::from(path);
+        let file = fs::File::open(&path).map_err(|error| crate::errors::in_english(&error))?;
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        let decoded = import::decode(Box::new(file), extension).map_err(String::from)?;
+        keep_imported(&app, decoded, &path)
+    })
+    .await?
+}
+
+/// A file dropped on the window, its bytes as the body and its name in the `name` header
+#[tauri::command]
+pub async fn import_sound_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Imported, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(import::UNSUPPORTED.into());
+    };
+    let bytes = bytes.clone();
+    let name = request
+        .headers()
+        .get("name")
+        .and_then(|name| name.to_str().ok())
+        .map(percent_decoded)
+        .unwrap_or_default();
+    blocking(move || {
+        let path = PathBuf::from(name);
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        let decoded = import::decode(Box::new(std::io::Cursor::new(bytes)), extension).map_err(String::from)?;
+        keep_imported(&app, decoded, &path)
+    })
+    .await?
+}
+
+fn keep_imported(app: &AppHandle, decoded: import::Decoded, path: &std::path::Path) -> Result<Imported, String> {
+    let path_to = file(app, None)?;
+    if let Some(folder) = path_to.parent() {
+        fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
+    }
+    fs::write(&path_to, audio::wav(&decoded.frames)).map_err(|error| crate::errors::in_english(&error))?;
+    forget_open(app);
+    let name = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(MAX_NAME)
+        .collect();
+    Ok(Imported {
+        seconds: audio::seconds(&decoded.frames),
+        name,
+        cut_short: decoded.cut_short,
+    })
+}
+
+/// The window sends a file's name as `encodeURIComponent` does, headers being ASCII
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escaped {
+            Some(byte) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            None => {
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
 #[tauri::command]
 pub fn close_recorder(state: State<OwnSoundsState>) {
     state.recorder.close();
@@ -391,6 +486,12 @@ pub async fn sound_peaks(
     .await?
 }
 
+/// Where the sound is heard, in seconds, for the editor's Trim the silence: none when the recording is all silence
+#[tauri::command]
+pub async fn loud_span_of(app: AppHandle, sound: Option<String>) -> Result<Option<(f32, f32)>, String> {
+    blocking(move || Ok(audio::loud_span(&read_open(&app, sound.as_deref())?))).await?
+}
+
 /// The cut part as a WAV file, to hear it
 #[tauri::command]
 pub async fn sound_audio(app: AppHandle, sound: Option<String>, cut: Cut) -> Result<tauri::ipc::Response, String> {
@@ -421,6 +522,31 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
     }
     let peaks = audio::peaks(&audio::render(&frames, &cut), PEAKS);
     let id = match &edit.sound {
+        Some(id) if edit.as_new => {
+            let copied = new_id();
+            fs::copy(file(&app, Some(id))?, file(&app, Some(&copied))?)
+                .map_err(|error| crate::errors::in_english(&error))?;
+            let origin = app
+                .state::<OwnSoundsState>()
+                .get(id)
+                .map_or(Origin::Recorded, |sound| sound.origin);
+            let sound = OwnSound {
+                id: copied.clone(),
+                name,
+                created: now_millis(),
+                recorded: audio::seconds(&frames),
+                cut,
+                peaks,
+                voicemod: None,
+                outdated: false,
+                pending: false,
+                origin,
+                fresh: false,
+                place: None,
+            };
+            change(&app, |sounds| sounds.insert(0, sound))?;
+            copied
+        }
         Some(id) => {
             // Saved again, it is tried again: the window no longer shows why it failed
             let state = app.state::<OwnSoundsState>();

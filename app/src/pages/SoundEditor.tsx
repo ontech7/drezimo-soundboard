@@ -31,10 +31,12 @@ interface Props {
   onBack: () => void;
   /** Only for a new recording */
   onRecordAgain?: () => void;
+  /** A line under the title, as for a file of which only the start was kept */
+  note?: string;
   onSaved: (id: string, toVoicemod: boolean, onPad: boolean) => void;
 }
 
-export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack, onRecordAgain, onSaved }: Props) {
+export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack, onRecordAgain, note, onSaved }: Props) {
   const all = useTexts();
   const texts = all.sounds.editor;
   const [cut, setCut] = useState<Cut>(sound?.cut ?? { start: 0, end: recorded, fade: true, even: true });
@@ -220,7 +222,27 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
     return () => window.removeEventListener("keydown", key);
   });
 
-  const save = async (onPad: boolean) => {
+  // The handles go to the first and last moments heard, with a little room around them
+  const trim = async () => {
+    try {
+      const span = await invoke<[number, number] | null>("loud_span_of", { sound: source });
+      if (!span) {
+        setError(texts.allSilent);
+        return;
+      }
+      const [start, end] = span;
+      changeCut({ ...cut, start, end });
+      setAt(start);
+      const margin = Math.max((end - start) * 0.08, 0.05);
+      const from = Math.max(0, start - margin);
+      setView({ from, to: Math.min(recorded, Math.max(end + margin, from + CLOSEST)) });
+    } catch (reason) {
+      console.error("cannot read the recording", reason);
+      setError(texts.unreadable);
+    }
+  };
+
+  const save = async (onPad: boolean, asNew = false) => {
     stop();
     if (!name.trim()) {
       setError(texts.noName);
@@ -232,7 +254,7 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
     }
     setSaving(true);
     try {
-      const id = await invoke<string>("save_own_sound", { edit: { sound: source, name, cut, toVoicemod } });
+      const id = await invoke<string>("save_own_sound", { edit: { sound: source, name, cut, toVoicemod, asNew } });
       onSaved(id, toVoicemod, onPad);
     } catch (reason) {
       console.error("cannot save the sound", reason);
@@ -260,6 +282,7 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
           </button>
         )}
       </div>
+      {note && <p className="muted editor-note">{note}</p>}
 
       <section className="card">
         <div ref={editor} className="wave-editor" onPointerDown={seek} onWheel={onWheel} role="group" aria-label={texts.title}>
@@ -332,6 +355,9 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
             <button type="button" className="button ghost" onClick={fit}>
               {texts.zoomFit}
             </button>
+            <button type="button" className="button ghost" onClick={trim}>
+              {texts.trim}
+            </button>
           </div>
           <p className="wave-length">
             {texts.length} <strong>{all.sounds.seconds(length)}</strong>
@@ -374,6 +400,11 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
         <p className={error ? "recorder-note failed" : "muted"} role={error ? "alert" : undefined}>
           {error ?? texts.size((length * 48_000 * 4) / 1_000_000)}
         </p>
+        {sound && (
+          <button type="button" className="button ghost" disabled={saving} onClick={() => save(false, true)}>
+            {texts.saveAsNew}
+          </button>
+        )}
         <button type="button" className="button secondary" disabled={saving} onClick={() => save(false)}>
           {texts.save}
         </button>

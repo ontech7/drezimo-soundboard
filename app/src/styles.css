@@ -5038,10 +5038,12 @@ button.wheel-label {
 /* The Sounds page (pages/SoundsPage.tsx): the user's own sounds, the recorder and the editor */
 
 .sounds-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  min-height: 100%;
 }
 
 .sounds-subheader {
@@ -6104,4 +6106,53 @@ button.wheel-label {
 .saved-replays h2 {
   margin: 0;
   font-size: 15px;
+}
+
+/* A file dragged over the Sounds page, from another app */
+.drop-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px dashed var(--amber);
+  border-radius: 14px;
+  background: rgb(14 14 16 / 88%);
+  pointer-events: none;
+}
+
+.drop-veil svg {
+  width: 34px;
+  height: 34px;
+  color: var(--amber);
+}
+
+.drop-veil p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.drop-veil p.muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.sounds-empty-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sounds-drop-hint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+
+.editor-note {
+  margin: -4px 0 0;
 }

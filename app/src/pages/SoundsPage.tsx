@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { type DragEvent, useEffect, useRef, useState } from "react";
 import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
-import { DotsIcon, EditIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
+import { DotsIcon, EditIcon, ImportIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
 import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
 import { useSettings } from "../settings";
 import type { Status } from "../status";
@@ -15,7 +15,21 @@ import { ReplayCard } from "./ReplayCard";
 import { SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
-type View = { kind: "list" } | { kind: "record" } | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string };
+type View =
+  | { kind: "list" }
+  | { kind: "record" }
+  | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string; imported?: { cutShort: boolean } };
+
+/** What the open dialog offers; a file dropped is tried whatever its name */
+const IMPORTED = ["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm", "aiff"];
+/** Past this, a file dropped is read through the open dialog instead, so it never sits whole in the window */
+const MAX_DROPPED = 500_000_000;
+
+interface Imported {
+  seconds: number;
+  name: string;
+  cutShort: boolean;
+}
 
 export type SoundsTab = "sounds" | "replay";
 const TABS: SoundsTab[] = ["sounds", "replay"];
@@ -43,6 +57,8 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const textsNow = useRef(texts);
   textsNow.current = texts;
   const voicemodOpen = status.voicemod.state === "connected";
@@ -87,6 +103,70 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
     }
   }, [sounds, waiting, texts]);
 
+  const opened = (imported: Imported) =>
+    setView({
+      kind: "edit",
+      sound: null,
+      recorded: imported.seconds,
+      name: imported.name || texts.importer.untitled,
+      imported: { cutShort: imported.cutShort },
+    });
+  const notOpened = (reason: unknown) => setToast(texts.importer.reasons[String(reason)] ?? texts.importer.reasons.damaged);
+
+  const importFile = async () => {
+    const path = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: texts.importer.files, extensions: IMPORTED }],
+    });
+    if (typeof path !== "string") return;
+    setImporting(true);
+    invoke<Imported>("import_sound_file", { path })
+      .then(opened)
+      .catch(notOpened)
+      .finally(() => setImporting(false));
+  };
+
+  const importDropped = (file: File) => {
+    if (file.size > MAX_DROPPED) {
+      setToast(texts.importer.tooBig);
+      return;
+    }
+    setImporting(true);
+    file
+      .arrayBuffer()
+      .then((buffer) =>
+        invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
+          headers: { name: encodeURIComponent(file.name) },
+        })
+      )
+      .then(opened)
+      .catch(notOpened)
+      .finally(() => setImporting(false));
+  };
+
+  // Files from outside, dropped anywhere on the page; the window turns any other drop away
+  const dropZone = {
+    onDragOver: (event: DragEvent) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = importing ? "none" : "copy";
+      setDropping(!importing);
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+    },
+    onDrop: (event: DragEvent) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setDropping(false);
+      const file = event.dataTransfer.files[0];
+      if (file && !importing) importDropped(file);
+    },
+  };
+
   if (view.kind === "record") {
     return (
       <SoundRecorder
@@ -106,7 +186,8 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         name={view.name}
         voicemod={{ open: voicemodOpen, soundboard: ownSoundboard?.name ?? null }}
         onBack={() => setView({ kind: "list" })}
-        onRecordAgain={view.sound ? undefined : () => setView({ kind: "record" })}
+        onRecordAgain={view.sound || view.imported ? undefined : () => setView({ kind: "record" })}
+        note={view.imported?.cutShort ? texts.importer.cutShort : undefined}
         onSaved={(id, toVoicemod, onPad) => {
           setView({ kind: "list" });
           if (!toVoicemod) setToast(texts.toasts.saved);
@@ -142,21 +223,27 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
     </ul>
   );
 
+  const tools = (
+    <>
+      <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
+        <ImportIcon />
+        {importing ? texts.importer.opening : texts.importer.button}
+      </button>
+      <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+        <PlusIcon />
+        {texts.newSound}
+      </button>
+    </>
+  );
+
   return (
-    <div className="sounds-view">
+    <div className="sounds-view" {...dropZone}>
       <header className="page-header">
         <div className="page-title">
           <h1>{all.nav.sounds}</h1>
           <p className="muted">{texts.intro}</p>
         </div>
-        {tab === "sounds" && mine && mine.length > 0 && (
-          <div className="page-tools">
-            <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
-              <PlusIcon />
-              {texts.newSound}
-            </button>
-          </div>
-        )}
+        {tab === "sounds" && mine && mine.length > 0 && <div className="page-tools">{tools}</div>}
       </header>
 
       <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ replay: freshReplays }}>
@@ -166,10 +253,8 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
               <section className="card sounds-empty">
                 <p className="status-title">{texts.empty}</p>
                 <p className="muted">{texts.emptyText}</p>
-                <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
-                  <PlusIcon />
-                  {texts.newSound}
-                </button>
+                <div className="sounds-empty-tools">{tools}</div>
+                <p className="muted sounds-drop-hint">{texts.importer.dropHint}</p>
               </section>
             )}
             {mine && list(mine)}
@@ -210,6 +295,13 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       {toast && (
         <div className="toast" role="status">
           {toast}
+        </div>
+      )}
+      {dropping && (
+        <div className="drop-veil" aria-hidden="true">
+          <ImportIcon />
+          <p>{texts.importer.drop}</p>
+          <p className="muted">{texts.importer.dropText}</p>
         </div>
       )}
     </div>
