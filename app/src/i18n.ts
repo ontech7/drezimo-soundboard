@@ -1105,7 +1105,7 @@ const ENGLISH = {
       },
       {
         title: "Your own sounds",
-        text: "On the Sounds page, record what the computer plays, your microphone or both, cut out the part you want and save it: it goes into your soundboard in Voicemod and onto a pad in a click. While you cut, only you hear it.",
+        text: `On the Sounds page, record what the computer plays, your microphone or both, or import a file, cut out the part you want and save it: it goes into your soundboard in Voicemod and onto a pad in a click. The Instant replay tab keeps the last seconds, and ${MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"} saves them from any program. On your own pages, hold an empty pad and talk: the sound goes onto that pad.`,
       },
       {
         title: "Macros",
@@ -2275,7 +2275,7 @@ const ITALIAN: Texts = {
       },
       {
         title: "I tuoi suoni",
-        text: "Nella pagina Suoni registri l'audio del computer, il microfono o entrambi, ritagli il pezzo che vuoi e lo salvi: finisce nella tua soundboard di Voicemod e su un pad con un clic. Mentre ritagli, lo senti solo tu.",
+        text: `Nella pagina Suoni registri l'audio del computer, il microfono o entrambi, o importi un file, ritagli il pezzo che vuoi e lo salvi: finisce nella tua soundboard di Voicemod e su un pad con un clic. La scheda Replay istantaneo tiene gli ultimi secondi, e ${MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"} li salva da qualsiasi programma. Sulle tue pagine tieni premuto un pad vuoto e parla: il suono finisce su quel pad.`,
       },
       {
         title: "Macro",

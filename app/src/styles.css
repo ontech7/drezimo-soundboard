@@ -6236,3 +6236,233 @@ button.wheel-label {
 .pack-names li {
   padding: 1px 0;
 }
+
+/* What's new in 1.4.1: a shortcut in the text, in the replay's red */
+.news-key {
+  color: #ff8a94;
+  white-space: nowrap;
+}
+
+/* The replay's last seconds going by, its keys pressed, then the replay saved */
+.news-replay {
+  position: absolute;
+  inset: 34px 40px 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.news-replay-strip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  max-width: 420px;
+  height: 64px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.news-replay-strip span {
+  flex: 1;
+  border-radius: 2px;
+  background: #5b5b66;
+  animation: news-replay-bar 1.6s ease-in-out infinite alternate;
+}
+
+.news-replay-strip span.latest {
+  background: #ff5f6d;
+}
+
+.news-replay-strip span:nth-child(3n) {
+  animation-delay: -0.5s;
+}
+
+.news-replay-strip span:nth-child(3n + 1) {
+  animation-delay: -1s;
+}
+
+@keyframes news-replay-bar {
+  to {
+    transform: scaleY(0.6);
+  }
+}
+
+.news-replay-keys {
+  display: flex;
+  gap: 6px;
+  animation: news-replay-press 5s steps(1) infinite;
+}
+
+.news-replay-keys kbd {
+  min-width: 34px;
+  padding: 5px 9px;
+  border: 1px solid #44444e;
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text);
+  font:
+    600 12px system-ui,
+    sans-serif;
+  text-align: center;
+}
+
+@keyframes news-replay-press {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(2px);
+  }
+  48% {
+    transform: none;
+  }
+}
+
+.news-replay-saved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border: 1px solid #3a3a42;
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 12.5px;
+  opacity: 0;
+  animation: news-replay-saved 5s ease infinite;
+}
+
+.news-replay-saved i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5f6d;
+}
+
+@keyframes news-replay-saved {
+  0%,
+  42% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  50%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* An empty pad held: red and counting, then its sound on it */
+.news-hold {
+  position: absolute;
+  inset: 30px 0 64px;
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  grid-auto-rows: 58px;
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.news-hold-pad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 11.5px;
+}
+
+.news-hold-pad.full {
+  border-color: #2f6bff;
+  background: #151a2e;
+}
+
+.news-hold-pad.held {
+  animation: news-hold-pad 6s steps(1) infinite;
+}
+
+.news-hold-pad .rec,
+.news-hold-pad .saved {
+  grid-area: 1 / 1;
+  font-weight: 600;
+}
+
+.news-hold-pad .rec {
+  color: #ff8a94;
+  animation: news-hold-rec 6s steps(1) infinite;
+}
+
+.news-hold-pad .saved {
+  opacity: 0;
+  animation: news-hold-saved 6s steps(1) infinite;
+}
+
+@keyframes news-hold-pad {
+  0% {
+    border-color: var(--line);
+    background: var(--card);
+  }
+  15%,
+  25%,
+  35%,
+  45%,
+  55% {
+    border-color: #ff2a2a;
+    background: #2a1416;
+  }
+  20%,
+  30%,
+  40%,
+  50% {
+    border-color: #5a1a1e;
+    background: var(--card);
+  }
+  62% {
+    border-color: #ff8c00;
+    background: #241a0c;
+  }
+  72%,
+  100% {
+    border-color: #2f6bff;
+    background: #151a2e;
+  }
+}
+
+@keyframes news-hold-rec {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+}
+
+@keyframes news-hold-saved {
+  0%,
+  71% {
+    opacity: 0;
+  }
+  72% {
+    opacity: 1;
+  }
+}
+
+.news-hold-hint {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}

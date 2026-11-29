@@ -108,6 +108,9 @@ export function replayMemory(seconds: number, sources: "computer" | "microphone"
   return seconds * 48_000 * 2 * 2 * (sources === "both" ? 2 : 1);
 }
 
+/** As the app starts with (src-tauri/src/own_sounds/replay.rs) */
+export const DEFAULT_REPLAY_KEYS = "Ctrl+Alt+F9";
+
 /** The keys of a shortcut as their caps show them: "Ctrl+Shift+KeyR" is Ctrl, Shift, R; `shift` in the window's language */
 export function keyCaps(keys: string, mac: boolean, shift: string): string[] {
   return keys
