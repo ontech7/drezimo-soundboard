@@ -6215,3 +6215,24 @@ button.wheel-label {
   height: 48px;
   cursor: default;
 }
+
+/* Packs of sounds: the sounds to export, and the names a pack adds */
+.pack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  margin: 0;
+  padding: 4px 0 0 22px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pack-names {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.pack-names li {
+  padding: 1px 0;
+}

@@ -13,6 +13,7 @@ import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
 import { ReplayCard } from "./ReplayCard";
 import { LookDialog, lookClass, lookStyle } from "./SoundLook";
+import { ExportPackDialog, ImportPackDialog, isPack, PACK_EXTENSION, type PackSummary } from "./SoundPacks";
 import { SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
@@ -60,6 +61,8 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   const [toast, setToast] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [dropping, setDropping] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [pack, setPack] = useState<PackSummary | null>(null);
   const textsNow = useRef(texts);
   textsNow.current = texts;
   const voicemodOpen = status.voicemod.state === "connected";
@@ -112,20 +115,22 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       name: imported.name || texts.importer.untitled,
       imported: { cutShort: imported.cutShort },
     });
-  const notOpened = (reason: unknown) => setToast(texts.importer.reasons[String(reason)] ?? texts.importer.reasons.damaged);
+  const notOpened = (reason: unknown) =>
+    setToast(texts.importer.reasons[String(reason)] ?? texts.packs.reasons[String(reason)] ?? texts.importer.reasons.damaged);
 
+  // A sound or video opens in the editor; a pack of sounds says what it adds
   const importFile = async () => {
     const path = await open({
       multiple: false,
       directory: false,
-      filters: [{ name: texts.importer.files, extensions: IMPORTED }],
+      filters: [{ name: texts.importer.files, extensions: [...IMPORTED, PACK_EXTENSION] }],
     });
     if (typeof path !== "string") return;
     setImporting(true);
-    invoke<Imported>("import_sound_file", { path })
-      .then(opened)
-      .catch(notOpened)
-      .finally(() => setImporting(false));
+    const reading = isPack(path)
+      ? invoke<PackSummary>("open_pack_file", { path }).then(setPack)
+      : invoke<Imported>("import_sound_file", { path }).then(opened);
+    reading.catch(notOpened).finally(() => setImporting(false));
   };
 
   const importDropped = (file: File) => {
@@ -137,11 +142,12 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
     file
       .arrayBuffer()
       .then((buffer) =>
-        invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
-          headers: { name: encodeURIComponent(file.name) },
-        })
+        isPack(file.name)
+          ? invoke<PackSummary>("open_pack_data", new Uint8Array(buffer)).then(setPack)
+          : invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
+              headers: { name: encodeURIComponent(file.name) },
+            }).then(opened)
       )
-      .then(opened)
       .catch(notOpened)
       .finally(() => setImporting(false));
   };
@@ -226,6 +232,11 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
 
   const tools = (
     <>
+      {sounds && sounds.length > 0 && (
+        <button type="button" className="button ghost" onClick={() => setExporting(true)}>
+          {texts.packs.exportButton}
+        </button>
+      )}
       <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
         <ImportIcon />
         {importing ? texts.importer.opening : texts.importer.button}
@@ -297,6 +308,27 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         <div className="toast" role="status">
           {toast}
         </div>
+      )}
+      {exporting && sounds && (
+        <ExportPackDialog
+          sounds={sounds}
+          onClose={() => setExporting(false)}
+          onDone={(count) => {
+            setExporting(false);
+            setToast(count === null ? texts.packs.notExported : texts.packs.exported(count));
+          }}
+        />
+      )}
+      {pack && (
+        <ImportPackDialog
+          summary={pack}
+          voicemodOpen={voicemodOpen}
+          onClose={() => setPack(null)}
+          onDone={(count) => {
+            setPack(null);
+            setToast(count === null ? texts.packs.notImported : texts.packs.imported(count));
+          }}
+        />
       )}
       {dropping && (
         <div className="drop-veil" aria-hidden="true">

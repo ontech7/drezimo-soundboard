@@ -4,6 +4,7 @@
 
 pub mod audio;
 mod import;
+mod pack;
 pub mod pad;
 pub mod recorder;
 pub mod replay;
@@ -159,6 +160,8 @@ pub struct OwnSoundsState {
     busy: Mutex<HashMap<String, Busy>>,
     recorder: Recorder,
     pad: pad::PadRecorder,
+    /// A pack opened, until imported or closed
+    pack: Mutex<Option<pack::Pack>>,
     open: Mutex<Option<Opened>>,
     /// The soundboard made for the sounds, and when: one at a time, and Voicemod's list takes a moment to have it
     made: tokio::sync::Mutex<Option<(String, Instant)>>,
@@ -209,6 +212,7 @@ pub fn load(app: &AppHandle) -> OwnSoundsState {
         busy: Mutex::new(HashMap::new()),
         recorder: Recorder::default(),
         pad: pad::PadRecorder::default(),
+        pack: Mutex::new(None),
         open: Mutex::new(None),
         made: tokio::sync::Mutex::new(None),
     }
@@ -950,10 +954,14 @@ pub fn set_own_sound_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -
     let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
         return Err("not a picture".into());
     };
+    keep_picture(&app, &id, png)
+}
+
+fn keep_picture(app: &AppHandle, id: &str, png: &[u8]) -> Result<(), String> {
     if !png.is_empty() && !png.starts_with(b"\x89PNG") {
         return Err("not a picture".into());
     }
-    let path = file(&app, Some(&id))?.with_extension("png");
+    let path = file(app, Some(id))?.with_extension("png");
     let checksum = if png.is_empty() {
         let _ = fs::remove_file(&path);
         None
@@ -961,11 +969,69 @@ pub fn set_own_sound_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -
         fs::write(&path, png).map_err(|error| crate::errors::in_english(&error))?;
         Some(format!("{:x}", md5::compute(png)))
     };
-    change(&app, |sounds| {
+    change(app, |sounds| {
         if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
             sound.picture = checksum;
         }
     })
+}
+
+/// Writes the sounds picked as a pack, where the user picked: how many went in
+#[tauri::command]
+pub async fn export_pack(app: AppHandle, ids: Vec<String>, path: String) -> Result<usize, String> {
+    blocking(move || pack::write(&app, &ids, &PathBuf::from(path))).await?
+}
+
+#[tauri::command]
+pub async fn open_pack_file(app: AppHandle, path: String) -> Result<pack::Summary, String> {
+    let bytes = fs::read(&path).map_err(|error| crate::errors::in_english(&error))?;
+    open_pack(app, bytes).await
+}
+
+/// A pack dropped on the window, its bytes as the body
+#[tauri::command]
+pub async fn open_pack_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<pack::Summary, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(pack::NOT_A_PACK.into());
+    };
+    open_pack(app, bytes.clone()).await
+}
+
+/// Reads a pack and keeps it for `import_pack`: what it has
+async fn open_pack(app: AppHandle, bytes: Vec<u8>) -> Result<pack::Summary, String> {
+    blocking(move || {
+        let read = pack::read(bytes).map_err(String::from)?;
+        let summary = read.summary(&app);
+        *app.state::<OwnSoundsState>().pack.lock().unwrap() = Some(read);
+        Ok(summary)
+    })
+    .await?
+}
+
+/// Adds the pack opened last, and sends its sounds to Voicemod if asked: how many were added
+#[tauri::command]
+pub async fn import_pack(app: AppHandle, send_them: bool) -> Result<usize, String> {
+    let adding = app.clone();
+    let added = blocking(move || {
+        let opened = adding.state::<OwnSoundsState>().pack.lock().unwrap().take();
+        opened.map(|opened| opened.import(&adding))
+    })
+    .await?
+    .ok_or(pack::NOT_A_PACK)?;
+    let count = added.len();
+    if send_them {
+        tauri::async_runtime::spawn(async move {
+            for id in added {
+                send(&app, &id).await;
+            }
+        });
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+pub fn close_pack(state: State<OwnSoundsState>) {
+    state.pack.lock().unwrap().take();
 }
 
 /// A sound's picture, for the window's pad-image://localhost/own/<id>/<checksum>
