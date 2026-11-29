@@ -1,6 +1,6 @@
 [package]
 name = "drezimo"
-version = "1.4.0"
+version = "1.4.1"
 description = "Drezimo Soundboard: the bridge between the board and Voicemod"
 authors = ["ontech7"]
 license = "MIT"
@@ -43,7 +43,9 @@ base64 = "0.23"
 md5 = "0.8"
 # The Sounds page records the microphone and what the computer plays
 cpal = "0.18.2"
+# Sounds imported from music and video files
 symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "mkv", "alac", "adpcm"] }
+# Packs of sounds, shared as zip files
 zip = { version = "9.9.0", default-features = false }
 
 # The overlay draws its own picture (src/overlay/), into a native window
