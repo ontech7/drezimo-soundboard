@@ -63,6 +63,15 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pack, setPack] = useState<PackSummary | null>(null);
+  // A pack still open when the page goes is let go
+  const packNow = useRef(pack);
+  packNow.current = pack;
+  useEffect(
+    () => () => {
+      if (packNow.current) invoke("close_pack", { token: packNow.current.token }).catch(() => {});
+    },
+    []
+  );
   const textsNow = useRef(texts);
   textsNow.current = texts;
   const voicemodOpen = status.voicemod.state === "connected";
@@ -392,7 +401,7 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const state = stateOf(sound, inVoicemod);
   const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
 
-  // Again when its size changes: a narrow window hides it, and it shows empty once the window widens
+  // Again when its size changes, as the row goes onto two lines and back
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -446,9 +455,10 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
       </button>
     );
   } else if (state === "voicemod") {
+    const placeText = place ? texts.onPage(place.page, place.pad) : texts.onPad;
     action = (
-      <button type="button" className="button secondary" onClick={onPlace}>
-        {place ? texts.onPage(place.page, place.pad) : texts.onPad}
+      <button type="button" className="button secondary" title={placeText} onClick={onPlace}>
+        {placeText}
       </button>
     );
   }

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTexts } from "../i18n";
 import type { OwnSound } from "../ownSounds";
 import { Dialog } from "./PadPicker";
@@ -99,26 +99,22 @@ export function ImportPackDialog(props: {
   const adding = names.filter((name) => !already.includes(name));
   const shown = adding.slice(0, NAMES_SHOWN);
 
-  // Closed any way but by importing it, the pack read goes
-  const imported = useRef(false);
+  // Closed without importing it, the pack read goes
   const { token } = props.summary;
-  useEffect(
-    () => () => {
-      if (!imported.current) invoke("close_pack", { token }).catch(() => {});
-    },
-    [token]
-  );
+  const close = () => {
+    invoke("close_pack", { token }).catch(() => {});
+    props.onClose();
+  };
 
   const importPack = () => {
     setBusy(true);
-    imported.current = true;
     invoke<number>("import_pack", { token, sendThem })
       .then((count) => props.onDone(count))
       .catch(() => props.onDone(null));
   };
 
   return (
-    <Dialog label={texts.importTitle} title={texts.importTitle} className="compact pack-dialog" onClose={props.onClose}>
+    <Dialog label={texts.importTitle} title={texts.importTitle} className="compact pack-dialog" onClose={close}>
       <div className="dialog-body">
         {adding.length > 0 ? (
           <>
@@ -146,7 +142,7 @@ export function ImportPackDialog(props: {
       </div>
       <footer>
         <p />
-        <button type="button" className="button secondary" onClick={props.onClose}>
+        <button type="button" className="button secondary" onClick={close}>
           {adding.length > 0 ? texts.cancel : texts.close}
         </button>
         {adding.length > 0 && (

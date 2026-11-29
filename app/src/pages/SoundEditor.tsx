@@ -41,7 +41,8 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
   const texts = all.sounds.editor;
   const [cut, setCut] = useState<Cut>(sound?.cut ?? { start: 0, end: recorded, fade: true, even: true });
   const [name, setName] = useState(firstName);
-  const [toVoicemod, setToVoicemod] = useState(true);
+  // A sound kept only here, by choice, stays so unless asked again
+  const [toVoicemod, setToVoicemod] = useState(sound ? !!sound.voicemod || sound.pending : true);
   const [view, setView] = useState<View>({ from: 0, to: recorded });
   const [peaks, setPeaks] = useState<number[]>([]);
   const [at, setAt] = useState(cut.start);
