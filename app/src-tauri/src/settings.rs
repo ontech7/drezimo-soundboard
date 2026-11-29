@@ -3,6 +3,7 @@
 
 use crate::display::texts::{ENGLISH, ITALIAN, Texts};
 use crate::knob::KnobSettings;
+use crate::own_sounds::pad::PadRecordingSettings;
 use crate::own_sounds::replay::ReplaySettings;
 use crate::press_again::{ByMode, PressAgain};
 use crate::soundboard::ShownPages;
@@ -243,6 +244,8 @@ pub struct Settings {
     pub shown_pages: ShownPages,
     pub style: StyleSettings,
     pub replay: ReplaySettings,
+    /// Recording on an empty pad of the user's own pages, held down
+    pub pad_recording: PadRecordingSettings,
 }
 
 impl Default for Settings {
@@ -263,6 +266,7 @@ impl Default for Settings {
             shown_pages: ShownPages::default(),
             style: StyleSettings::default(),
             replay: ReplaySettings::default(),
+            pad_recording: PadRecordingSettings::default(),
         }
     }
 }

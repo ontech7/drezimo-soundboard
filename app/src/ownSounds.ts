@@ -28,7 +28,7 @@ export interface OwnSound {
   outdated: boolean;
   /** Sent once Voicemod opens */
   pending: boolean;
-  origin: "recorded" | "replay";
+  origin: "recorded" | "replay" | "pad";
   /** Made without the editor, as a replay, and not opened in it since */
   fresh: boolean;
   sending: boolean;

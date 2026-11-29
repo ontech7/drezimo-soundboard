@@ -53,6 +53,13 @@ export interface Settings {
   shownPages: ShownPages;
   style: StyleSettings;
   replay: ReplaySettings;
+  padRecording: PadRecordingSettings;
+}
+
+/** Recording on an empty pad of the user's own pages, held down (src-tauri/src/own_sounds/pad.rs) */
+export interface PadRecordingSettings {
+  enabled: boolean;
+  sources: ReplaySources;
 }
 
 export type ReplaySources = "computer" | "microphone" | "both";
@@ -218,7 +225,7 @@ export function useSettings(): SettingsView | null {
 export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
-  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay } = view;
+  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording } = view;
   const settings = {
     language,
     ledBrightness,
@@ -235,6 +242,7 @@ export function saveSettings(view: Settings): void {
     shownPages,
     style,
     replay,
+    padRecording,
   };
   invoke("set_settings", { settings }).catch((error) => console.error("cannot save the settings", error));
 }

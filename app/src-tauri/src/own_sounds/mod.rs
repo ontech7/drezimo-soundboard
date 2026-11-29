@@ -3,6 +3,7 @@
 //! user's own soundboards through the bridge (src/voicemod_bridge.rs), from where pads and macros play it.
 
 pub mod audio;
+pub mod pad;
 pub mod recorder;
 pub mod replay;
 
@@ -63,6 +64,9 @@ pub struct OwnSound {
     /// Made without the editor, as a replay, and not opened in it since
     #[serde(default)]
     pub fresh: bool,
+    /// Recorded on a pad: where it goes once Voicemod has it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<pad::Place>,
 }
 
 /// How a sound was made
@@ -72,6 +76,8 @@ pub enum Origin {
     #[default]
     Recorded,
     Replay,
+    /// On an empty pad, held down
+    Pad,
 }
 
 /// What saving a replay did
@@ -142,6 +148,7 @@ pub struct OwnSoundsState {
     sounds: Mutex<Vec<OwnSound>>,
     busy: Mutex<HashMap<String, Busy>>,
     recorder: Recorder,
+    pad: pad::PadRecorder,
     open: Mutex<Option<Opened>>,
     /// The soundboard made for the sounds, and when: one at a time, and Voicemod's list takes a moment to have it
     made: tokio::sync::Mutex<Option<(String, Instant)>>,
@@ -191,6 +198,7 @@ pub fn load(app: &AppHandle) -> OwnSoundsState {
         sounds: Mutex::new(sounds),
         busy: Mutex::new(HashMap::new()),
         recorder: Recorder::default(),
+        pad: pad::PadRecorder::default(),
         open: Mutex::new(None),
         made: tokio::sync::Mutex::new(None),
     }
@@ -314,7 +322,7 @@ pub async fn recording_devices() -> Result<Devices, String> {
 /// Starts the sources for the meters: those that cannot start, with the system's reason
 #[tauri::command]
 pub async fn open_recorder(app: AppHandle, sources: Vec<Source>) -> Result<Vec<(Kind, String)>, String> {
-    blocking(move || app.state::<OwnSoundsState>().recorder.open(&app, &sources)).await
+    blocking(move || app.state::<OwnSoundsState>().recorder.open(Some(&app), &sources)).await
 }
 
 #[tauri::command]
@@ -448,6 +456,7 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                 pending: false,
                 origin: Origin::Recorded,
                 fresh: false,
+                place: None,
             };
             change(&app, |sounds| sounds.insert(0, sound))?;
             id
@@ -537,6 +546,7 @@ fn add_sound(app: &AppHandle, frames: &[Frame], name: String, cut: Cut, origin: 
         pending: false,
         origin,
         fresh: true,
+        place: None,
     };
     change(app, |sounds| sounds.insert(0, sound))?;
     Ok(id)
@@ -590,6 +600,7 @@ async fn send(app: &AppHandle, id: &str) {
     // The user may have changed or deleted it while it went
     let mut there = false;
     let mut changed = false;
+    let mut place = None;
     let _ = change(app, |sounds| {
         if let Some(stored) = sounds.iter_mut().find(|stored| stored.id == id) {
             there = true;
@@ -597,6 +608,7 @@ async fn send(app: &AppHandle, id: &str) {
             stored.voicemod = Some(added.clone());
             stored.outdated = changed;
             stored.pending = false;
+            place = stored.place.take();
         }
     });
     set_busy(app, id, None);
@@ -605,6 +617,9 @@ async fn send(app: &AppHandle, id: &str) {
             crate::errors::log("cannot remove a deleted own sound from Voicemod");
         }
         return;
+    }
+    if let Some(place) = place {
+        pad::put_on_pad(app, &place, &added.id, &sound.name);
     }
     if let Some(old) = sound.voicemod.clone().filter(|old| old.id != added.id) {
         replace_in_pads(app, &old.id, Some((&added.id, &sound.name)));

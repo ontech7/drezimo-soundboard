@@ -11,6 +11,9 @@ pub(super) const OVERLAY_TIME: Duration = Duration::from_secs(4);
 impl Controller {
     /// What the overlay's window shows: the action wheel while open, else the page while shown.
     pub(super) fn overlay_content(&self, now: Instant) -> Option<Content> {
+        if let Some(notice) = self.pad_hold_notice(now) {
+            return Some(Content::Notice(notice));
+        }
         // Shown even without the board or Voicemod: a shortcut can save a replay away from both
         if let Some((notice, until)) = &self.notice
             && *until > now

@@ -32,7 +32,7 @@ pub enum ReplaySources {
 }
 
 impl ReplaySources {
-    fn kinds(self) -> Vec<Kind> {
+    pub(super) fn kinds(self) -> Vec<Kind> {
         match self {
             ReplaySources::Computer => vec![Kind::Computer],
             ReplaySources::Microphone => vec![Kind::Microphone],

@@ -4,6 +4,7 @@
 use crate::board::{Board, BoardEvent, BoardStatus};
 use crate::board_test::{BoardTest, DisplayTest, LedTest, TEST_BRIGHTNESS, Tester};
 use crate::controller::MacroProgress;
+use crate::controller::PadRecording;
 use crate::controller::{BoardView, Controller, MutedBy, Output, PageSummary};
 use crate::custom_pages::{CustomPage, CustomPagesState, Library, LibraryState};
 use crate::firmware::{self, FirmwareUpdate, Updater};
@@ -13,6 +14,7 @@ use crate::overlay::display::{Control, DisplayLook, DisplayUpdate, Touch};
 use crate::overlay::style::{StyleLook, StyleUpdate};
 use crate::overlay::{self, Look, OverlayUpdate};
 use crate::own_sounds::ReplayOutcome;
+use crate::own_sounds::pad::{self, PadOutcome};
 use crate::pictures::Pictures;
 use crate::protocol::{self, BUTTON_COUNT, BoardMessage, DisplaySettings, PAD_COUNT};
 use crate::settings::{OverlaySettings, Settings, SettingsState};
@@ -89,6 +91,7 @@ enum Input {
     /// From the shortcut, the tray or the window: the board's own ways go through the controller
     SaveReplay,
     ReplaySaved(ReplayOutcome),
+    PadRecorded(PadOutcome),
 }
 
 enum TestInput {
@@ -246,6 +249,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
     controller.set_screen_display(settings.screen_display.clone());
     controller.set_style(settings.style.on());
     controller.set_replay(settings.replay.enabled);
+    controller.set_record_on_pads(settings.pad_recording.enabled, Instant::now());
     // Whether Drezimo's display shows on the PC screen, as the controller last said
     let mut display_shown = false;
     controller.set_shown_pages(settings.shown_pages.clone());
@@ -383,6 +387,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 let _ = display.send(DisplayUpdate::Look(screen_look(&new, display_shown)));
                 controller.set_style(new.style.on());
                 controller.set_replay(new.replay.enabled);
+                controller.set_record_on_pads(new.pad_recording.enabled, Instant::now());
                 let _ = style.send(StyleUpdate::Look(style_look(&new)));
                 if new.led_brightness != settings.led_brightness {
                     board.send(brightness_message(led_brightness(&new, tester.is_some())));
@@ -473,6 +478,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
             Some(Input::ScreenDisplayPreview) => controller.preview_screen_display(now),
             Some(Input::SaveReplay) => controller.save_replay(),
             Some(Input::ReplaySaved(outcome)) => controller.replay_saved(&outcome, now),
+            Some(Input::PadRecorded(outcome)) => controller.pad_recorded(&outcome, now),
             None => {}
         }
         updater.update(now);
@@ -521,6 +527,16 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                         let outcome = crate::own_sounds::save_replay(&app).await;
                         let _ = app.emit("replay-saved", &outcome);
                         send(&app, Input::ReplaySaved(outcome));
+                    });
+                }
+                Output::PadRecording(PadRecording::Start { take }) => pad::start(app, take),
+                Output::PadRecording(PadRecording::Cancel { take }) => pad::cancel(app, take),
+                Output::PadRecording(PadRecording::Finish { take, place }) => {
+                    pad::release(app, take);
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let outcome = pad::finish(&app, take, place).await;
+                        send(&app, Input::PadRecorded(outcome));
                     });
                 }
             }

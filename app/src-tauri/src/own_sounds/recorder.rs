@@ -300,7 +300,7 @@ pub struct Recorder {
 impl Recorder {
     /// Starts the sources for the meters, in place of any open; tells each one that cannot start, as a word the window
     /// knows or as the system words it. It can wait for the user to allow the recording, at the first time on macOS.
-    pub fn open(&self, app: &AppHandle, sources: &[Source]) -> Vec<(Kind, String)> {
+    pub fn open(&self, app: Option<&AppHandle>, sources: &[Source]) -> Vec<(Kind, String)> {
         let opening = self.openings.fetch_add(1, Ordering::SeqCst) + 1;
         self.session.lock().unwrap().take();
         let host = cpal::default_host();
@@ -333,8 +333,10 @@ impl Recorder {
             }
             *current = Some(session);
         }
-        let app = app.clone();
-        thread::spawn(move || meter(&app, &captures, &open));
+        // Only the window shows meters
+        if let Some(app) = app.cloned() {
+            thread::spawn(move || meter(&app, &captures, &open));
+        }
         failed
     }
 

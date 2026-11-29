@@ -5,6 +5,7 @@
 mod knob;
 mod overlay;
 mod overrides;
+mod pad_recording;
 mod preview;
 mod replay;
 mod running;
@@ -13,6 +14,7 @@ mod screen_display;
 mod wheel;
 mod window;
 
+pub use pad_recording::PadRecording;
 pub use running::MacroProgress;
 pub use window::BoardView;
 
@@ -97,6 +99,8 @@ pub enum Output {
     Style(Option<StyleShown>),
     /// Save the instant replay's last seconds: what it did comes back to `replay_saved`
     SaveReplay,
+    /// An empty pad held: what it recorded comes back to `pad_recorded`
+    PadRecording(PadRecording),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -272,6 +276,13 @@ pub struct Controller {
     display_wanted_before: bool,
     /// The instant replay is on
     replay_on: bool,
+    /// Empty pads of the user's own pages record while held
+    record_on_pads: bool,
+    pad_hold: Option<pad_recording::PadHold>,
+    /// The recordings on pads started, counted
+    takes: u64,
+    /// The pad whose recording is being saved, on its page
+    pad_saving: Option<(String, u8)>,
     /// What the PC screen tells for a moment, as a replay saved, and until when
     notice: Option<(Notice, Instant)>,
     /// When `update` has something to do without any input
@@ -345,6 +356,10 @@ impl Default for Controller {
             display_page: None,
             display_wanted_before: false,
             replay_on: false,
+            record_on_pads: false,
+            pad_hold: None,
+            takes: 0,
+            pad_saving: None,
             notice: None,
             next_update: None,
             outputs: Vec::new(),
@@ -570,6 +585,7 @@ impl Controller {
     /// Applies what is due by `now` and queues the changes for the LEDs and the display.
     pub fn update(&mut self, now: Instant) {
         self.update_knob(now);
+        self.update_pad_hold(now);
         let (due, waiting): (Vec<_>, Vec<_>) = mem::take(&mut self.releases)
             .into_iter()
             .partition(|(at, _)| *at <= now);
@@ -637,6 +653,7 @@ impl Controller {
             .chain(self.override_wake())
             .chain(self.screen_display_wake())
             .chain(self.knob_wake())
+            .chain(self.pad_hold_wake(now))
             .chain(self.style.as_ref().and_then(StyleMeter::next_change))
             .min();
     }
@@ -804,6 +821,10 @@ impl Controller {
             });
             return;
         }
+        if self.record_on(pad, now) {
+            self.held.insert(pad, None);
+            return;
+        }
         self.flashes.insert(pad, now + PRESS_FLASH);
         let waiting = self
             .sound_at(pad)
@@ -957,6 +978,7 @@ impl Controller {
     }
 
     fn pad_released(&mut self, pad: u8, now: Instant) {
+        self.pad_hold_released(pad, now);
         // Voicemod takes every request as a press: only a release that does something sends one
         if let Some(Some(held)) = self.held.remove(&pad) {
             // Stopping every sound cannot leave one stuck: waiting would only stop those started meanwhile
@@ -1310,6 +1332,9 @@ impl Controller {
                 color: HIGHLIGHT,
                 effect: Effect::Blink,
             };
+        }
+        if let Some(led) = self.pad_hold_led(pad, now) {
+            return led;
         }
         if self.refused.contains_key(&pad) {
             return Led {

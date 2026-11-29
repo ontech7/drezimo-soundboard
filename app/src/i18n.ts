@@ -130,6 +130,11 @@ const ENGLISH = {
   alsoStopsOthers: "also stops the other sounds",
   ownChoices: (count: number) => `Pads with a choice of their own: ${count}`,
   seeInPages: "See in Pages",
+  recordOnPads: "Record on an empty pad",
+  recordOnPadsText:
+    "On your own pages, hold an empty pad and talk: let go and the sound is saved, sent to Voicemod and put on that pad. A tap does nothing.",
+  recordOnPadsRow: "Hold an empty pad to record",
+  recordOnPadsWhat: "What it records",
   boardTabs: { pad: "Pads", knob: "Knob", wheel: "Action wheel", pages: "Pages", leds: "LEDs and display" },
   overlayTabs: { sounds: "Page sounds", display: "Drezimo's display", style: "Style" },
   styleMeter: {
@@ -858,7 +863,7 @@ const ENGLISH = {
     exportTitle: "Export the sound",
     deleteSound: "Delete",
     fresh: "NEW",
-    origins: { recorded: "", replay: "from the replay" } as Record<string, string>,
+    origins: { recorded: "", replay: "from the replay", pad: "recorded on a pad" } as Record<string, string>,
     replay: {
       title: "Instant replay",
       text: "Something good just happened? Save the last seconds as a sound. They stay in memory only, never on disk, until you save.",
@@ -1226,6 +1231,11 @@ const ITALIAN: Texts = {
   alsoStopsOthers: "ferma anche gli altri suoni",
   ownChoices: (count) => `Pad con una scelta loro: ${count}`,
   seeInPages: "Vedi nelle Pagine",
+  recordOnPads: "Registra su un pad vuoto",
+  recordOnPadsText:
+    "Sulle tue pagine tieni premuto un pad vuoto e parla: quando lo lasci il suono viene salvato, mandato a Voicemod e messo su quel pad. Un tocco non fa niente.",
+  recordOnPadsRow: "Tieni premuto un pad vuoto per registrare",
+  recordOnPadsWhat: "Cosa registra",
   boardTabs: { pad: "Pad", knob: "Manopola", wheel: "Ruota delle azioni", pages: "Pagine", leds: "LED e display" },
   overlayTabs: { sounds: "Suoni della pagina", display: "Display di Drezimo", style: "Stile" },
   styleMeter: {
@@ -1957,7 +1967,7 @@ const ITALIAN: Texts = {
     exportTitle: "Esporta il suono",
     deleteSound: "Cancella",
     fresh: "NUOVO",
-    origins: { recorded: "", replay: "dal replay" } as Record<string, string>,
+    origins: { recorded: "", replay: "dal replay", pad: "registrato su un pad" } as Record<string, string>,
     replay: {
       title: "Replay istantaneo",
       text: "È appena successo qualcosa di bello? Salva gli ultimi secondi come suono. Restano solo in memoria, mai sul disco, finché non salvi.",
