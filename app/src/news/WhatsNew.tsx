@@ -3,6 +3,7 @@ import { useTexts } from "../i18n";
 import { CheckIcon, ChevronLeft, ChevronRight } from "../icons";
 import { Stage } from "../tour/Tour";
 import { Sounds } from "../tour/slides";
+import { DEFAULT_REPLAY_KEYS, keyCaps } from "../ownSounds";
 import type { News, Scene, SceneWords } from "./changelog";
 
 /** What is new in the version just installed, page by page as the tour, the fixes last */
@@ -127,10 +128,63 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <PadPreview words={words} />;
     case "ownSounds":
       return <Sounds />;
+    case "instantReplay":
+      return <InstantReplay />;
+    case "padRecording":
+      return <PadRecording />;
   }
 }
 
 const KEY = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";
+
+const MAC = navigator.userAgent.includes("Mac");
+/** The replay's live strip, quiet then loud near its end */
+const REPLAY_BARS = Array.from({ length: 48 }, (_, i) => Math.round(10 + (i > 33 ? 70 : 18) * Math.abs(Math.sin(i * 1.3))));
+
+/** The last seconds going by, the keys pressed, and the replay saved */
+function InstantReplay() {
+  const texts = useTexts().sounds;
+  return (
+    <>
+      <div className="news-replay" aria-hidden="true">
+        <div className="news-replay-strip">
+          {REPLAY_BARS.map((height, i) => (
+            <span key={i} className={i > 42 ? "latest" : undefined} style={{ height: `${height}%` }} />
+          ))}
+        </div>
+        <div className="news-replay-keys">
+          {keyCaps(DEFAULT_REPLAY_KEYS, MAC, texts.replay.shift).map((cap) => (
+            <kbd key={cap}>{cap}</kbd>
+          ))}
+        </div>
+        <div className="news-replay-saved">
+          <i />
+          <span>{texts.toasts.replay(texts.seconds(5.2))}</span>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** An empty pad held: red and counting, then the sound on it */
+function PadRecording() {
+  const texts = useTexts();
+  return (
+    <div className="news-hold" aria-hidden="true">
+      {Array.from({ length: 9 }, (_, i) =>
+        i === 4 ? (
+          <div key={i} className="news-hold-pad held">
+            <span className="rec">REC 0:04</span>
+            <span className="saved">Pad 5</span>
+          </div>
+        ) : (
+          <div key={i} className={i < 3 ? "news-hold-pad full" : "news-hold-pad"} />
+        )
+      )}
+      <p className="news-hold-hint">{texts.holdToRecord}</p>
+    </div>
+  );
+}
 
 /** A rectangle drawn over two sounds, then their copies right after them */
 function MacroSelect({ words }: { words: SceneWords }) {

@@ -1,24 +1,56 @@
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { type DragEvent, useEffect, useRef, useState } from "react";
 import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
-import { DotsIcon, EditIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
-import { drawPeaks, type OwnSound, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import { DotsIcon, EditIcon, ImportIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
+import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import { useSettings } from "../settings";
 import type { Status } from "../status";
+import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
+import { ReplayCard } from "./ReplayCard";
+import { LookDialog, lookClass, lookStyle } from "./SoundLook";
+import { ExportPackDialog, ImportPackDialog, isPack, PACK_EXTENSION, type PackSummary } from "./SoundPacks";
 import { SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
-type View = { kind: "list" } | { kind: "record" } | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string };
+type View =
+  | { kind: "list" }
+  | { kind: "record" }
+  | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string; imported?: { cutShort: boolean } };
+
+/** What the open dialog offers; a file dropped is tried whatever its name */
+const IMPORTED = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm", "aiff"];
+/** Past this, a file dropped is read through the open dialog instead, so it never sits whole in the window */
+const MAX_DROPPED = 200_000_000;
+
+interface Imported {
+  seconds: number;
+  name: string;
+  cutShort: boolean;
+}
+
+export type SoundsTab = "sounds" | "replay";
+const TABS: SoundsTab[] = ["sounds", "replay"];
 
 const TOAST_TIME = 4000;
 
-export function SoundsPage({ status }: { status: Status }) {
+interface Props {
+  status: Status;
+  /** Kept by the window, so the page opens again on it */
+  tab: SoundsTab;
+  onTab: (tab: SoundsTab) => void;
+  onOpenBoard: () => void;
+}
+
+export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
+  const settings = useSettings();
   const library = useLibrary();
   const [pages, savePages] = useCustomPages();
   const [view, setView] = useState<View>({ kind: "list" });
@@ -27,8 +59,39 @@ export function SoundsPage({ status }: { status: Status }) {
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [pack, setPack] = useState<PackSummary | null>(null);
+  // A pack still open when the page goes is let go
+  const packNow = useRef(pack);
+  packNow.current = pack;
+  useEffect(
+    () => () => {
+      if (packNow.current) invoke("close_pack", { token: packNow.current.token }).catch(() => {});
+    },
+    []
+  );
+  const textsNow = useRef(texts);
+  textsNow.current = texts;
   const voicemodOpen = status.voicemod.state === "connected";
   const ownSoundboard = library?.soundboards.find((soundboard) => soundboard.custom) ?? null;
+
+  // Saved from anywhere, the board and the shortcut included: said here too
+  useEffect(() => {
+    const unlisten = listen<ReplayOutcome>("replay-saved", ({ payload }) => {
+      const toasts = textsNow.current.toasts;
+      if (payload.outcome === "saved") {
+        const length = textsNow.current.seconds(payload.seconds);
+        setToast(payload.sent ? toasts.replaySent(length) : toasts.replay(length));
+      } else if (payload.outcome === "off") setToast(toasts.replayOff);
+      else if (payload.outcome === "silent") setToast(toasts.replaySilent);
+      else setToast(toasts.replayFailed);
+    });
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -53,6 +116,75 @@ export function SoundsPage({ status }: { status: Status }) {
     }
   }, [sounds, waiting, texts]);
 
+  const opened = (imported: Imported) =>
+    setView({
+      kind: "edit",
+      sound: null,
+      recorded: imported.seconds,
+      name: imported.name || texts.importer.untitled,
+      imported: { cutShort: imported.cutShort },
+    });
+  const notOpened = (reason: unknown) =>
+    setToast(texts.importer.reasons[String(reason)] ?? texts.packs.reasons[String(reason)] ?? texts.importer.reasons.damaged);
+
+  // A sound or video opens in the editor; a pack of sounds says what it adds
+  const importFile = async () => {
+    const path = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: texts.importer.files, extensions: [...IMPORTED, PACK_EXTENSION] }],
+    });
+    if (typeof path !== "string") return;
+    setImporting(true);
+    const reading = isPack(path)
+      ? invoke<PackSummary>("open_pack_file", { path }).then(setPack)
+      : invoke<Imported>("import_sound_file", { path }).then(opened);
+    reading.catch(notOpened).finally(() => setImporting(false));
+  };
+
+  const importDropped = (file: File) => {
+    if (file.size > MAX_DROPPED) {
+      setToast(texts.importer.tooBig);
+      return;
+    }
+    setImporting(true);
+    file
+      .arrayBuffer()
+      .then((buffer) =>
+        isPack(file.name)
+          ? invoke<PackSummary>("open_pack_data", new Uint8Array(buffer)).then(setPack)
+          : invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
+              headers: { name: encodeURIComponent(file.name) },
+            }).then(opened)
+      )
+      .catch(notOpened)
+      .finally(() => setImporting(false));
+  };
+
+  // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
+  const forUs = (event: DragEvent) =>
+    event.dataTransfer.types.includes("Files") && !(event.target as Element).closest?.("dialog, [role=dialog]");
+  const dropZone = {
+    onDragOver: (event: DragEvent) => {
+      if (!forUs(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = importing ? "none" : "copy";
+      setDropping(!importing);
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+    },
+    onDrop: (event: DragEvent) => {
+      if (!forUs(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setDropping(false);
+      const file = event.dataTransfer.files[0];
+      if (file && !importing) importDropped(file);
+    },
+  };
+
   if (view.kind === "record") {
     return (
       <SoundRecorder
@@ -72,7 +204,8 @@ export function SoundsPage({ status }: { status: Status }) {
         name={view.name}
         voicemod={{ open: voicemodOpen, soundboard: ownSoundboard?.name ?? null }}
         onBack={() => setView({ kind: "list" })}
-        onRecordAgain={view.sound ? undefined : () => setView({ kind: "record" })}
+        onRecordAgain={view.sound || view.imported ? undefined : () => setView({ kind: "record" })}
+        note={view.imported?.cutShort ? texts.importer.cutShort : undefined}
         onSaved={(id, toVoicemod, onPad) => {
           setView({ kind: "list" });
           if (!toVoicemod) setToast(texts.toasts.saved);
@@ -84,49 +217,84 @@ export function SoundsPage({ status }: { status: Status }) {
 
   const placingSound = sounds?.find((sound) => sound.id === placing && sound.voicemod);
   const deletingSound = sounds?.find((sound) => sound.id === deleting);
+  const mine = sounds?.filter((sound) => sound.origin !== "replay") ?? null;
+  const replays = sounds?.filter((sound) => sound.origin === "replay") ?? null;
+  const freshReplays = replays?.filter((sound) => sound.fresh).length ?? 0;
+
+  const list = (shown: OwnSound[]) => (
+    <ul className="own-sounds">
+      {shown.map((sound) => (
+        <SoundRow
+          key={sound.id}
+          sound={sound}
+          library={library}
+          pages={pages ?? []}
+          onEdit={() => {
+            if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
+            setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
+          }}
+          onPlace={() => setPlacing(sound.id)}
+          onDelete={() => setDeleting(sound.id)}
+          onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
+        />
+      ))}
+    </ul>
+  );
+
+  const tools = (
+    <>
+      {sounds && sounds.length > 0 && (
+        <button type="button" className="button ghost" onClick={() => setExporting(true)}>
+          {texts.packs.exportButton}
+        </button>
+      )}
+      <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
+        <ImportIcon />
+        {importing ? texts.importer.opening : texts.importer.button}
+      </button>
+      <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+        <PlusIcon />
+        {texts.newSound}
+      </button>
+    </>
+  );
 
   return (
-    <div className="sounds-view">
+    <div className="sounds-view" {...dropZone}>
       <header className="page-header">
         <div className="page-title">
           <h1>{all.nav.sounds}</h1>
           <p className="muted">{texts.intro}</p>
         </div>
-        {sounds && sounds.length > 0 && (
-          <div className="page-tools">
-            <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
-              <PlusIcon />
-              {texts.newSound}
-            </button>
-          </div>
-        )}
+        {tab === "sounds" && mine && mine.length > 0 && <div className="page-tools">{tools}</div>}
       </header>
 
-      {sounds && sounds.length === 0 && (
-        <section className="card sounds-empty">
-          <p className="status-title">{texts.empty}</p>
-          <p className="muted">{texts.emptyText}</p>
-          <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
-            <PlusIcon />
-            {texts.newSound}
-          </button>
-        </section>
-      )}
-
-      <ul className="own-sounds">
-        {sounds?.map((sound) => (
-          <SoundRow
-            key={sound.id}
-            sound={sound}
-            library={library}
-            pages={pages ?? []}
-            onEdit={() => setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name })}
-            onPlace={() => setPlacing(sound.id)}
-            onDelete={() => setDeleting(sound.id)}
-            onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
-          />
-        ))}
-      </ul>
+      <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ replay: freshReplays }}>
+        {tab === "sounds" && (
+          <>
+            {mine && mine.length === 0 && (
+              <section className="card sounds-empty">
+                <p className="status-title">{texts.empty}</p>
+                <p className="muted">{texts.emptyText}</p>
+                <div className="sounds-empty-tools">{tools}</div>
+                <p className="muted sounds-drop-hint">{texts.importer.dropHint}</p>
+              </section>
+            )}
+            {mine && list(mine)}
+          </>
+        )}
+        {tab === "replay" && (
+          <>
+            {settings && <ReplayCard settings={settings} onOpenBoard={onOpenBoard} />}
+            {replays && (
+              <section className="saved-replays">
+                <h2>{texts.savedReplays}</h2>
+                {replays.length === 0 ? <p className="muted">{texts.noReplays}</p> : list(replays)}
+              </section>
+            )}
+          </>
+        )}
+      </Tabs>
 
       {placingSound && (
         <PadPlacer
@@ -150,6 +318,34 @@ export function SoundsPage({ status }: { status: Status }) {
       {toast && (
         <div className="toast" role="status">
           {toast}
+        </div>
+      )}
+      {exporting && sounds && (
+        <ExportPackDialog
+          sounds={sounds}
+          onClose={() => setExporting(false)}
+          onDone={(count) => {
+            setExporting(false);
+            setToast(count === null ? texts.packs.notExported : texts.packs.exported(count));
+          }}
+        />
+      )}
+      {pack && (
+        <ImportPackDialog
+          summary={pack}
+          voicemodOpen={voicemodOpen}
+          onClose={() => setPack(null)}
+          onDone={(count) => {
+            setPack(null);
+            setToast(count === null ? texts.packs.notImported : texts.packs.imported(count));
+          }}
+        />
+      )}
+      {dropping && (
+        <div className="drop-veil" aria-hidden="true">
+          <ImportIcon />
+          <p>{texts.importer.drop}</p>
+          <p className="muted">{texts.importer.dropText}</p>
         </div>
       )}
     </div>
@@ -199,13 +395,21 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const player = usePlayer();
   const [playing, setPlaying] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [looking, setLooking] = useState(false);
   const menu = useDismiss<HTMLDivElement>(menuOpen, () => setMenuOpen(false));
   const inVoicemod = stillInVoicemod(sound, library);
   const state = stateOf(sound, inVoicemod);
   const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
 
+  // Again when its size changes, or it shows empty
   useEffect(() => {
-    if (canvas.current) drawPeaks(canvas.current, sound.peaks, "#9a9aa3");
+    const element = canvas.current;
+    if (!element) return;
+    const draw = () => drawPeaks(element, sound.peaks, "#9a9aa3");
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [sound.peaks]);
 
   const listen = async () => {
@@ -251,9 +455,10 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
       </button>
     );
   } else if (state === "voicemod") {
+    const placeText = place ? texts.onPage(place.page, place.pad) : texts.onPad;
     action = (
-      <button type="button" className="button secondary" onClick={onPlace}>
-        {place ? texts.onPage(place.page, place.pad) : texts.onPad}
+      <button type="button" className="button secondary" title={placeText} onClick={onPlace}>
+        {placeText}
       </button>
     );
   }
@@ -263,7 +468,8 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
     <li className="own-sound">
       <button
         type="button"
-        className={playing ? "play-round on" : "play-round"}
+        className={["play-round", playing ? "on" : "", lookClass(sound)].join(" ")}
+        style={lookStyle(sound)}
         aria-label={playing ? texts.stop : texts.listen}
         title={playing ? texts.stop : texts.listen}
         onClick={listen}
@@ -271,9 +477,13 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
         {playing ? <StopIcon /> : <PlayIcon />}
       </button>
       <div className="own-sound-name">
-        <p>{sound.name}</p>
+        <p>
+          <span>{sound.name}</span>
+          {sound.fresh && <span className="own-sound-fresh">{texts.fresh}</span>}
+        </p>
         <p className="muted">
           {texts.seconds(length)} · {made(sound.created, texts)}
+          {texts.origins[sound.origin] && ` · ${texts.origins[sound.origin]}`}
         </p>
       </div>
       <canvas ref={canvas} className="own-sound-wave" aria-hidden="true" />
@@ -300,6 +510,16 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
           </button>
           {menuOpen && (
             <div className="menu right" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setLooking(true);
+                }}
+              >
+                {texts.look.menu}
+              </button>
               <button type="button" role="menuitem" onClick={exportFile}>
                 {texts.exportFile}
               </button>
@@ -319,6 +539,7 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
         </div>
       </div>
       {state === "failed" && sound.failure && <p className="own-sound-failure">{texts.failures[sound.failure]}</p>}
+      {looking && <LookDialog sound={sound} onClose={() => setLooking(false)} />}
     </li>
   );
 }
@@ -347,7 +568,7 @@ function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
   const texts = useTexts().sounds.picker;
   const [pageId, setPageId] = useState(pages[0]?.id ?? "");
   const page = pages.find((one) => one.id === pageId) ?? pages[0];
-  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: null };
+  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: sound.colour };
 
   // A page without gaps takes it on its first free pad
   const placeAt = (index: number) => {

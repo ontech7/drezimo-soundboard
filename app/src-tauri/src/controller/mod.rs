@@ -5,13 +5,16 @@
 mod knob;
 mod overlay;
 mod overrides;
+mod pad_recording;
 mod preview;
+mod replay;
 mod running;
 mod screen;
 mod screen_display;
 mod wheel;
 mod window;
 
+pub use pad_recording::PadRecording;
 pub use running::MacroProgress;
 pub use window::BoardView;
 
@@ -22,7 +25,7 @@ use crate::display::texts::{ENGLISH, Texts};
 use crate::knob::{Gesture, Gestures, KnobSettings};
 use crate::macros::Macro;
 use crate::mixer::{Channel, Mixer};
-use crate::overlay::Content as OverlayContent;
+use crate::overlay::{Content as OverlayContent, Notice};
 use crate::playback::{LoggedSound, Playback, State};
 use crate::press_again::{self, ByMode, Command, Outcome};
 use crate::protocol::{BoardMessage, COLUMNS, Effect, LED_COUNT, Led, PAD_COUNT, ROWS};
@@ -94,6 +97,10 @@ pub enum Output {
     ScreenDisplay(bool),
     /// The style meter as it is now, or None once it went out
     Style(Option<StyleShown>),
+    /// Save the instant replay's last seconds: what it did comes back to `replay_saved`
+    SaveReplay,
+    /// An empty pad held: what it recorded comes back to `pad_recorded`
+    PadRecording(PadRecording),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -267,6 +274,15 @@ pub struct Controller {
     display_page: Option<(String, usize)>,
     /// One of its actions was under way at the last update
     display_wanted_before: bool,
+    /// The instant replay is on
+    replay_on: bool,
+    /// Empty pads of the user's own pages record while held
+    record_on_pads: bool,
+    pad_hold: Option<pad_recording::PadHold>,
+    /// The pad whose recording is being saved, on its page
+    pad_saving: Option<(String, u8)>,
+    /// What the PC screen tells for a moment, as a replay saved, and until when
+    notice: Option<(Notice, Instant)>,
     /// When `update` has something to do without any input
     next_update: Option<Instant>,
     outputs: Vec<Output>,
@@ -337,6 +353,11 @@ impl Default for Controller {
             display_shown: false,
             display_page: None,
             display_wanted_before: false,
+            replay_on: false,
+            record_on_pads: false,
+            pad_hold: None,
+            pad_saving: None,
+            notice: None,
             next_update: None,
             outputs: Vec::new(),
         }
@@ -561,6 +582,7 @@ impl Controller {
     /// Applies what is due by `now` and queues the changes for the LEDs and the display.
     pub fn update(&mut self, now: Instant) {
         self.update_knob(now);
+        self.update_pad_hold(now);
         let (due, waiting): (Vec<_>, Vec<_>) = mem::take(&mut self.releases)
             .into_iter()
             .partition(|(at, _)| *at <= now);
@@ -583,6 +605,7 @@ impl Controller {
         // A peek lasts while the knob is held, its blink only its time
         self.peek = self.peek.take().filter(|peek| peek.until > now || self.knob.is_down());
         self.last = self.last.take().filter(|(_, at)| now < *at + screen::LAST_SOUND_TIME);
+        self.notice = self.notice.take().filter(|(_, until)| *until > now);
         if self.board_connected {
             self.refresh_leds(now);
         }
@@ -621,11 +644,13 @@ impl Controller {
             .chain(screen_changes)
             .chain(self.display.next_frame())
             .chain(self.overlay_until)
+            .chain(self.notice.as_ref().map(|(_, until)| *until))
             .chain(self.wheel_until())
             .chain(self.macro_wake())
             .chain(self.override_wake())
             .chain(self.screen_display_wake())
             .chain(self.knob_wake())
+            .chain(self.pad_hold_wake(now))
             .chain(self.style.as_ref().and_then(StyleMeter::next_change))
             .min();
     }
@@ -793,6 +818,10 @@ impl Controller {
             });
             return;
         }
+        if self.record_on(pad, now) {
+            self.held.insert(pad, None);
+            return;
+        }
         self.flashes.insert(pad, now + PRESS_FLASH);
         let waiting = self
             .sound_at(pad)
@@ -808,6 +837,11 @@ impl Controller {
 
         if let Some(Pad::Action { action, name, page }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
+            // The only action that needs no Voicemod: it tells what it did by itself
+            if action == Action::SaveReplay {
+                self.save_replay();
+                return;
+            }
             if self.voicemod == VoicemodStatus::Connected {
                 self.act(action, page.as_deref(), now);
                 let tells_itself = [
@@ -941,6 +975,7 @@ impl Controller {
     }
 
     fn pad_released(&mut self, pad: u8, now: Instant) {
+        self.pad_hold_released(pad, now);
         // Voicemod takes every request as a press: only a release that does something sends one
         if let Some(Some(held)) = self.held.remove(&pad) {
             // Stopping every sound cannot leave one stuck: waiting would only stop those started meanwhile
@@ -972,6 +1007,7 @@ impl Controller {
             }
             Action::Overlay => self.overlay_gesture(now),
             Action::ResetVolumes => self.reset_volumes(now),
+            Action::SaveReplay => self.save_replay(),
         }
     }
 
@@ -1294,6 +1330,9 @@ impl Controller {
                 effect: Effect::Blink,
             };
         }
+        if let Some(led) = self.pad_hold_led(pad, now) {
+            return led;
+        }
         if self.refused.contains_key(&pad) {
             return Led {
                 color: RED,
@@ -1365,6 +1404,7 @@ impl Controller {
                         .is_some_and(|id| self.pages.iter().any(|page| page.soundboard_id == *id)),
                     Action::Overlay => self.overlay_shown(now),
                     Action::ResetVolumes => self.single_stop,
+                    Action::SaveReplay => self.replay_on,
                 };
                 let color = colour.unwrap_or(action_colour(*action));
                 if on {
@@ -1395,7 +1435,7 @@ impl Controller {
 /// As the function key that does the same, where there is one
 fn action_colour(action: Action) -> [u8; 3] {
     match action {
-        Action::StopSounds | Action::MuteMic => RED,
+        Action::StopSounds | Action::MuteMic | Action::SaveReplay => RED,
         Action::VoiceChanger | Action::HearMyself => GREEN,
         Action::RandomVoice => PURPLE,
         Action::MuteForMe => AMBER,

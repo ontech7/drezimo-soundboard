@@ -3,7 +3,16 @@ import type { Language } from "../settings";
 
 /** The scenes a version's news can show (`WhatsNew.tsx`) */
 export type Scene =
-  "macroTogether" | "ledsAtRest" | "displayOnScreen" | "knobTimes" | "pagesNoGaps" | "macroSelect" | "padPreview" | "ownSounds";
+  | "macroTogether"
+  | "ledsAtRest"
+  | "displayOnScreen"
+  | "knobTimes"
+  | "pagesNoGaps"
+  | "macroSelect"
+  | "padPreview"
+  | "ownSounds"
+  | "instantReplay"
+  | "padRecording";
 
 export interface Highlight {
   scene: Scene;
@@ -447,12 +456,97 @@ const V1_4_0: Record<Shown, Changelog> = {
   },
 };
 
+const V1_4_1: Record<Shown, Changelog> = {
+  english: {
+    highlights: [
+      {
+        scene: "instantReplay",
+        title: "Instant replay",
+        text: (
+          <>
+            Something good just happened? Turn on the <em>Instant replay</em> tab in Sounds: it keeps the{" "}
+            <strong>last 15 seconds to 5 minutes</strong> of the computer, the microphone or both, in memory only. Press{" "}
+            <strong className="news-key">{MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"}</strong> in any program, a pad, the knob, the wheel or
+            the tray, and it's saved as a sound, trimmed to where it's heard. The keys can be changed.
+          </>
+        ),
+      },
+      {
+        scene: "padRecording",
+        title: "Hold an empty pad to record",
+        text: (
+          <>
+            On your own pages, <strong>hold an empty pad and talk</strong>: it blinks red and counts, and when you let go the
+            sound is saved, sent to Voicemod and <strong>put on that pad</strong>. A tap does nothing, as before. It can be
+            turned off, or set to record the computer, in <em>Drezimo › Pads</em>.
+          </>
+        ),
+      },
+      {
+        scene: "ownSounds",
+        title: "Import, trim and share",
+        text: (
+          <>
+            <strong>Import a file</strong> or drop one on Sounds: MP3, WAV, OGG, FLAC, M4A or a video's sound.{" "}
+            <em>Trim the silence</em> finds where it's heard, <em>Save as a new sound</em> keeps the first. Give each sound a{" "}
+            <strong>colour and a picture</strong>, record <strong>with your Voicemod voice</strong>, and{" "}
+            <strong>export a pack</strong> of sounds for a friend.
+          </>
+        ),
+      },
+    ],
+    fixes: ["In the list of sounds, the waves draw again when the window gets wider."],
+    words: NO_WORDS,
+  },
+  italian: {
+    highlights: [
+      {
+        scene: "instantReplay",
+        title: "Replay istantaneo",
+        text: (
+          <>
+            È appena successo qualcosa di bello? Accendi la scheda <em>Replay istantaneo</em> in Suoni: tiene gli{" "}
+            <strong>ultimi secondi, da 15 a 5 minuti</strong>, del computer, del microfono o di entrambi, solo in memoria. Premi{" "}
+            <strong className="news-key">{MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"}</strong> in qualsiasi programma, un pad, la manopola, la
+            ruota o l'icona vicino all'orologio, e diventa un suono, già senza i silenzi. I tasti si possono cambiare.
+          </>
+        ),
+      },
+      {
+        scene: "padRecording",
+        title: "Tieni premuto un pad vuoto per registrare",
+        text: (
+          <>
+            Sulle tue pagine <strong>tieni premuto un pad vuoto e parla</strong>: lampeggia di rosso e conta, e quando lo lasci
+            il suono viene salvato, mandato a Voicemod e <strong>messo su quel pad</strong>. Un tocco non fa niente, come prima.
+            Si può spegnere, o fargli registrare il computer, in <em>Drezimo › Pad</em>.
+          </>
+        ),
+      },
+      {
+        scene: "ownSounds",
+        title: "Importa, ritaglia e condividi",
+        text: (
+          <>
+            <strong>Importa un file</strong> o trascinalo su Suoni: MP3, WAV, OGG, FLAC, M4A o l'audio di un video.{" "}
+            <em>Togli il silenzio</em> trova dove si sente, <em>Salva come nuovo suono</em> tiene il primo. Dai a ogni suono un{" "}
+            <strong>colore e un'immagine</strong>, registra <strong>con la tua voce di Voicemod</strong> ed{" "}
+            <strong>esporta un pacchetto</strong> di suoni per un amico.
+          </>
+        ),
+      },
+    ],
+    fixes: ["Nell'elenco dei suoni, le onde si ridisegnano quando la finestra si allarga."],
+    words: NO_WORDS,
+  },
+};
 /** By version, in each language the window speaks: a version without news shows only the line of its release */
 const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.2.0": V1_2_0,
   "1.2.1": V1_2_1,
   "1.3.0": V1_3_0,
   "1.4.0": V1_4_0,
+  "1.4.1": V1_4_1,
 };
 
 export function hasChangelog(version: string): boolean {

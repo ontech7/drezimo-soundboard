@@ -22,6 +22,7 @@ mod press_again;
 mod protocol;
 mod report;
 mod settings;
+mod shortcut;
 mod sound_overrides;
 mod soundboard;
 mod style;
@@ -56,6 +57,13 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| shortcut::handle(app, shortcut, event.state))
+                .build(),
+        )
+        .manage(own_sounds::replay::Replay::default())
+        .manage(shortcut::Registered::default())
         .manage(window::WindowState::default())
         .manage(Mutex::new(device::Status::default()))
         .manage(device::DisplayFrame::default())
@@ -133,6 +141,23 @@ pub fn run() {
             own_sounds::sound_audio,
             own_sounds::save_own_sound,
             own_sounds::send_own_sound,
+            own_sounds::seen_own_sound,
+            own_sounds::import_sound_file,
+            own_sounds::import_sound_data,
+            own_sounds::loud_span_of,
+            own_sounds::set_own_sound_colour,
+            own_sounds::set_own_sound_picture,
+            own_sounds::export_pack,
+            own_sounds::open_pack_file,
+            own_sounds::open_pack_data,
+            own_sounds::import_pack,
+            own_sounds::close_pack,
+            own_sounds::replay::replay_state,
+            own_sounds::replay::replay_peaks,
+            shortcut::shortcut_state,
+            shortcut::try_shortcut,
+            shortcut::hold_shortcut,
+            device::save_replay_now,
             own_sounds::delete_own_sound,
             own_sounds::export_own_sound,
             updates::update_state,
@@ -160,6 +185,10 @@ pub fn run() {
             app.manage(own_sounds::load(app.handle()));
             tray::create(app.handle())?;
             device::start(app.handle().clone());
+            let replay = app.state::<settings::SettingsState>().get().replay;
+            app.state::<own_sounds::replay::Replay>().apply(app.handle(), &replay);
+            shortcut::apply(app.handle(), &replay);
+            tray::set_replay(app.handle(), replay.enabled);
             // A build made here does not replace itself with a published one
             if updates::OFFICIAL {
                 updates::start(app.handle());

@@ -34,6 +34,9 @@ impl Controller {
             return (screen, None);
         }
         let counter = self.counter();
+        if let Some(screen) = self.pad_hold_screen(now, &counter) {
+            return (screen, None);
+        }
         if let Some(row) = &self.row {
             return (self.row_screen(row.row, counter), None);
         }

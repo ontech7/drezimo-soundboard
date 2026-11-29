@@ -105,16 +105,22 @@
             <h3 data-t="feature3Title"></h3>
             <p data-t="feature3Text"></p>
           </article>
-          <article class="card wide" style="--c: #22e05a" data-reveal>
+          <article class="card" style="--c: #ff5f6d" data-reveal>
+            <div class="visual mini-cut-box" aria-hidden="true">
+              <span class="rec"><i></i>REC</span>
+              <div class="mini-cut" id="mini-cut"></div>
+            </div>
+            <h3 data-t="feature8Title"></h3>
+            <p data-t="feature8Text"></p>
+          </article>
+          <article class="card" style="--c: #22e05a" data-reveal>
             <div class="visual mini-update" aria-hidden="true">
               <div class="bar"><span data-t="updateApp"></span><i></i></div>
               <div class="bar"><span data-t="updateFirmware"></span><i></i></div>
               <p class="done"><b>✓</b><span data-t="updateDone"></span></p>
             </div>
-            <div>
-              <h3 data-t="feature4Title"></h3>
-              <p data-t="feature4Text"></p>
-            </div>
+            <h3 data-t="feature4Title"></h3>
+            <p data-t="feature4Text"></p>
           </article>
           <article class="card" style="--c: #ff5fbf" data-reveal>
             <div class="visual mini-wheel" aria-hidden="true"><i></i></div>
@@ -184,6 +190,68 @@
         </ul>
       </section>
 
+      <section class="recorder">
+        <header data-reveal>
+          <span class="eyebrow" data-t="soundsEyebrow"></span>
+          <h2 data-t="soundsTitle"></h2>
+          <p class="lead" data-t="soundsLead"></p>
+        </header>
+        <div class="editor cutter" id="cutter" data-reveal>
+          <div class="sources" role="radiogroup" data-t-label="soundsSources">
+            <button type="button" role="radio" data-source="computer">
+              <strong data-t="sourceComputer"></strong><small data-t="sourceComputerText"></small>
+            </button>
+            <button type="button" role="radio" data-source="microphone">
+              <strong data-t="sourceMicrophone"></strong><small data-t="sourceMicrophoneText"></small>
+            </button>
+            <button type="button" role="radio" data-source="both">
+              <strong data-t="sourceBoth"></strong><small data-t="sourceBothText"></small>
+            </button>
+          </div>
+          <div class="cut-area">
+            <div class="wave">
+              <canvas aria-hidden="true"></canvas>
+              <div class="handle" role="slider" tabindex="0" data-t-label="cutStart"><span class="tag"></span></div>
+              <div class="handle" role="slider" tabindex="0" data-t-label="cutEnd"><span class="tag"></span></div>
+              <div class="cut-head"></div>
+            </div>
+            <div class="times" aria-hidden="true"></div>
+          </div>
+          <div class="cut-tools">
+            <button class="play" id="cut-listen" type="button">
+              <svg class="to-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+              <svg class="to-stop" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10v12H7z" /></svg>
+              <span></span>
+            </button>
+            <span class="length" id="cut-length"></span>
+          </div>
+          <div class="editor-foot cut-foot">
+            <button class="save" id="cut-save" type="button"></button>
+            <span class="sound-state" id="cut-state" role="status" hidden><i aria-hidden="true"></i><span></span></span>
+            <button class="own-pad" id="cut-pad" type="button" hidden></button>
+            <p id="cut-note"></p>
+          </div>
+        </div>
+        <ul class="points">
+          <li data-reveal>
+            <h3 data-t="soundsPoint1Title"></h3>
+            <p data-t="soundsPoint1Text"></p>
+          </li>
+          <li data-reveal>
+            <h3 data-t="soundsPoint2Title"></h3>
+            <p data-t="soundsPoint2Text"></p>
+          </li>
+          <li data-reveal>
+            <h3 data-t="soundsPoint3Title"></h3>
+            <p data-t="soundsPoint3Text"></p>
+          </li>
+          <li data-reveal>
+            <h3 data-t="soundsPoint4Title"></h3>
+            <p data-t="soundsPoint4Text"></p>
+          </li>
+        </ul>
+      </section>
+
       <section class="app">
         <header data-reveal>
           <span class="eyebrow" data-t="appEyebrow"></span>
@@ -211,6 +279,16 @@
           <figure class="shot wheel-shot" data-reveal>
             <img src="/images/action-wheel.webp" alt="" loading="lazy" />
             <figcaption data-t="app5"></figcaption>
+          </figure>
+        </div>
+        <div class="pair">
+          <figure class="shot" data-reveal>
+            <img src="/images/app-sounds-editor.webp" alt="" loading="lazy" />
+            <figcaption data-t="app6"></figcaption>
+          </figure>
+          <figure class="shot" data-reveal>
+            <img src="/images/app-sounds-list.webp" alt="" loading="lazy" />
+            <figcaption data-t="app7"></figcaption>
           </figure>
         </div>
       </section>

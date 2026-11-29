@@ -145,34 +145,6 @@ impl Capture {
         self.channels.min(2)
     }
 
-    fn heard<T>(&self, data: &[T])
-    where
-        T: Sample,
-        f32: FromSample<T>,
-    {
-        let gain = self.gain();
-        let kept_channels = self.kept_channels();
-        let mut heard = self.heard.lock().unwrap();
-        heard.started = true;
-        self.put_back_silence(&mut heard, Instant::now(), data.len() / self.channels);
-        let mut frame = Vec::with_capacity(self.channels);
-        for samples in data.chunks_exact(self.channels) {
-            frame.clear();
-            frame.extend(samples.iter().map(|sample| f32::from_sample(*sample) * gain));
-            let kept = if kept_channels == 1 {
-                [frame[0], frame[0]]
-            } else {
-                stereo(&frame)
-            };
-            heard.peak = heard.peak.max(kept[0].abs()).max(kept[1].abs());
-            if heard.keeping {
-                for sample in &kept[..kept_channels] {
-                    self.keep(&mut heard, *sample);
-                }
-            }
-        }
-    }
-
     /// WASAPI's loopback sends nothing while the computer plays nothing: that silence is put back, up to `now` less the
     /// frames arriving, so the sources stay together and the recording as long as its time
     fn put_back_silence(&self, heard: &mut Heard, now: Instant, arriving: usize) {
@@ -226,20 +198,68 @@ impl Capture {
 
     /// Stereo at the sounds' rate, from what it kept
     fn recording(&self, samples: Vec<f32>) -> Vec<Frame> {
-        let channels = self.kept_channels();
-        let channel = |index: usize| -> Vec<f32> {
-            let samples: Vec<f32> = samples.iter().skip(index).step_by(channels).copied().collect();
-            audio::resample(&samples, self.rate, RATE)
-        };
-        let left = channel(0);
-        let right = if channels > 1 { channel(1) } else { left.clone() };
-        left.into_iter().zip(right).map(|(left, right)| [left, right]).collect()
+        at_sounds_rate(&samples, self.rate, self.kept_channels())
     }
+}
+
+/// What a stream calls with each buffer of samples it hears, and when it stops on its own
+pub(super) trait Hears: Send + Sync + 'static {
+    fn heard<T>(&self, data: &[T])
+    where
+        T: Sample,
+        f32: FromSample<T>;
+
+    fn failed(&self, reason: String);
+}
+
+impl Hears for Capture {
+    fn heard<T>(&self, data: &[T])
+    where
+        T: Sample,
+        f32: FromSample<T>,
+    {
+        let gain = self.gain();
+        let kept_channels = self.kept_channels();
+        let mut heard = self.heard.lock().unwrap();
+        heard.started = true;
+        self.put_back_silence(&mut heard, Instant::now(), data.len() / self.channels);
+        let mut frame = Vec::with_capacity(self.channels);
+        for samples in data.chunks_exact(self.channels) {
+            frame.clear();
+            frame.extend(samples.iter().map(|sample| f32::from_sample(*sample) * gain));
+            let kept = if kept_channels == 1 {
+                [frame[0], frame[0]]
+            } else {
+                stereo(&frame)
+            };
+            heard.peak = heard.peak.max(kept[0].abs()).max(kept[1].abs());
+            if heard.keeping {
+                for sample in &kept[..kept_channels] {
+                    self.keep(&mut heard, *sample);
+                }
+            }
+        }
+    }
+
+    fn failed(&self, reason: String) {
+        self.heard.lock().unwrap().failed = Some(reason);
+    }
+}
+
+/// Samples of one or two channels at `rate`, as stereo at the sounds' rate
+pub(super) fn at_sounds_rate(samples: &[f32], rate: u32, channels: usize) -> Vec<Frame> {
+    let channel = |index: usize| -> Vec<f32> {
+        let samples: Vec<f32> = samples.iter().skip(index).step_by(channels).copied().collect();
+        audio::resample(&samples, rate, RATE)
+    };
+    let left = channel(0);
+    let right = if channels > 1 { channel(1) } else { left.clone() };
+    left.into_iter().zip(right).map(|(left, right)| [left, right]).collect()
 }
 
 /// A frame of two channels or more as stereo: quadraphonic, or the centre (with the low-frequency channel left out
 /// from 5.1 on) and then the surround pairs, into the front pair
-fn stereo(frame: &[f32]) -> [f32; 2] {
+pub(super) fn stereo(frame: &[f32]) -> [f32; 2] {
     let [mut left, mut right] = [frame[0], frame[1]];
     let mut pairs_from = 2;
     if frame.len() != 4 && frame.len() > 2 {
@@ -247,7 +267,7 @@ fn stereo(frame: &[f32]) -> [f32; 2] {
         right += 0.707 * frame[2];
         pairs_from = if frame.len() >= 6 { 4 } else { 3 };
     }
-    for pair in frame[pairs_from..].chunks_exact(2) {
+    for pair in frame[pairs_from..].as_chunks::<2>().0 {
         left += 0.5 * pair[0];
         right += 0.5 * pair[1];
     }
@@ -280,7 +300,7 @@ pub struct Recorder {
 impl Recorder {
     /// Starts the sources for the meters, in place of any open; tells each one that cannot start, as a word the window
     /// knows or as the system words it. It can wait for the user to allow the recording, at the first time on macOS.
-    pub fn open(&self, app: &AppHandle, sources: &[Source]) -> Vec<(Kind, String)> {
+    pub fn open(&self, app: Option<&AppHandle>, sources: &[Source]) -> Vec<(Kind, String)> {
         let opening = self.openings.fetch_add(1, Ordering::SeqCst) + 1;
         self.session.lock().unwrap().take();
         let host = cpal::default_host();
@@ -313,8 +333,10 @@ impl Recorder {
             }
             *current = Some(session);
         }
-        let app = app.clone();
-        thread::spawn(move || meter(&app, &captures, &open));
+        // Only the window shows meters
+        if let Some(app) = app.cloned() {
+            thread::spawn(move || meter(&app, &captures, &open));
+        }
         failed
     }
 
@@ -375,7 +397,7 @@ impl Recorder {
 }
 
 /// The sources added up, brought down as a whole if they clip together
-fn mix(recordings: Vec<Vec<Frame>>) -> Vec<Frame> {
+pub(super) fn mix(recordings: Vec<Vec<Frame>>) -> Vec<Frame> {
     let length = recordings.iter().map(Vec::len).max().unwrap_or(0);
     let mut mixed = vec![[0.0f32; 2]; length];
     for recording in recordings {
@@ -430,12 +452,31 @@ fn meter(app: &AppHandle, captures: &[Arc<Capture>], open: &AtomicBool) {
 }
 
 fn start(host: &cpal::Host, source: &Source) -> Result<(cpal::Stream, Arc<Capture>), String> {
-    let device = match (&source.device, source.kind) {
+    let (device, config) = open(host, source.kind, source.device.as_deref())?;
+    let capture = Arc::new(Capture {
+        kind: source.kind,
+        rate: config.sample_rate(),
+        channels: usize::from(config.channels()).max(1),
+        gain: AtomicU32::new(source.gain.clamp(0.0, MAX_GAIN).to_bits()),
+        heard: Mutex::new(Heard::default()),
+    });
+    let stream = stream(&device, &config, &capture)?;
+    Ok((stream, capture))
+}
+
+/// The device of a source, the system's when none is named, and the way it sends its sound. A microphone left to the
+/// system is the one the recorder suggests, so not another program's.
+pub(super) fn open(
+    host: &cpal::Host,
+    kind: Kind,
+    device: Option<&str>,
+) -> Result<(cpal::Device, cpal::SupportedStreamConfig), String> {
+    let device = match (device, kind) {
         (Some(id), _) => id.parse().ok().and_then(|id| host.device_by_id(&id)).ok_or(GONE)?,
-        (None, Kind::Microphone) => host.default_input_device().ok_or(NO_MICROPHONE)?,
+        (None, Kind::Microphone) => suggested_microphone(host).ok_or(NO_MICROPHONE)?,
         (None, Kind::Computer) => host.default_output_device().ok_or(NO_OUTPUT)?,
     };
-    let config = match source.kind {
+    let config = match kind {
         Kind::Microphone => device.default_input_config(),
         Kind::Computer => {
             if !computer_audio() {
@@ -449,38 +490,45 @@ fn start(host: &cpal::Host, source: &Source) -> Result<(cpal::Stream, Arc<Captur
         }
     }
     .map_err(|error| error.to_string())?;
-    let capture = Arc::new(Capture {
-        kind: source.kind,
-        rate: config.sample_rate(),
-        channels: usize::from(config.channels()).max(1),
-        gain: AtomicU32::new(source.gain.clamp(0.0, MAX_GAIN).to_bits()),
-        heard: Mutex::new(Heard::default()),
-    });
+    Ok((device, config))
+}
+
+fn suggested_microphone(host: &cpal::Host) -> Option<cpal::Device> {
+    let found = devices().microphones.into_iter().find(|choice| choice.suggested)?;
+    found.id.parse().ok().and_then(|id| host.device_by_id(&id))
+}
+
+/// Starts a stream that gives `hearer` what it hears
+pub(super) fn stream<H: Hears>(
+    device: &cpal::Device,
+    config: &cpal::SupportedStreamConfig,
+    hearer: &Arc<H>,
+) -> Result<cpal::Stream, String> {
     let stream = match config.sample_format() {
-        SampleFormat::F32 => build::<f32>(&device, &config, &capture),
-        SampleFormat::I16 => build::<i16>(&device, &config, &capture),
-        SampleFormat::I32 => build::<i32>(&device, &config, &capture),
-        SampleFormat::U16 => build::<u16>(&device, &config, &capture),
-        SampleFormat::I8 => build::<i8>(&device, &config, &capture),
-        SampleFormat::U8 => build::<u8>(&device, &config, &capture),
-        SampleFormat::F64 => build::<f64>(&device, &config, &capture),
+        SampleFormat::F32 => build::<f32, H>(device, config, hearer),
+        SampleFormat::I16 => build::<i16, H>(device, config, hearer),
+        SampleFormat::I32 => build::<i32, H>(device, config, hearer),
+        SampleFormat::U16 => build::<u16, H>(device, config, hearer),
+        SampleFormat::I8 => build::<i8, H>(device, config, hearer),
+        SampleFormat::U8 => build::<u8, H>(device, config, hearer),
+        SampleFormat::F64 => build::<f64, H>(device, config, hearer),
         other => return Err(format!("unsupported sample format {other}")),
     }?;
     stream.play().map_err(|error| error.to_string())?;
-    Ok((stream, capture))
+    Ok(stream)
 }
 
-fn build<T>(
+fn build<T, H: Hears>(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
-    capture: &Arc<Capture>,
+    hearer: &Arc<H>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
-    let hearing = capture.clone();
-    let failing = capture.clone();
+    let hearing = hearer.clone();
+    let failing = hearer.clone();
     device
         .build_input_stream(
             config.config(),
@@ -491,7 +539,7 @@ where
                     error.kind(),
                     cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
                 ) {
-                    failing.heard.lock().unwrap().failed = Some(error.to_string());
+                    failing.failed(error.to_string());
                 }
             },
             None,

@@ -1,6 +1,6 @@
 [package]
 name = "drezimo"
-version = "1.4.0"
+version = "1.4.1"
 description = "Drezimo Soundboard: the bridge between the board and Voicemod"
 authors = ["ontech7"]
 license = "MIT"
@@ -21,6 +21,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 # The system's own save and open dialogs, for the configuration file
 tauri-plugin-dialog = "2"
+# The keys that save an instant replay from any program
+tauri-plugin-global-shortcut = "2"
 # Voicemod's log has local times
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +43,10 @@ base64 = "0.23"
 md5 = "0.8"
 # The Sounds page records the microphone and what the computer plays
 cpal = "0.18.2"
+# Sounds imported from music and video files
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "mkv", "alac", "adpcm", "aiff"] }
+# Packs of sounds, shared as zip files
+zip = { version = "9.9.0", default-features = false }
 
 # The overlay draws its own picture (src/overlay/), into a native window
 [target.'cfg(target_os = "macos")'.dependencies]

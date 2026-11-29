@@ -9,6 +9,7 @@ import {
   MuteMeIcon,
   OverlayIcon,
   PagesIcon,
+  ReplayIcon,
   ResetIcon,
   ShuffleIcon,
   SoundboardIcon,
@@ -37,6 +38,7 @@ const ACTION_ICONS: Partial<Record<PressAction["action"], ReactNode>> = {
   background: <BackgroundIcon />,
   overlay: <OverlayIcon />,
   resetVolumes: <ResetIcon />,
+  saveReplay: <ReplayIcon />,
 };
 
 /** A slice as the PC screen shows it (src-tauri/src/controller/wheel.rs) */

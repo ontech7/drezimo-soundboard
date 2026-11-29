@@ -3,6 +3,8 @@
 
 use crate::display::texts::{ENGLISH, ITALIAN, Texts};
 use crate::knob::KnobSettings;
+use crate::own_sounds::pad::PadRecordingSettings;
+use crate::own_sounds::replay::ReplaySettings;
 use crate::press_again::{ByMode, PressAgain};
 use crate::soundboard::ShownPages;
 use crate::wheel::WheelSettings;
@@ -241,6 +243,9 @@ pub struct Settings {
     /// Which of Voicemod's pages the board shows
     pub shown_pages: ShownPages,
     pub style: StyleSettings,
+    pub replay: ReplaySettings,
+    /// Recording on an empty pad of the user's own pages, held down
+    pub pad_recording: PadRecordingSettings,
 }
 
 impl Default for Settings {
@@ -260,6 +265,8 @@ impl Default for Settings {
             wheel: WheelSettings::default(),
             shown_pages: ShownPages::default(),
             style: StyleSettings::default(),
+            replay: ReplaySettings::default(),
+            pad_recording: PadRecordingSettings::default(),
         }
     }
 }
@@ -274,6 +281,7 @@ impl Settings {
         self.wheel = self.wheel.checked();
         self.shown_pages = self.shown_pages.checked();
         self.style = self.style.checked();
+        self.replay = self.replay.checked();
         self
     }
 }
@@ -370,6 +378,10 @@ pub fn apply(app: &AppHandle, settings: Settings) -> Result<SettingsView, String
     let settings = settings.checked();
     *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
     crate::device::apply_settings(app, settings.clone());
+    app.state::<crate::own_sounds::replay::Replay>()
+        .apply(app, &settings.replay);
+    crate::shortcut::apply(app, &settings.replay);
+    crate::tray::set_replay(app, settings.replay.enabled);
     crate::tray::set_language(app, settings.language);
     let view = SettingsView::from(settings.clone());
     let _ = app.emit("settings", view.clone());

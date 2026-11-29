@@ -64,6 +64,7 @@ pub enum PressAction {
     /// Hides or shows the overlay while it shows always, else shows it for its time
     Overlay,
     ResetVolumes,
+    SaveReplay,
     /// Opens the action wheel, which stays until a press picks or the time runs out
     Wheel,
     Nothing,

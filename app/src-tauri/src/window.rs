@@ -83,6 +83,8 @@ fn build(app: AppHandle, label: String) {
                 if payload.event() == PageLoadEvent::Started {
                     crate::device::end_board_test(window.app_handle());
                     crate::own_sounds::window_closed(window.app_handle());
+                    // A shortcut held off while the window took new keys
+                    crate::shortcut::hold_shortcut(window.app_handle().clone(), false);
                 }
             });
         #[cfg(target_os = "macos")]
@@ -150,6 +152,8 @@ fn close(window: &Window) {
     // Nobody sees the test any more: the board plays again; nor the recorder, which stops listening
     crate::device::end_board_test(window.app_handle());
     crate::own_sounds::window_closed(window.app_handle());
+    // A shortcut held off while the window took new keys
+    crate::shortcut::hold_shortcut(window.app_handle().clone(), false);
 
     let app = window.app_handle().clone();
     let label = window.label().to_string();
