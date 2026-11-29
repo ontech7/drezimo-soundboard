@@ -414,6 +414,19 @@ p {
   gap: 12px;
 }
 
+/* The Sounds page's buttons keep their words on one line and go below the title when there is no room */
+.sounds-view .page-header {
+  flex-wrap: wrap;
+}
+
+.sounds-view .page-title {
+  flex: 1 1 260px;
+}
+
+.sounds-view .page-tools .button {
+  white-space: nowrap;
+}
+
 /* Drezimo's knob in the window, drawn as in the explanations: the wheel turns it, a click presses it */
 .virtual-knob {
   position: relative;
@@ -5108,12 +5121,15 @@ button.wheel-label {
   list-style: none;
 }
 
-/* Fixed columns, so the waves and states line up from row to row */
+/* On two lines, so a small window has room: the name, what it is and its wave above, where it is and what to do with it below */
 .own-sound {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 150px 150px auto;
+  grid-template-columns: 36px auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "play name name wave"
+    ". state actions actions";
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -5164,7 +5180,25 @@ button.wheel-label {
   font-size: 12.5px;
 }
 
+.own-sound > .play-round {
+  grid-area: play;
+}
+
+.own-sound-name {
+  grid-area: name;
+}
+
+.own-sound > .sound-state {
+  grid-area: state;
+}
+
+.own-sound-actions {
+  grid-area: actions;
+}
+
 .own-sound-wave {
+  grid-area: wave;
+  justify-self: end;
   width: 150px;
   height: 30px;
 }
@@ -5728,37 +5762,6 @@ button.wheel-label {
 }
 
 @media (max-width: 980px) {
-  /* On two lines: the name, what it is and its wave above, where it is and what to do with it below */
-  .own-sound {
-    grid-template-columns: 36px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "play name wave"
-      ". state actions";
-    row-gap: 10px;
-  }
-
-  .own-sound > .play-round {
-    grid-area: play;
-  }
-
-  .own-sound-name {
-    grid-area: name;
-  }
-
-  .own-sound > .sound-state {
-    grid-area: state;
-    align-self: center;
-  }
-
-  .own-sound-actions {
-    grid-area: actions;
-  }
-
-  .own-sound-wave {
-    grid-area: wave;
-    justify-self: end;
-  }
-
   .recorder-source {
     padding: 10px 12px;
   }

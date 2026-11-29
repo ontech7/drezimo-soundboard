@@ -401,7 +401,7 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const state = stateOf(sound, inVoicemod);
   const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
 
-  // Again when its size changes, as the row goes onto two lines and back
+  // Again when its size changes, or it shows empty
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
