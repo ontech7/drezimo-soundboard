@@ -275,9 +275,10 @@ fn save(path: &Path, file: &[u8]) -> std::io::Result<()> {
 
 /// The answer to the window's request for a picture.
 pub async fn respond(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
-    let file = match parse(path) {
-        Some((of, checksum)) => app.state::<Pictures>().get(of, checksum).await,
-        None => None,
+    let file = match (own(path), parse(path)) {
+        (Some((id, checksum)), _) => crate::own_sounds::picture(app, &id, &checksum),
+        (None, Some((of, checksum))) => app.state::<Pictures>().get(of, checksum).await,
+        (None, None) => None,
     };
     let response = match file.and_then(|file| Some((content_type(&file)?, file))) {
         // A checksum names a single picture
@@ -292,6 +293,15 @@ pub async fn respond(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
             .body(Vec::new()),
     };
     response.unwrap_or_default()
+}
+
+/// A picture of the user's own sounds, kept by the app rather than Voicemod: own/<id>/<checksum>
+fn own(path: &str) -> Option<(String, String)> {
+    let path = path.replace("%2F", "/").replace("%2f", "/");
+    let mut parts = path.trim_start_matches('/').split('/');
+    let (kind, id, checksum) = (parts.next()?, parts.next()?, parts.next()?);
+    let fits = kind == "own" && parts.next().is_none() && is_id(id) && is_checksum(checksum);
+    fits.then(|| (id.to_string(), checksum.to_string()))
 }
 
 fn parse(path: &str) -> Option<(Picture, String)> {
@@ -335,6 +345,19 @@ fn content_type(file: &[u8]) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::soundboard::tests::{sound, voice};
+
+    #[test]
+    fn tells_an_own_sounds_picture_apart() {
+        let checksum = "0123456789abcdef0123456789abcdef";
+        let path = format!("/own/own-18ec86eb/{checksum}");
+        assert_eq!(own(&path), Some(("own-18ec86eb".into(), checksum.into())));
+        assert_eq!(own(&format!("/sound/own-18ec86eb/{checksum}")), None);
+        assert_eq!(
+            own("/own/../settings/0123456789abcdef"),
+            None,
+            "no way out of the folder"
+        );
+    }
 
     const CHECKSUM: &str = "2118888560f7a5bd30ff4184e2c1e9ceea63cd0c04e9eb019afc59c90e4aa776";
 

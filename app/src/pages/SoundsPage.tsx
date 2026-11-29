@@ -12,6 +12,7 @@ import type { Status } from "../status";
 import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
 import { ReplayCard } from "./ReplayCard";
+import { LookDialog, lookClass, lookStyle } from "./SoundLook";
 import { SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
@@ -351,6 +352,7 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const player = usePlayer();
   const [playing, setPlaying] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [looking, setLooking] = useState(false);
   const menu = useDismiss<HTMLDivElement>(menuOpen, () => setMenuOpen(false));
   const inVoicemod = stillInVoicemod(sound, library);
   const state = stateOf(sound, inVoicemod);
@@ -422,7 +424,8 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
     <li className="own-sound">
       <button
         type="button"
-        className={playing ? "play-round on" : "play-round"}
+        className={["play-round", playing ? "on" : "", lookClass(sound)].join(" ")}
+        style={lookStyle(sound)}
         aria-label={playing ? texts.stop : texts.listen}
         title={playing ? texts.stop : texts.listen}
         onClick={listen}
@@ -463,6 +466,16 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
           </button>
           {menuOpen && (
             <div className="menu right" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setLooking(true);
+                }}
+              >
+                {texts.look.menu}
+              </button>
               <button type="button" role="menuitem" onClick={exportFile}>
                 {texts.exportFile}
               </button>
@@ -482,6 +495,7 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
         </div>
       </div>
       {state === "failed" && sound.failure && <p className="own-sound-failure">{texts.failures[sound.failure]}</p>}
+      {looking && <LookDialog sound={sound} onClose={() => setLooking(false)} />}
     </li>
   );
 }
@@ -510,7 +524,7 @@ function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
   const texts = useTexts().sounds.picker;
   const [pageId, setPageId] = useState(pages[0]?.id ?? "");
   const page = pages.find((one) => one.id === pageId) ?? pages[0];
-  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: null };
+  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: sound.colour };
 
   // A page without gaps takes it on its first free pad
   const placeAt = (index: number) => {

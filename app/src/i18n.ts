@@ -827,6 +827,18 @@ const ENGLISH = {
     intro: "The sounds you made. Those in Voicemod can go on the pads.",
     tabs: { sounds: "Your sounds", replay: "Instant replay" },
     savedReplays: "Saved replays",
+    look: {
+      menu: "Colour and picture…",
+      title: "Colour and picture",
+      colour: "Colour",
+      colourText: "The pads it goes on light up in it, unless a pad has its own.",
+      picture: "Picture",
+      choose: "Choose a picture",
+      change: "Change the picture",
+      remove: "Remove",
+      notAPicture: "This file isn't a picture that can be used: try a PNG or a JPEG.",
+      done: "Done",
+    },
     importer: {
       button: "Import a file",
       opening: "Opening…",
@@ -930,6 +942,7 @@ const ENGLISH = {
       noDevice: "None found",
       voicemodMicrophone:
         "This is Voicemod's microphone: it records your voice with the effect on, and the soundboard's sounds too.",
+      withVoice: "With my Voicemod voice",
       level: (what: string) => `${what}: level`,
       headphones: "Use headphones: with speakers the microphone also picks up the computer audio and you hear it twice.",
       record: "Record",
@@ -1952,6 +1965,18 @@ const ITALIAN: Texts = {
     intro: "I suoni che hai creato. Quelli in Voicemod si possono mettere sui pad.",
     tabs: { sounds: "I tuoi suoni", replay: "Replay istantaneo" },
     savedReplays: "Replay salvati",
+    look: {
+      menu: "Colore e immagine…",
+      title: "Colore e immagine",
+      colour: "Colore",
+      colourText: "I pad su cui va si accendono di questo colore, se il pad non ne ha uno suo.",
+      picture: "Immagine",
+      choose: "Scegli un'immagine",
+      change: "Cambia l'immagine",
+      remove: "Togli",
+      notAPicture: "Questo file non è un'immagine utilizzabile: prova un PNG o un JPEG.",
+      done: "Fatto",
+    },
     importer: {
       button: "Importa un file",
       opening: "Apertura…",
@@ -2056,6 +2081,7 @@ const ITALIAN: Texts = {
       noDevice: "Nessuno trovato",
       voicemodMicrophone:
         "Questo è il microfono di Voicemod: registra la tua voce con l'effetto attivo, e anche i suoni della soundboard.",
+      withVoice: "Con la mia voce di Voicemod",
       level: (what: string) => `${what}: livello`,
       headphones: "Usa le cuffie: con le casse il microfono riprende anche l'audio del computer e lo senti doppio.",
       record: "Registra",

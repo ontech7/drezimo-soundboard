@@ -6174,3 +6174,44 @@ button.wheel-label {
   border-radius: 50%;
   content: "";
 }
+
+/* A sound's look on its round button: its picture under a scrim, or its colour */
+.play-round.coloured {
+  border-color: var(--look);
+  background: color-mix(in srgb, var(--look) 28%, var(--raised));
+}
+
+.play-round.pictured {
+  position: relative;
+  overflow: hidden;
+  background-position: center;
+  background-size: cover;
+}
+
+.play-round.pictured::before {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 40%);
+  content: "";
+}
+
+.play-round.pictured .icon {
+  position: relative;
+  color: #fff;
+}
+
+.look-dialog .swatches {
+  margin-bottom: 4px;
+}
+
+.look-picture {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.look-preview {
+  width: 48px;
+  height: 48px;
+  cursor: default;
+}

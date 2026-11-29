@@ -68,6 +68,12 @@ pub struct OwnSound {
     /// Recorded on a pad: where it goes once Voicemod has it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<pad::Place>,
+    /// Its pads' LED, unless the pad has its own
+    #[serde(default)]
+    pub colour: Option<[u8; 3]>,
+    /// Its picture's checksum, the picture kept beside the sound
+    #[serde(default)]
+    pub picture: Option<String>,
 }
 
 /// How a sound was made
@@ -526,10 +532,16 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
             let copied = new_id();
             fs::copy(file(&app, Some(id))?, file(&app, Some(&copied))?)
                 .map_err(|error| crate::errors::in_english(&error))?;
-            let origin = app
-                .state::<OwnSoundsState>()
-                .get(id)
-                .map_or(Origin::Recorded, |sound| sound.origin);
+            let first = app.state::<OwnSoundsState>().get(id);
+            // Its look goes with it
+            let copy_picture = || -> Result<u64, String> {
+                let from = file(&app, Some(id))?.with_extension("png");
+                fs::copy(from, file(&app, Some(&copied))?.with_extension("png")).map_err(|error| error.to_string())
+            };
+            let picture = first
+                .as_ref()
+                .and_then(|first| first.picture.clone())
+                .filter(|_| copy_picture().is_ok());
             let sound = OwnSound {
                 id: copied.clone(),
                 name,
@@ -540,9 +552,11 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                 voicemod: None,
                 outdated: false,
                 pending: false,
-                origin,
+                origin: first.as_ref().map_or(Origin::Recorded, |first| first.origin),
                 fresh: false,
                 place: None,
+                colour: first.as_ref().and_then(|first| first.colour),
+                picture,
             };
             change(&app, |sounds| sounds.insert(0, sound))?;
             copied
@@ -583,6 +597,8 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                 origin: Origin::Recorded,
                 fresh: false,
                 place: None,
+                colour: None,
+                picture: None,
             };
             change(&app, |sounds| sounds.insert(0, sound))?;
             id
@@ -673,6 +689,8 @@ fn add_sound(app: &AppHandle, frames: &[Frame], name: String, cut: Cut, origin: 
         origin,
         fresh: true,
         place: None,
+        colour: None,
+        picture: None,
     };
     change(app, |sounds| sounds.insert(0, sound))?;
     Ok(id)
@@ -745,7 +763,7 @@ async fn send(app: &AppHandle, id: &str) {
         return;
     }
     if let Some(place) = place {
-        pad::put_on_pad(app, &place, &added.id, &sound.name);
+        pad::put_on_pad(app, &place, &added.id, &sound.name, sound.colour);
     }
     if let Some(old) = sound.voicemod.clone().filter(|old| old.id != added.id) {
         replace_in_pads(app, &old.id, Some((&added.id, &sound.name)));
@@ -903,9 +921,60 @@ pub async fn delete_own_sound(app: AppHandle, id: String, from_voicemod: bool) -
     app.state::<OwnSoundsState>().busy.lock().unwrap().remove(&id);
     forget_open(&app);
     if let Ok(path) = file(&app, Some(&id)) {
+        let _ = fs::remove_file(path.with_extension("png"));
         let _ = fs::remove_file(path);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_own_sound_colour(app: AppHandle, id: String, colour: Option<[u8; 3]>) -> Result<(), String> {
+    change(&app, |sounds| {
+        if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+            sound.colour = colour;
+        }
+    })
+}
+
+/// A picture for the sound, as a PNG the window made square and small, in the body and its sound in the `id` header;
+/// an empty body takes it away
+#[tauri::command]
+pub fn set_own_sound_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let id = request
+        .headers()
+        .get("id")
+        .and_then(|id| id.to_str().ok())
+        .filter(|id| app.state::<OwnSoundsState>().get(id).is_some())
+        .ok_or("no such sound")?
+        .to_string();
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("not a picture".into());
+    };
+    if !png.is_empty() && !png.starts_with(b"\x89PNG") {
+        return Err("not a picture".into());
+    }
+    let path = file(&app, Some(&id))?.with_extension("png");
+    let checksum = if png.is_empty() {
+        let _ = fs::remove_file(&path);
+        None
+    } else {
+        fs::write(&path, png).map_err(|error| crate::errors::in_english(&error))?;
+        Some(format!("{:x}", md5::compute(png)))
+    };
+    change(&app, |sounds| {
+        if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+            sound.picture = checksum;
+        }
+    })
+}
+
+/// A sound's picture, for the window's pad-image://localhost/own/<id>/<checksum>
+pub fn picture(app: &AppHandle, id: &str, checksum: &str) -> Option<Vec<u8>> {
+    let sound = app.state::<OwnSoundsState>().get(id)?;
+    if sound.picture.as_deref() != Some(checksum) {
+        return None;
+    }
+    fs::read(file(app, Some(id)).ok()?.with_extension("png")).ok()
 }
 
 /// Writes the sound, as cut, where the user picked

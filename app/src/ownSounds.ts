@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
+import type { Rgb } from "./customPages";
 
 /** Which part of a recording a sound is, and how it is touched up (src-tauri/src/own_sounds/audio.rs) */
 export interface Cut {
@@ -31,6 +32,10 @@ export interface OwnSound {
   origin: "recorded" | "replay" | "pad";
   /** Made without the editor, as a replay, and not opened in it since */
   fresh: boolean;
+  /** Its pads' LED, unless a pad has its own */
+  colour: Rgb | null;
+  /** Its picture's checksum */
+  picture: string | null;
   sending: boolean;
   failure: Failure | null;
 }

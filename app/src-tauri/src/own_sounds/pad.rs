@@ -170,7 +170,7 @@ pub async fn finish(app: &AppHandle, place: Place) -> PadOutcome {
 }
 
 /// Once in Voicemod, a sound recorded on a pad goes on it, or on the page's first empty pad if it was filled meanwhile
-pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name: &str) {
+pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name: &str, colour: Option<[u8; 3]>) {
     let mut pages = app.state::<CustomPagesState>().get();
     let Some(page) = pages.iter_mut().find(|page| page.id == place.page) else {
         return;
@@ -190,7 +190,7 @@ pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name
             name: name.to_string(),
         },
         label: String::new(),
-        colour: None,
+        colour,
         animation: Default::default(),
         press_again: None,
         volume: None,
