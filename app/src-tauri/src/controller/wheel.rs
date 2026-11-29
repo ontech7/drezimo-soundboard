@@ -230,6 +230,7 @@ impl Controller {
             PressAction::Background => acting(Action::Background, SliceIcon::Background),
             PressAction::RandomVoice => acting(Action::RandomVoice, SliceIcon::RandomVoice),
             PressAction::Overlay => acting(Action::Overlay, SliceIcon::Overlay),
+            PressAction::SaveReplay => acting(Action::SaveReplay, SliceIcon::Replay),
             PressAction::ResetVolumes | PressAction::Wheel | PressAction::Nothing => {
                 acting(Action::ResetVolumes, SliceIcon::ResetVolumes)
             }

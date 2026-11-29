@@ -777,6 +777,8 @@ mod tests {
                 enabled: true,
                 ..Default::default()
             },
+            replay: Default::default(),
+            pad_recording: Default::default(),
         }
     }
 

@@ -16,6 +16,13 @@ const PEAK_LIMIT: f32 = 0.89;
 /// Quiet recordings are not lifted past this, so as not to lift the room's noise with them
 const MAX_LIFT: f32 = 16.0;
 
+/// A stretch quieter than this, or than this much of the loudest, is silence to trim
+const TRIM_FLOOR: f32 = 0.01;
+const TRIM_SHARE: f32 = 0.05;
+/// Kept around what is heard when trimming: a breath before, a tail after
+const TRIM_BEFORE: f32 = 0.12;
+const TRIM_AFTER: f32 = 0.25;
+
 pub type Frame = [f32; 2];
 
 /// Which part of a recording a sound is, and how it is touched up
@@ -89,6 +96,33 @@ fn even_gain(sound: &[Frame]) -> f32 {
         .flat_map(|frame| frame.iter())
         .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
     (EVEN_LEVEL / mean).min(PEAK_LIMIT / peak).min(MAX_LIFT)
+}
+
+/// Where the sound is heard, in seconds, the silence before and after left out; None when it is all silence
+pub fn loud_span(frames: &[Frame]) -> Option<(f32, f32)> {
+    let block = (RATE / 100) as usize;
+    let peaks: Vec<f32> = frames
+        .chunks(block)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .flatten()
+                .fold(0.0f32, |peak, sample| peak.max(sample.abs()))
+        })
+        .collect();
+    let loudest = peaks.iter().copied().fold(0.0, f32::max);
+    if loudest < TRIM_FLOOR {
+        return None;
+    }
+    let threshold = TRIM_FLOOR.max(loudest * TRIM_SHARE);
+    let first = peaks.iter().position(|peak| *peak >= threshold)?;
+    let last = peaks.iter().rposition(|peak| *peak >= threshold)?;
+    let at = |index: usize| (index * block) as f32 / RATE as f32;
+    let length = seconds(frames);
+    Some((
+        (at(first) - TRIM_BEFORE).max(0.0),
+        (at(last + 1) + TRIM_AFTER).min(length),
+    ))
 }
 
 /// The loudest moment in each of `count` stretches, 0 to 255
@@ -195,7 +229,9 @@ pub fn read_wav(bytes: &[u8]) -> Result<Vec<Frame>, String> {
             }
             let sample = |chunk: &[u8]| f32::from(i16::from_le_bytes([chunk[0], chunk[1]])) / f32::from(i16::MAX);
             return Ok(body
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|frame| [sample(&frame[..2]), sample(&frame[2..])])
                 .collect());
         }
@@ -263,6 +299,20 @@ mod tests {
             .iter()
             .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
         assert!(peak < 0.01, "peak {peak}");
+    }
+
+    #[test]
+    fn finds_where_the_sound_is_heard() {
+        let mut frames = vec![[0.0005, -0.0005]; RATE as usize];
+        frames.extend(stereo(&tone(440.0, RATE, 0.5, 0.5)));
+        frames.extend(vec![[0.0; 2]; RATE as usize * 2]);
+        let (start, end) = loud_span(&frames).unwrap();
+        assert!((start - (1.0 - TRIM_BEFORE)).abs() < 0.02, "{start}");
+        assert!((end - (1.5 + TRIM_AFTER)).abs() < 0.02, "{end}");
+        assert_eq!(loud_span(&vec![[0.002, 0.0]; 1000]), None, "the room's noise alone");
+        let (start, end) = loud_span(&stereo(&tone(440.0, RATE, 0.3, 0.5))).unwrap();
+        assert_eq!(start, 0.0);
+        assert!((end - 0.3).abs() < 1e-3, "never past the end: {end}");
     }
 
     #[test]

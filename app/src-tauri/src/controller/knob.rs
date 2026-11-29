@@ -201,6 +201,7 @@ impl Controller {
             PressAction::Page { page } => self.act(Action::GoToPage, Some(&page), now),
             PressAction::ResetVolumes => self.reset_volumes(now),
             PressAction::Overlay => self.overlay_gesture(now),
+            PressAction::SaveReplay => self.save_replay(),
             PressAction::Wheel => self.open_wheel_waiting(now),
             PressAction::Macro { .. } | PressAction::Nothing => {}
         }

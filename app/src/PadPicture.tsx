@@ -9,6 +9,7 @@ import {
   MicMuteIcon,
   MuteMeIcon,
   OverlayIcon,
+  ReplayIcon,
   ResetIcon,
   ShuffleIcon,
   SoundIcon,
@@ -28,6 +29,7 @@ const ACTION_ICONS: Record<Action, ReactNode> = {
   goToPage: <GoToIcon />,
   overlay: <OverlayIcon />,
   resetVolumes: <ResetIcon />,
+  saveReplay: <ReplayIcon />,
 };
 
 interface Props {

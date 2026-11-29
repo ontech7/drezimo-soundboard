@@ -414,6 +414,19 @@ p {
   gap: 12px;
 }
 
+/* The Sounds page's buttons keep their words on one line and go below the title when there is no room */
+.sounds-view .page-header {
+  flex-wrap: wrap;
+}
+
+.sounds-view .page-title {
+  flex: 1 1 260px;
+}
+
+.sounds-view .page-tools .button {
+  white-space: nowrap;
+}
+
 /* Drezimo's knob in the window, drawn as in the explanations: the wheel turns it, a click presses it */
 .virtual-knob {
   position: relative;
@@ -5038,10 +5051,12 @@ button.wheel-label {
 /* The Sounds page (pages/SoundsPage.tsx): the user's own sounds, the recorder and the editor */
 
 .sounds-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  min-height: 100%;
 }
 
 .sounds-subheader {
@@ -5106,12 +5121,15 @@ button.wheel-label {
   list-style: none;
 }
 
-/* Fixed columns, so the waves and states line up from row to row */
+/* On two lines, so a small window has room: the name, what it is and its wave above, where it is and what to do with it below */
 .own-sound {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 150px 150px auto;
+  grid-template-columns: 36px auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "play name name wave"
+    ". state actions actions";
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -5146,8 +5164,13 @@ button.wheel-label {
 }
 
 .own-sound-name p:first-child {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
   font-weight: 600;
+}
+
+.own-sound-name p:first-child span:first-child {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -5157,7 +5180,25 @@ button.wheel-label {
   font-size: 12.5px;
 }
 
+.own-sound > .play-round {
+  grid-area: play;
+}
+
+.own-sound-name {
+  grid-area: name;
+}
+
+.own-sound > .sound-state {
+  grid-area: state;
+}
+
+.own-sound-actions {
+  grid-area: actions;
+}
+
 .own-sound-wave {
+  grid-area: wave;
+  justify-self: end;
   width: 150px;
   height: 30px;
 }
@@ -5721,14 +5762,6 @@ button.wheel-label {
 }
 
 @media (max-width: 980px) {
-  .own-sound {
-    grid-template-columns: 36px minmax(0, 1fr) 150px auto;
-  }
-
-  .own-sound-wave {
-    display: none;
-  }
-
   .recorder-source {
     padding: 10px 12px;
   }
@@ -5857,4 +5890,629 @@ button.wheel-label {
 .tour-sound-row .mini-board.solid span {
   height: 9px;
   border-radius: 2px;
+}
+
+/* Sounds page: the instant replay */
+
+.replay-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.replay-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.replay-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.replay-head p {
+  margin: 3px 0 0;
+  font-size: 13px;
+}
+
+.replay-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #2a1416;
+  color: #ff5f6d;
+}
+
+.replay-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.replay-live {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0c0c0f;
+}
+
+.replay-last {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: #ff8a94;
+  font:
+    600 11px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.replay-last i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5f6d;
+  box-shadow: 0 0 8px #ff5f6d;
+  animation: replay-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes replay-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.replay-wave {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+}
+
+.replay-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 28px;
+}
+
+.replay-label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.replay-note {
+  margin: 7px 0 0;
+  font-size: 12px;
+}
+
+.replay-devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.replay-devices select {
+  width: 100%;
+  min-width: 0;
+}
+
+.replay-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.replay-elsewhere {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.replay-elsewhere strong {
+  color: var(--text);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--amber);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.key-caps {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.sounds-view .key-caps kbd,
+.key-caps kbd {
+  padding: 2px 7px;
+  border: 1px solid #5a4a22;
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: #2a2214;
+  color: var(--amber);
+  font:
+    600 12px ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+}
+
+.sounds-view .key-caps.large kbd,
+.key-caps.large kbd {
+  padding: 6px 12px;
+  border-bottom-width: 3px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.shortcut-capture {
+  display: grid;
+  place-items: center;
+  min-height: 92px;
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0c0c0f;
+  outline: none;
+}
+
+.shortcut-capture:focus {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 4px rgb(255 176 32 / 12%);
+}
+
+.shortcut-dialog .recorder-note {
+  min-height: 18px;
+  margin: 10px 0 0;
+}
+
+.own-sound-fresh {
+  flex: none;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--amber);
+  color: #1a1204;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
+
+@media (max-width: 980px) {
+  .replay-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* How many new things a tab holds, as the replays not opened yet */
+.tab-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--amber);
+  color: #1a1204;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* The replays saved, under the replay's card */
+.saved-replays {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.saved-replays h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* A file dragged over the Sounds page, from another app */
+.drop-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px dashed var(--amber);
+  border-radius: 14px;
+  background: rgb(14 14 16 / 88%);
+  pointer-events: none;
+}
+
+.drop-veil svg {
+  width: 34px;
+  height: 34px;
+  color: var(--amber);
+}
+
+.drop-veil p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.drop-veil p.muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.sounds-empty-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sounds-drop-hint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+
+.editor-note {
+  margin: -4px 0 0;
+}
+
+/* An empty pad of one's own page, which records while held: a faint ring on hover says it can */
+.pad.records {
+  cursor: pointer;
+}
+
+.pad.records:hover::after,
+.pad.records:focus-visible::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgb(255 95 109 / 55%);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  content: "";
+}
+
+/* A sound's look on its round button: its picture under a scrim, or its colour */
+.play-round.coloured {
+  border-color: var(--look);
+  background: color-mix(in srgb, var(--look) 28%, var(--raised));
+}
+
+.play-round.pictured {
+  position: relative;
+  overflow: hidden;
+  background-position: center;
+  background-size: cover;
+}
+
+.play-round.pictured::before {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 40%);
+  content: "";
+}
+
+.play-round.pictured .icon {
+  position: relative;
+  color: #fff;
+}
+
+.look-dialog .swatches {
+  margin-bottom: 4px;
+}
+
+.look-picture {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.look-preview {
+  width: 48px;
+  height: 48px;
+  cursor: default;
+}
+
+/* Packs of sounds: the sounds to export, and the names a pack adds */
+.pack-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.pack-dialog .dialog-body p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.pack-all {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 280px;
+  margin: -2px 0 0;
+  padding: 0 0 0 26px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pack-names {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: -6px 0 0;
+  padding: 10px 14px 10px 32px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.pack-dialog .dialog-body > .check-row:last-child {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* What's new in 1.4.1: a shortcut in the text, in the replay's red */
+.news-key {
+  color: #ff8a94;
+  white-space: nowrap;
+}
+
+/* The replay's last seconds going by, its keys pressed, then the replay saved */
+.news-replay {
+  position: absolute;
+  inset: 34px 40px 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.news-replay-strip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  max-width: 420px;
+  height: 64px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.news-replay-strip span {
+  flex: 1;
+  border-radius: 2px;
+  background: #5b5b66;
+  animation: news-replay-bar 1.6s ease-in-out infinite alternate;
+}
+
+.news-replay-strip span.latest {
+  background: #ff5f6d;
+}
+
+.news-replay-strip span:nth-child(3n) {
+  animation-delay: -0.5s;
+}
+
+.news-replay-strip span:nth-child(3n + 1) {
+  animation-delay: -1s;
+}
+
+@keyframes news-replay-bar {
+  to {
+    transform: scaleY(0.6);
+  }
+}
+
+.news-replay-keys {
+  display: flex;
+  gap: 6px;
+  animation: news-replay-press 5s steps(1) infinite;
+}
+
+.news-replay-keys kbd {
+  min-width: 34px;
+  padding: 5px 9px;
+  border: 1px solid #44444e;
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text);
+  font:
+    600 12px system-ui,
+    sans-serif;
+  text-align: center;
+}
+
+@keyframes news-replay-press {
+  0%,
+  100% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(2px);
+  }
+  48% {
+    transform: none;
+  }
+}
+
+.news-replay-saved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border: 1px solid #3a3a42;
+  border-radius: 10px;
+  background: var(--raised);
+  font-size: 12.5px;
+  opacity: 0;
+  animation: news-replay-saved 5s ease infinite;
+}
+
+.news-replay-saved i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5f6d;
+}
+
+@keyframes news-replay-saved {
+  0%,
+  42% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  50%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* An empty pad held: red and counting, then its sound on it */
+.news-hold {
+  position: absolute;
+  inset: 30px 0 64px;
+  display: grid;
+  grid-template-columns: repeat(3, 84px);
+  grid-auto-rows: 58px;
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.news-hold-pad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 11.5px;
+}
+
+.news-hold-pad.full {
+  border-color: #2f6bff;
+  background: #151a2e;
+}
+
+.news-hold-pad.held {
+  animation: news-hold-pad 6s steps(1) infinite;
+}
+
+.news-hold-pad .rec,
+.news-hold-pad .saved {
+  grid-area: 1 / 1;
+  font-weight: 600;
+}
+
+.news-hold-pad .rec {
+  color: #ff8a94;
+  animation: news-hold-rec 6s steps(1) infinite;
+}
+
+.news-hold-pad .saved {
+  opacity: 0;
+  animation: news-hold-saved 6s steps(1) infinite;
+}
+
+@keyframes news-hold-pad {
+  0% {
+    border-color: var(--line);
+    background: var(--card);
+  }
+  15%,
+  25%,
+  35%,
+  45%,
+  55% {
+    border-color: #ff2a2a;
+    background: #2a1416;
+  }
+  20%,
+  30%,
+  40%,
+  50% {
+    border-color: #5a1a1e;
+    background: var(--card);
+  }
+  62% {
+    border-color: #ff8c00;
+    background: #241a0c;
+  }
+  72%,
+  100% {
+    border-color: #2f6bff;
+    background: #151a2e;
+  }
+}
+
+@keyframes news-hold-rec {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+}
+
+@keyframes news-hold-saved {
+  0%,
+  71% {
+    opacity: 0;
+  }
+  72% {
+    opacity: 1;
+  }
+}
+
+.news-hold-hint {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }

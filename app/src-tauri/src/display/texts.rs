@@ -55,6 +55,8 @@ pub struct Texts {
     /// The display on the PC screen, before any input
     pub press_something: &'static str,
     pub wheel: Wheel,
+    pub replay: Replay,
+    pub pad_recording: PadRecording,
     decimal_separator: char,
     modes: Modes,
     actions: Actions,
@@ -76,6 +78,37 @@ pub struct Wheel {
     /// On the display, at the centre
     pub let_go_closes: &'static str,
     pub press_closes: &'static str,
+}
+
+/// What saving an instant replay did: on the display, then on the PC overlay's notice
+pub struct Replay {
+    pub saved: &'static str,
+    pub off: &'static str,
+    pub silent: &'static str,
+    pub failed: &'static str,
+    pub to_cut: &'static str,
+    pub sent: &'static str,
+    pub off_title: &'static str,
+    pub off_text: &'static str,
+    pub silent_text: &'static str,
+    pub failed_text: &'static str,
+}
+
+/// Recording on an empty pad held down: while it records, then what it did
+pub struct PadRecording {
+    pub recording: &'static str,
+    pub let_go: &'static str,
+    pub pad: &'static str,
+    pub saving: &'static str,
+    pub saved_on: &'static str,
+    pub ready: &'static str,
+    pub kept: &'static str,
+    pub kept_text: &'static str,
+    pub waiting: &'static str,
+    pub silent: &'static str,
+    pub silent_text: &'static str,
+    pub failed: &'static str,
+    pub failed_text: &'static str,
 }
 
 /// The playback modes' names
@@ -101,6 +134,7 @@ struct Actions {
     go_to_page: &'static str,
     overlay: &'static str,
     reset_volumes: &'static str,
+    save_replay: &'static str,
 }
 
 impl Texts {
@@ -117,6 +151,7 @@ impl Texts {
             Action::GoToPage => names.go_to_page,
             Action::Overlay => names.overlay,
             Action::ResetVolumes => names.reset_volumes,
+            Action::SaveReplay => names.save_replay,
         }
     }
 
@@ -199,6 +234,33 @@ pub const ENGLISH: Texts = Texts {
         let_go_closes: "LET GO TO CLOSE",
         press_closes: "PRESS TO CLOSE",
     },
+    replay: Replay {
+        saved: "Replay saved",
+        off: "Replay off",
+        silent: "Nothing heard",
+        failed: "Not saved",
+        to_cut: "In Sounds, ready to cut",
+        sent: "Sent to Voicemod",
+        off_title: "Instant replay is off",
+        off_text: "Turn it on in Sounds",
+        silent_text: "The last seconds were silent",
+        failed_text: "Diagnostics says why",
+    },
+    pad_recording: PadRecording {
+        recording: "REC",
+        let_go: "Let go to save",
+        pad: "Pad",
+        saving: "Saving…",
+        saved_on: "On pad",
+        ready: "Ready to play",
+        kept: "Saved in Sounds",
+        kept_text: "Not on the pad: try again from Sounds",
+        waiting: "On the pad once Voicemod is back",
+        silent: "Nothing heard",
+        silent_text: "Nothing was heard while you held it",
+        failed: "Not saved",
+        failed_text: "Diagnostics says why",
+    },
     decimal_separator: '.',
     modes: Modes {
         restart: "ONE-SHOT",
@@ -219,6 +281,7 @@ pub const ENGLISH: Texts = Texts {
         go_to_page: "Go to page",
         overlay: "Overlay",
         reset_volumes: "Volumes back",
+        save_replay: "Save replay",
     },
 };
 
@@ -267,6 +330,33 @@ pub const ITALIAN: Texts = Texts {
         let_go_closes: "LASCIA PER CHIUDERE",
         press_closes: "PREMI PER CHIUDERE",
     },
+    replay: Replay {
+        saved: "Replay salvato",
+        off: "Replay spento",
+        silent: "Niente da salvare",
+        failed: "Non salvato",
+        to_cut: "In Suoni, pronto da tagliare",
+        sent: "Inviato a Voicemod",
+        off_title: "Il replay istantaneo è spento",
+        off_text: "Accendilo in Suoni",
+        silent_text: "Gli ultimi secondi erano silenzio",
+        failed_text: "Diagnostica dice perché",
+    },
+    pad_recording: PadRecording {
+        recording: "REG",
+        let_go: "Lascia per salvare",
+        pad: "Pad",
+        saving: "Salvataggio…",
+        saved_on: "Sul pad",
+        ready: "Pronto da suonare",
+        kept: "Salvato in Suoni",
+        kept_text: "Non è sul pad: riprova da Suoni",
+        waiting: "Sul pad appena torna Voicemod",
+        silent: "Niente da salvare",
+        silent_text: "Non si è sentito niente",
+        failed: "Non salvato",
+        failed_text: "Diagnostica dice perché",
+    },
     decimal_separator: ',',
     modes: Modes {
         restart: "SINGOLO",
@@ -287,6 +377,7 @@ pub const ITALIAN: Texts = Texts {
         go_to_page: "Vai a pagina",
         overlay: "Overlay",
         reset_volumes: "Rimetti volumi",
+        save_replay: "Salva replay",
     },
 };
 

@@ -5,18 +5,22 @@ use crate::device::Status;
 use crate::firmware::FirmwareUpdate;
 use crate::settings::{Language, SettingsState};
 use crate::voicemod::VoicemodStatus;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 struct Items {
     board: MenuItem<Wry>,
     voicemod: MenuItem<Wry>,
+    save_replay: MenuItem<Wry>,
+    replay: CheckMenuItem<Wry>,
     open: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
 struct Words {
+    save_replay: &'static str,
+    replay: &'static str,
     open: &'static str,
     quit: &'static str,
     updating: &'static str,
@@ -33,6 +37,8 @@ struct Words {
 }
 
 const ENGLISH: Words = Words {
+    save_replay: "Save replay",
+    replay: "Instant replay",
     open: "Open Drezimo Soundboard",
     quit: "Quit",
     updating: "Updating Drezimo…",
@@ -48,6 +54,8 @@ const ENGLISH: Words = Words {
 };
 
 const ITALIAN: Words = Words {
+    save_replay: "Salva replay",
+    replay: "Replay istantaneo",
     open: "Apri Drezimo Soundboard",
     quit: "Esci",
     updating: "Aggiornamento di Drezimo…",
@@ -70,14 +78,30 @@ fn words(language: Language) -> &'static Words {
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let words = words(app.state::<SettingsState>().get().language);
+    let settings = app.state::<SettingsState>().get();
+    let words = words(settings.language);
     let status = Status::default();
     let board = MenuItem::with_id(app, "board", board_text(words, &status), false, None::<&str>)?;
     let voicemod = MenuItem::with_id(app, "voicemod", voicemod_text(words, &status), false, None::<&str>)?;
+    let save_replay = MenuItem::with_id(app, "save-replay", words.save_replay, true, None::<&str>)?;
+    let replay = CheckMenuItem::with_id(app, "replay", words.replay, true, settings.replay.enabled, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", words.open, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", words.quit, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&board, &voicemod, &separator, &open, &quit])?;
+    let another = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &board,
+            &voicemod,
+            &separator,
+            &save_replay,
+            &replay,
+            &another,
+            &open,
+            &quit,
+        ],
+    )?;
 
     // macOS draws a black template image in the menu bar colour; Windows shows the app icon
     #[cfg(target_os = "macos")]
@@ -112,12 +136,20 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => crate::window::open(app),
             "quit" => app.exit(0),
+            "save-replay" => crate::device::save_replay(app),
+            "replay" => {
+                let mut settings = app.state::<SettingsState>().get();
+                settings.replay.enabled = !settings.replay.enabled;
+                let _ = crate::settings::apply(app, settings);
+            }
             _ => {}
         })
         .build(app)?;
     app.manage(Items {
         board,
         voicemod,
+        save_replay,
+        replay,
         open,
         quit,
     });
@@ -135,8 +167,17 @@ pub fn show_status(app: &AppHandle, status: &Status) {
 pub fn set_language(app: &AppHandle, language: Language) {
     let words = words(language);
     let items = app.state::<Items>();
+    let _ = items.save_replay.set_text(words.save_replay);
+    let _ = items.replay.set_text(words.replay);
     let _ = items.open.set_text(words.open);
     let _ = items.quit.set_text(words.quit);
+}
+
+/// The menu's tick, as the settings have it: a click on it ticks it by itself, before the settings say
+pub fn set_replay(app: &AppHandle, on: bool) {
+    if let Some(items) = app.try_state::<Items>() {
+        let _ = items.replay.set_checked(on);
+    }
 }
 
 fn board_text(words: &Words, status: &Status) -> String {

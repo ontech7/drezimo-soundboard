@@ -100,6 +100,8 @@ export function ActionHalf(props: Props) {
     }
     case "resetVolumes":
       return half(acted ? words.volumesBack : null, <ResetVolumes words={words} back={acted} />);
+    case "saveReplay":
+      return half(acted ? words.replaySaved : null, <ReplayOnScreen words={words} saved={acted} />);
     case "wheel":
       return half(acted ? words.wheelOpen : null, <WheelScene slices={props.wheel} selected={null} open={acted} />);
     case "overlay": {
@@ -378,6 +380,18 @@ function ResetVolumes({ words, back }: { words: ExplainTexts; back: boolean }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The PC's screen, with the notice of a replay saved in its corner */
+function ReplayOnScreen({ words, saved }: { words: ExplainTexts; saved: boolean }) {
+  return (
+    <div className="explain-screen">
+      <div className={saved ? "explain-notice shown" : "explain-notice"}>
+        <i />
+        {words.replaySaved}
+      </div>
     </div>
   );
 }

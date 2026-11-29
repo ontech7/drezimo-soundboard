@@ -3841,3 +3841,154 @@ fn different_pads_one_after_another_climb_the_style_meter_and_it_goes_out() {
     }
     panic!("the style meter never went out");
 }
+
+#[test]
+fn a_replay_pad_saves_and_tells_what_it_did() {
+    let (mut controller, now) = ready_without_overlay(three_soundboards());
+    controller.set_replay(true);
+    controller.set_custom_pages(vec![own_page("mine", vec![custom_pad(action(Action::SaveReplay))])]);
+    controller.go_to_page(0);
+    controller.update(now);
+    controller.take_outputs();
+    let outputs = press(&mut controller, 0, true, now);
+    assert!(outputs.iter().any(|output| matches!(output, Output::SaveReplay)));
+
+    let saved = crate::own_sounds::ReplayOutcome::Saved {
+        id: "own-1".into(),
+        seconds: 12.5,
+        sent: false,
+    };
+    controller.replay_saved(&saved, now);
+    controller.update(now);
+    assert_eq!(home_name(&controller, now), "Replay saved 12.5s");
+    let notice = controller
+        .take_outputs()
+        .into_iter()
+        .find_map(|output| match output {
+            Output::Overlay(Some(crate::overlay::Content::Notice(notice))) => Some(notice),
+            _ => None,
+        })
+        .expect("a notice on the PC screen, even without the overlay");
+    assert_eq!(notice.icon, crate::overlay::NoticeIcon::Replay);
+
+    let later = now + Duration::from_secs(4);
+    controller.update(later);
+    assert!(
+        controller
+            .take_outputs()
+            .iter()
+            .any(|output| matches!(output, Output::Overlay(None))),
+        "gone after its time"
+    );
+}
+
+#[test]
+fn saving_a_replay_that_is_off_says_so() {
+    let (mut controller, now) = ready(three_soundboards());
+    controller.replay_saved(&crate::own_sounds::ReplayOutcome::Off, now);
+    controller.update(now);
+    assert_eq!(home_name(&controller, now), "Replay off");
+}
+
+fn on_own_page_with_room() -> (Controller, Instant) {
+    let (mut controller, now) = ready_without_overlay(three_soundboards());
+    controller.set_record_on_pads(true, now);
+    controller.set_custom_pages(vec![own_page("mine", vec![custom_pad(action(Action::StopSounds))])]);
+    controller.go_to_page(0);
+    controller.update(now);
+    controller.take_outputs();
+    (controller, now)
+}
+
+fn pad_recordings(outputs: &[Output]) -> Vec<&PadRecording> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::PadRecording(recording) => Some(recording),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_tap_on_an_empty_pad_records_nothing() {
+    let (mut controller, now) = on_own_page_with_room();
+    let pressed = press(&mut controller, 5, true, now);
+    assert_eq!(
+        pad_recordings(&pressed),
+        [&PadRecording::Start],
+        "the first word is kept"
+    );
+    let released = press(&mut controller, 5, false, now + Duration::from_millis(300));
+    assert_eq!(pad_recordings(&released), [&PadRecording::Cancel]);
+    assert!(controller.pad_saving.is_none());
+}
+
+#[test]
+fn holding_an_empty_pad_records_and_letting_go_saves_it_there() {
+    let (mut controller, now) = on_own_page_with_room();
+    press(&mut controller, 5, true, now);
+    assert_eq!(controller.next_update(), Some(now + pad_recording::HOLD_TO_RECORD));
+
+    let recording = now + Duration::from_secs(4);
+    controller.update(recording);
+    let outputs = controller.take_outputs();
+    let blinking = Led {
+        color: RED,
+        effect: Effect::Blink,
+    };
+    assert_eq!(controller.pad_led(5, recording), blinking);
+    let Screen::Peek { name, .. } = controller.screen(recording).0 else {
+        panic!("the pad's recording on the display");
+    };
+    assert_eq!(name, "REC 0:04");
+    assert!(
+        outputs
+            .iter()
+            .any(|output| matches!(output, Output::Overlay(Some(crate::overlay::Content::Notice(_)))))
+    );
+
+    let released = press(&mut controller, 5, false, recording);
+    let place = crate::own_sounds::pad::Place {
+        page: "mine".into(),
+        pad: 5,
+    };
+    assert_eq!(pad_recordings(&released), [&PadRecording::Finish { place }]);
+    assert_eq!(controller.pad_led(5, recording).color, AMBER, "while it is saved");
+
+    let placed = crate::own_sounds::pad::PadOutcome::Placed { seconds: 3.2, pad: 5 };
+    controller.pad_recorded(&placed, recording);
+    controller.update(recording);
+    assert_eq!(home_name(&controller, recording), "On pad 6 · 3.2s");
+}
+
+#[test]
+fn only_empty_pads_of_the_users_own_pages_record() {
+    let (mut controller, now) = on_own_page_with_room();
+    let on_a_pad = press(&mut controller, 0, true, now);
+    assert!(pad_recordings(&on_a_pad).is_empty());
+    press(&mut controller, 0, false, now);
+
+    controller.go_to_page(1);
+    controller.update(now);
+    controller.take_outputs();
+    let on_voicemods_page = press(&mut controller, 11, true, now);
+    assert!(pad_recordings(&on_voicemods_page).is_empty());
+    press(&mut controller, 11, false, now);
+
+    controller.go_to_page(0);
+    controller.set_record_on_pads(false, now);
+    let turned_off = press(&mut controller, 5, true, now);
+    assert!(pad_recordings(&turned_off).is_empty());
+}
+
+#[test]
+fn a_recording_on_a_pad_ends_at_its_longest() {
+    let (mut controller, now) = on_own_page_with_room();
+    press(&mut controller, 5, true, now);
+    controller.update(now + crate::own_sounds::recorder::MAX_LENGTH);
+    let outputs = controller.take_outputs();
+    assert!(matches!(pad_recordings(&outputs)[..], [PadRecording::Finish { .. }]));
+    let released = press(&mut controller, 5, false, now + crate::own_sounds::recorder::MAX_LENGTH);
+    assert!(pad_recordings(&released).is_empty());
+}

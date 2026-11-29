@@ -7,6 +7,8 @@ export function Tabs<T extends string>(props: {
   names: Record<T, string>;
   tab: T;
   onTab: (tab: T) => void;
+  /** A small number by a tab's name, as the new things in it */
+  counts?: Partial<Record<T, number>>;
   children: ReactNode;
 }) {
   const { tabs, tab, onTab } = props;
@@ -42,6 +44,7 @@ export function Tabs<T extends string>(props: {
             onClick={() => onTab(name)}
           >
             {props.names[name]}
+            {!!props.counts?.[name] && <span className="tab-count">{props.counts[name]}</span>}
           </button>
         ))}
       </div>

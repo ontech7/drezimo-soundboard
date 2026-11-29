@@ -10,9 +10,10 @@ import { MacrosPage } from "./pages/MacrosPage";
 import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
-import { SoundsPage } from "./pages/SoundsPage";
+import { SoundsPage, type SoundsTab } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
+import { useReplayState } from "./ownSounds";
 import { VirtualKnob } from "./VirtualKnob";
 import { saveSettings, useSettings } from "./settings";
 import { connections, type PageId, Sidebar } from "./Sidebar";
@@ -28,12 +29,14 @@ const HINT_TIME = 8000;
 export default function App() {
   const status = useStatus();
   const settings = useSettings();
+  const replay = useReplayState();
   // Kept here, so they go on while another page is shown
   const activity = useBoardActivity(12);
   const view = useBoardView();
   const [page, setPage] = useState<PageId>("soundboard");
   const [boardTab, setBoardTab] = useState<BoardTab>("pad");
   const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
+  const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
   // The style meter just found: a toast leads to it for a while
   const [styleFound, setStyleFound] = useState(false);
   // A page of the user's own to open in the Pages editor, from the Soundboard page
@@ -104,11 +107,19 @@ export default function App() {
     setEditing(null);
     setPage(next);
   };
+  const sidebarLines = connections(texts, status);
+  if (settings.replay.enabled) {
+    const words = texts.sounds.replay;
+    sidebarLines.push({
+      state: replay?.failed.length ? "warning" : "ok",
+      label: words.sidebar(words.length(settings.replay.seconds)),
+    });
+  }
 
   return (
     <TextsContext.Provider value={texts}>
       <div className="app">
-        <Sidebar pages={pages} page={shown} connections={connections(texts, status)} onSelect={open} />
+        <Sidebar pages={pages} page={shown} connections={sidebarLines} onSelect={open} />
         <main tabIndex={-1}>
           {/* The Sounds page has its own, which changes with what it shows */}
           {shown !== "sounds" && (
@@ -140,7 +151,9 @@ export default function App() {
               }}
             />
           )}
-          {shown === "sounds" && <SoundsPage status={status} />}
+          {shown === "sounds" && (
+            <SoundsPage status={status} tab={soundsTab} onTab={setSoundsTab} onOpenBoard={() => open("board")} />
+          )}
           {shown === "pages" && (
             <PagesPage
               view={view ?? null}

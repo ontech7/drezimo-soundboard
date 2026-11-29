@@ -1,5 +1,5 @@
 import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
-import { Row, Section } from "./controls";
+import { Row, Section, Segmented, Toggle } from "./controls";
 import { useCustomPages, useLibrary } from "./customPages";
 import { useDismiss } from "./dismiss";
 import { useTexts } from "./i18n";
@@ -20,7 +20,7 @@ import {
   usePressOutcomes,
 } from "./pressAgain";
 import { SearchSelect } from "./SearchSelect";
-import { type PressAgain, type PressAgainByMode, type SettingsView, saveSettings } from "./settings";
+import { type PressAgain, type PressAgainByMode, type ReplaySources, type SettingsView, saveSettings } from "./settings";
 
 const MARKS: Record<Reach, string> = { chosen: "✓", stopsAll: "!", instead: "→" };
 
@@ -35,6 +35,7 @@ export function PadTab(props: { settings: SettingsView; singleStop: boolean; onO
   const [pages] = useCustomPages();
   const outcomes = usePressOutcomes(props.singleStop);
   const byMode = props.settings.pressAgainByMode;
+  const recording = props.settings.padRecording;
   // Before Voicemod first sends its soundboards there is nothing to count
   const sounds = library?.soundboards.length ? soundNamesByMode(library) : null;
   const ownChoices = (pages ?? []).flatMap((page) => page.pads).filter((pad) => pad?.kind === "sound" && pad.pressAgain).length;
@@ -87,6 +88,27 @@ export function PadTab(props: { settings: SettingsView; singleStop: boolean; onO
             {texts.seeInPages}
           </button>
         </p>
+      </Section>
+      <Section title={texts.recordOnPads} text={texts.recordOnPadsText}>
+        <Row label={texts.recordOnPadsRow}>
+          <Toggle
+            label={texts.recordOnPadsRow}
+            checked={recording.enabled}
+            onChange={(enabled) => saveSettings({ ...props.settings, padRecording: { ...recording, enabled } })}
+          />
+        </Row>
+        <Row label={texts.recordOnPadsWhat} disabled={!recording.enabled}>
+          <Segmented<ReplaySources>
+            label={texts.recordOnPadsWhat}
+            options={(["microphone", "computer", "both"] as const).map((sources) => ({
+              value: sources,
+              label: texts.sounds.replay.sources[sources],
+            }))}
+            value={recording.sources}
+            disabled={!recording.enabled}
+            onChange={(sources) => saveSettings({ ...props.settings, padRecording: { ...recording, sources } })}
+          />
+        </Row>
       </Section>
       {explained && (
         <Suspense fallback={null}>

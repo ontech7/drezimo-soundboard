@@ -47,6 +47,8 @@ export interface ExplainTexts {
   macroDone: string;
   macroStopped: string;
   volumesBack: string;
+  /** On the PC screen's notice, and as the caption */
+  replaySaved: string;
   overlayShown: string;
   overlayHidden: string;
   /** The action wheel: the slice turned to, the one done, opened at its centre */
@@ -142,6 +144,7 @@ const ENGLISH: ExplainTexts = {
       overlay:
         "Hides the overlay that is always on screen, and shows it again the next time. With a duration, shows it for that long.",
       resetVolumes: "Puts the volumes changed with the knob back as they are in Voicemod.",
+      saveReplay: "Saves the instant replay's last seconds as a sound, ready to cut in Sounds. The instant replay must be on.",
       wheel:
         "Opens the action wheel on the screen at its centre: turn to a slice and tap to do it. It closes by itself after 8 s.",
       nothing: "Nothing happens.",
@@ -166,6 +169,7 @@ const ENGLISH: ExplainTexts = {
   macroDone: "Macro done",
   macroStopped: "Macro stopped",
   volumesBack: "Voicemod's volumes",
+  replaySaved: "Replay saved",
   overlayShown: "Overlay shown",
   overlayHidden: "Overlay hidden",
   wheelOn: (name) => `On ${name}`,
@@ -289,6 +293,8 @@ const ITALIAN: ExplainTexts = {
       overlay:
         "Nasconde l'overlay sempre sullo schermo, e la volta dopo lo rimostra. Con una durata, lo mostra per quel tempo.",
       resetVolumes: "Rimette i volumi cambiati con la manopola come sono in Voicemod.",
+      saveReplay:
+        "Salva gli ultimi secondi del replay istantaneo come suono, pronto da tagliare in Suoni. Il replay istantaneo deve essere acceso.",
       wheel:
         "Apre la ruota delle azioni sullo schermo, al centro: gira fino a uno spicchio e tocca per farlo. Si chiude da sola dopo 8 s.",
       nothing: "Non succede niente.",
@@ -313,6 +319,7 @@ const ITALIAN: ExplainTexts = {
   macroDone: "Macro finita",
   macroStopped: "Macro fermata",
   volumesBack: "Volumi di Voicemod",
+  replaySaved: "Replay salvato",
   overlayShown: "Overlay visibile",
   overlayHidden: "Overlay nascosto",
   wheelOn: (name) => `Su ${name}`,

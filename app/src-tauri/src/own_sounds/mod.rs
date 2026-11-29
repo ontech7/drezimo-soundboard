@@ -3,7 +3,11 @@
 //! user's own soundboards through the bridge (src/voicemod_bridge.rs), from where pads and macros play it.
 
 pub mod audio;
+mod import;
+mod pack;
+pub mod pad;
 pub mod recorder;
+pub mod replay;
 
 use crate::custom_pages::{Content, CustomPagesState, LibraryState};
 use crate::macros::{MacrosState, Step};
@@ -16,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -57,6 +62,47 @@ pub struct OwnSound {
     /// To send once Voicemod is open
     #[serde(default)]
     pub pending: bool,
+    #[serde(default)]
+    pub origin: Origin,
+    /// Made without the editor, as a replay, and not opened in it since
+    #[serde(default)]
+    pub fresh: bool,
+    /// Recorded on a pad: where it goes once Voicemod has it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<pad::Place>,
+    /// Its pads' LED, unless the pad has its own
+    #[serde(default)]
+    pub colour: Option<[u8; 3]>,
+    /// Its picture's checksum, the picture kept beside the sound
+    #[serde(default)]
+    pub picture: Option<String>,
+}
+
+/// How a sound was made
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Origin {
+    #[default]
+    Recorded,
+    Replay,
+    /// On an empty pad, held down
+    Pad,
+}
+
+/// What saving a replay did
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "outcome", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ReplayOutcome {
+    Saved {
+        id: String,
+        seconds: f32,
+        sent: bool,
+    },
+    /// The replay is not on
+    Off,
+    /// Nothing but silence in its last seconds
+    Silent,
+    Failed,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -105,12 +151,18 @@ pub struct Edit {
     pub name: String,
     pub cut: Cut,
     pub to_voicemod: bool,
+    /// An existing sound saved as another, which keeps the first as it was
+    #[serde(default)]
+    pub as_new: bool,
 }
 
 pub struct OwnSoundsState {
     sounds: Mutex<Vec<OwnSound>>,
     busy: Mutex<HashMap<String, Busy>>,
     recorder: Recorder,
+    pad: pad::PadRecorder,
+    /// A pack opened, until imported or closed
+    pack: Mutex<Option<(u64, pack::Pack)>>,
     open: Mutex<Option<Opened>>,
     /// The soundboard made for the sounds, and when: one at a time, and Voicemod's list takes a moment to have it
     made: tokio::sync::Mutex<Option<(String, Instant)>>,
@@ -160,6 +212,8 @@ pub fn load(app: &AppHandle) -> OwnSoundsState {
         sounds: Mutex::new(sounds),
         busy: Mutex::new(HashMap::new()),
         recorder: Recorder::default(),
+        pad: pad::PadRecorder::default(),
+        pack: Mutex::new(None),
         open: Mutex::new(None),
         made: tokio::sync::Mutex::new(None),
     }
@@ -283,7 +337,7 @@ pub async fn recording_devices() -> Result<Devices, String> {
 /// Starts the sources for the meters: those that cannot start, with the system's reason
 #[tauri::command]
 pub async fn open_recorder(app: AppHandle, sources: Vec<Source>) -> Result<Vec<(Kind, String)>, String> {
-    blocking(move || app.state::<OwnSoundsState>().recorder.open(&app, &sources)).await
+    blocking(move || app.state::<OwnSoundsState>().recorder.open(Some(&app), &sources)).await
 }
 
 #[tauri::command]
@@ -315,6 +369,97 @@ pub async fn stop_recording(app: AppHandle) -> Result<f32, String> {
         Ok(audio::seconds(&frames))
     })
     .await?
+}
+
+/// A file opened in the window, kept as the latest recording for the editor
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Imported {
+    pub seconds: f32,
+    /// The file's, without its extension
+    pub name: String,
+    /// Only its first minutes were kept
+    pub cut_short: bool,
+}
+
+#[tauri::command]
+pub async fn import_sound_file(app: AppHandle, path: String) -> Result<Imported, String> {
+    blocking(move || {
+        let path = PathBuf::from(path);
+        let file = fs::File::open(&path).map_err(|error| crate::errors::in_english(&error))?;
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        let decoded = import::decode(Box::new(file), extension).map_err(String::from)?;
+        keep_imported(&app, decoded, &path)
+    })
+    .await?
+}
+
+/// A file dropped on the window, its bytes as the body and its name in the `name` header
+#[tauri::command]
+pub async fn import_sound_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Imported, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(import::UNSUPPORTED.into());
+    };
+    let bytes = bytes.clone();
+    let name = request
+        .headers()
+        .get("name")
+        .and_then(|name| name.to_str().ok())
+        .map(percent_decoded)
+        .unwrap_or_default();
+    blocking(move || {
+        let path = PathBuf::from(name);
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        let decoded = import::decode(Box::new(std::io::Cursor::new(bytes)), extension).map_err(String::from)?;
+        keep_imported(&app, decoded, &path)
+    })
+    .await?
+}
+
+fn keep_imported(app: &AppHandle, decoded: import::Decoded, path: &std::path::Path) -> Result<Imported, String> {
+    let path_to = file(app, None)?;
+    if let Some(folder) = path_to.parent() {
+        fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
+    }
+    fs::write(&path_to, audio::wav(&decoded.frames)).map_err(|error| crate::errors::in_english(&error))?;
+    forget_open(app);
+    let name = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(MAX_NAME)
+        .collect();
+    Ok(Imported {
+        seconds: audio::seconds(&decoded.frames),
+        name,
+        cut_short: decoded.cut_short,
+    })
+}
+
+/// The window sends a file's name as `encodeURIComponent` does, headers being ASCII
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escaped {
+            Some(byte) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            None => {
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 #[tauri::command]
@@ -352,6 +497,12 @@ pub async fn sound_peaks(
     .await?
 }
 
+/// Where the sound is heard, in seconds, for the editor's Trim the silence: none when the recording is all silence
+#[tauri::command]
+pub async fn loud_span_of(app: AppHandle, sound: Option<String>) -> Result<Option<(f32, f32)>, String> {
+    blocking(move || Ok(audio::loud_span(&read_open(&app, sound.as_deref())?))).await?
+}
+
 /// The cut part as a WAV file, to hear it
 #[tauri::command]
 pub async fn sound_audio(app: AppHandle, sound: Option<String>, cut: Cut) -> Result<tauri::ipc::Response, String> {
@@ -382,6 +533,39 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
     }
     let peaks = audio::peaks(&audio::render(&frames, &cut), PEAKS);
     let id = match &edit.sound {
+        Some(id) if edit.as_new => {
+            let copied = new_id();
+            fs::copy(file(&app, Some(id))?, file(&app, Some(&copied))?)
+                .map_err(|error| crate::errors::in_english(&error))?;
+            let first = app.state::<OwnSoundsState>().get(id);
+            // Its look goes with it
+            let copy_picture = || -> Result<u64, String> {
+                let from = file(&app, Some(id))?.with_extension("png");
+                fs::copy(from, file(&app, Some(&copied))?.with_extension("png")).map_err(|error| error.to_string())
+            };
+            let picture = first
+                .as_ref()
+                .and_then(|first| first.picture.clone())
+                .filter(|_| copy_picture().is_ok());
+            let sound = OwnSound {
+                id: copied.clone(),
+                name,
+                created: now_millis(),
+                recorded: audio::seconds(&frames),
+                cut,
+                peaks,
+                voicemod: None,
+                outdated: false,
+                pending: false,
+                origin: first.as_ref().map_or(Origin::Recorded, |first| first.origin),
+                fresh: false,
+                place: None,
+                colour: first.as_ref().and_then(|first| first.colour),
+                picture,
+            };
+            change(&app, |sounds| sounds.insert(0, sound))?;
+            copied
+        }
         Some(id) => {
             // Saved again, it is tried again: the window no longer shows why it failed
             let state = app.state::<OwnSoundsState>();
@@ -396,6 +580,7 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                     sound.name = name;
                     sound.cut = cut;
                     sound.peaks = peaks;
+                    sound.fresh = false;
                 }
             })?;
             id.clone()
@@ -414,6 +599,11 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                 voicemod: None,
                 outdated: false,
                 pending: false,
+                origin: Origin::Recorded,
+                fresh: false,
+                place: None,
+                colour: None,
+                picture: None,
             };
             change(&app, |sounds| sounds.insert(0, sound))?;
             id
@@ -428,6 +618,86 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
         let sound = id.clone();
         tauri::async_runtime::spawn(async move { send(&sending, &sound).await });
     }
+    Ok(id)
+}
+
+/// The editor opened a sound: it is no longer new
+#[tauri::command]
+pub fn seen_own_sound(app: AppHandle, id: String) {
+    let fresh = app.state::<OwnSoundsState>().get(&id).is_some_and(|sound| sound.fresh);
+    if fresh {
+        let _ = change(&app, |sounds| {
+            if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+                sound.fresh = false;
+            }
+        });
+    }
+}
+
+/// Saves the replay's last seconds as a new sound, the silence at both ends cut off, and sends it to Voicemod if the
+/// settings say so
+pub async fn save_replay(app: &AppHandle) -> ReplayOutcome {
+    let settings = app.state::<crate::settings::SettingsState>().get().replay;
+    let taking = app.clone();
+    let Ok(Some(frames)) = blocking(move || taking.state::<replay::Replay>().take()).await else {
+        return ReplayOutcome::Off;
+    };
+    let Some((start, end)) = audio::loud_span(&frames) else {
+        return ReplayOutcome::Silent;
+    };
+    let name = format!("Replay {}", chrono::Local::now().format("%H:%M"));
+    let cut = Cut {
+        start,
+        end,
+        fade: true,
+        even: true,
+    };
+    let adding = app.clone();
+    let added = blocking(move || add_sound(&adding, &frames, name, cut, Origin::Replay)).await;
+    let id = match added {
+        Ok(Ok(id)) => id,
+        Ok(Err(error)) | Err(error) => {
+            crate::errors::log(format!("cannot save the replay: {error}"));
+            return ReplayOutcome::Failed;
+        }
+    };
+    if settings.send {
+        let sending = app.clone();
+        let sound = id.clone();
+        tauri::async_runtime::spawn(async move { send(&sending, &sound).await });
+    }
+    ReplayOutcome::Saved {
+        id,
+        seconds: end - start,
+        sent: settings.send,
+    }
+}
+
+/// A new sound from a whole recording, first in the list: its id
+fn add_sound(app: &AppHandle, frames: &[Frame], name: String, cut: Cut, origin: Origin) -> Result<String, String> {
+    let id = new_id();
+    let path = file(app, Some(&id))?;
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
+    }
+    fs::write(&path, audio::wav(frames)).map_err(|error| crate::errors::in_english(&error))?;
+    let sound = OwnSound {
+        id: id.clone(),
+        name: name.chars().take(MAX_NAME).collect(),
+        created: now_millis(),
+        recorded: audio::seconds(frames),
+        cut,
+        peaks: audio::peaks(&audio::render(frames, &cut), PEAKS),
+        voicemod: None,
+        outdated: false,
+        pending: false,
+        origin,
+        fresh: true,
+        place: None,
+        colour: None,
+        picture: None,
+    };
+    change(app, |sounds| sounds.insert(0, sound))?;
     Ok(id)
 }
 
@@ -479,6 +749,7 @@ async fn send(app: &AppHandle, id: &str) {
     // The user may have changed or deleted it while it went
     let mut there = false;
     let mut changed = false;
+    let mut place = None;
     let _ = change(app, |sounds| {
         if let Some(stored) = sounds.iter_mut().find(|stored| stored.id == id) {
             there = true;
@@ -486,6 +757,7 @@ async fn send(app: &AppHandle, id: &str) {
             stored.voicemod = Some(added.clone());
             stored.outdated = changed;
             stored.pending = false;
+            place = stored.place.take();
         }
     });
     set_busy(app, id, None);
@@ -494,6 +766,9 @@ async fn send(app: &AppHandle, id: &str) {
             crate::errors::log("cannot remove a deleted own sound from Voicemod");
         }
         return;
+    }
+    if let Some(place) = place {
+        pad::put_on_pad(app, &place, &added.id, &sound.name, sound.colour);
     }
     if let Some(old) = sound.voicemod.clone().filter(|old| old.id != added.id) {
         replace_in_pads(app, &old.id, Some((&added.id, &sound.name)));
@@ -651,9 +926,170 @@ pub async fn delete_own_sound(app: AppHandle, id: String, from_voicemod: bool) -
     app.state::<OwnSoundsState>().busy.lock().unwrap().remove(&id);
     forget_open(&app);
     if let Ok(path) = file(&app, Some(&id)) {
+        let _ = fs::remove_file(path.with_extension("png"));
         let _ = fs::remove_file(path);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_own_sound_colour(app: AppHandle, id: String, colour: Option<[u8; 3]>) -> Result<(), String> {
+    let before = app.state::<OwnSoundsState>().get(&id);
+    change(&app, |sounds| {
+        if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+            sound.colour = colour;
+        }
+    })?;
+    // Its pads follow, but for one given a colour of its own
+    let Some((old, in_voicemod)) = before.and_then(|sound| Some((sound.colour, sound.voicemod?.id))) else {
+        return Ok(());
+    };
+    let mut pages = app.state::<CustomPagesState>().get();
+    let mut changed = false;
+    for pad in pages.iter_mut().flat_map(|page| page.pads.iter_mut()).flatten() {
+        let plays_it = matches!(&pad.content, Content::Sound { id, .. } if *id == in_voicemod);
+        if plays_it && (pad.colour.is_none() || pad.colour == old) && pad.colour != colour {
+            pad.colour = colour;
+            changed = true;
+        }
+    }
+    if changed {
+        crate::custom_pages::apply(&app, pages)?;
+    }
+    Ok(())
+}
+
+/// A picture for the sound, as a PNG the window made square and small, in the body and its sound in the `id` header;
+/// an empty body takes it away
+#[tauri::command]
+pub fn set_own_sound_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let id = request
+        .headers()
+        .get("id")
+        .and_then(|id| id.to_str().ok())
+        .filter(|id| app.state::<OwnSoundsState>().get(id).is_some())
+        .ok_or("no such sound")?
+        .to_string();
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("not a picture".into());
+    };
+    keep_picture(&app, &id, png)
+}
+
+fn keep_picture(app: &AppHandle, id: &str, png: &[u8]) -> Result<(), String> {
+    if !png.is_empty() && !png.starts_with(b"\x89PNG") {
+        return Err("not a picture".into());
+    }
+    let path = file(app, Some(id))?.with_extension("png");
+    let checksum = if png.is_empty() {
+        let _ = fs::remove_file(&path);
+        None
+    } else {
+        fs::write(&path, png).map_err(|error| crate::errors::in_english(&error))?;
+        Some(format!("{:x}", md5::compute(png)))
+    };
+    change(app, |sounds| {
+        if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+            sound.picture = checksum;
+        }
+    })
+}
+
+/// Writes the sounds picked as a pack, where the user picked: how many went in
+#[tauri::command]
+pub async fn export_pack(app: AppHandle, ids: Vec<String>, path: String) -> Result<usize, String> {
+    blocking(move || pack::write(&app, &ids, &PathBuf::from(path))).await?
+}
+
+/// A pack opened, by its token: the window imports or closes the one it shows, not one opened after it
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedPack {
+    token: u64,
+    #[serde(flatten)]
+    summary: pack::Summary,
+}
+
+#[tauri::command]
+pub async fn open_pack_file(app: AppHandle, path: String) -> Result<OpenedPack, String> {
+    let bytes = blocking(move || {
+        let size = fs::metadata(&path)
+            .map_err(|error| crate::errors::in_english(&error))?
+            .len();
+        if size > pack::MAX_PACK {
+            return Err(pack::TOO_BIG.to_string());
+        }
+        fs::read(&path).map_err(|error| crate::errors::in_english(&error))
+    })
+    .await??;
+    open_pack(app, bytes).await
+}
+
+/// A pack dropped on the window, its bytes as the body
+#[tauri::command]
+pub async fn open_pack_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<OpenedPack, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(pack::NOT_A_PACK.into());
+    };
+    open_pack(app, bytes.clone()).await
+}
+
+/// Reads a pack and keeps it for `import_pack`, in place of one opened before: what it has
+async fn open_pack(app: AppHandle, bytes: Vec<u8>) -> Result<OpenedPack, String> {
+    static OPENED: AtomicU64 = AtomicU64::new(0);
+    let token = OPENED.fetch_add(1, Ordering::SeqCst) + 1;
+    blocking(move || {
+        let read = pack::read(bytes).map_err(String::from)?;
+        let summary = read.summary(&app);
+        *app.state::<OwnSoundsState>().pack.lock().unwrap() = Some((token, read));
+        Ok(OpenedPack { token, summary })
+    })
+    .await?
+}
+
+/// The pack `token`, out of the state, if it is still the one kept
+fn take_pack(app: &AppHandle, token: u64) -> Option<pack::Pack> {
+    let state = app.state::<OwnSoundsState>();
+    let mut kept = state.pack.lock().unwrap();
+    match kept.take() {
+        Some((kept_token, opened)) if kept_token == token => Some(opened),
+        other => {
+            *kept = other;
+            None
+        }
+    }
+}
+
+/// Adds a pack opened, and sends its sounds to Voicemod if asked: how many were added
+#[tauri::command]
+pub async fn import_pack(app: AppHandle, token: u64, send_them: bool) -> Result<usize, String> {
+    let adding = app.clone();
+    let added = blocking(move || take_pack(&adding, token).map(|opened| opened.import(&adding)))
+        .await?
+        .ok_or(pack::NOT_A_PACK)?;
+    let count = added.len();
+    if send_them {
+        tauri::async_runtime::spawn(async move {
+            for id in added {
+                send(&app, &id).await;
+            }
+        });
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+pub fn close_pack(app: AppHandle, token: u64) {
+    take_pack(&app, token);
+}
+
+/// A sound's picture, for the window's pad-image://localhost/own/<id>/<checksum>
+pub fn picture(app: &AppHandle, id: &str, checksum: &str) -> Option<Vec<u8>> {
+    let sound = app.state::<OwnSoundsState>().get(id)?;
+    if sound.picture.as_deref() != Some(checksum) {
+        return None;
+    }
+    fs::read(file(app, Some(id)).ok()?.with_extension("png")).ok()
 }
 
 /// Writes the sound, as cut, where the user picked

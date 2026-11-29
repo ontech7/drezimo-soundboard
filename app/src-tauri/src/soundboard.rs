@@ -165,6 +165,8 @@ pub enum Action {
     Overlay,
     /// Puts back the volumes the knob changed, as Voicemod has them
     ResetVolumes,
+    /// Saves the instant replay's last seconds as a sound
+    SaveReplay,
 }
 
 /// What a pad does

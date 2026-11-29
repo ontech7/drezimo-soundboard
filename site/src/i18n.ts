@@ -78,7 +78,7 @@ const en = {
   feature7Title: "The display, on your screen",
   feature7Text: "The Drezimo's display beside the overlay: always, or with the actions you pick.",
   feature8Title: "Your own sounds",
-  feature8Text: "Record what your PC plays or your voice, cut out the moment, and it is on a pad.",
+  feature8Text: "Record or import a sound, save the last seconds with a key, or hold a pad and talk: it is on a pad.",
   soundsEyebrow: "03 · Your own sounds",
   soundsTitle: "Heard it? Now it's a pad.",
   soundsLead:
@@ -109,15 +109,16 @@ const en = {
   cutPadLabel: "Play {name}",
   soundsPoint1Title: "Whatever your PC plays",
   soundsPoint1Text:
-    "A line from a video, a moment in a game, a laugh in a call: what you hear is what you record, up to five minutes.",
-  soundsPoint2Title: "Your voice, or both",
-  soundsPoint2Text: "Your microphone alone, or over what plays, each from the device you pick and at its own level.",
-  soundsPoint3Title: "A clean cut",
+    "A line from a video, a moment in a game, your voice over it, up to five minutes. Or import a file: music, a recording, a video's sound.",
+  soundsPoint2Title: "Instant replay",
+  soundsPoint2Text:
+    "Something good just happened? It keeps the last 15 seconds to 5 minutes: Ctrl+Alt+F9 in any game, or a pad, and they're a sound.",
+  soundsPoint3Title: "Hold a pad, talk",
   soundsPoint3Text:
-    "Two handles and a zoom. A short fade takes the click out of the edges, an even volume puts it level with your other sounds.",
-  soundsPoint4Title: "Into Voicemod, onto a pad",
+    "On your own page, hold an empty pad: it blinks red while you talk, and when you let go the sound is on that pad.",
+  soundsPoint4Title: "A clean cut, into Voicemod",
   soundsPoint4Text:
-    "It goes into your own soundboard, with Voicemod free or PRO, then onto a pad or into a macro. Cut it again and its pads follow.",
+    "Two handles, a fade and an even volume, then into your soundboard, free or PRO, and onto a pad. Share them as a pack.",
   app6: "A recording, cut with two handles",
   app7: "Your sounds, in Voicemod and ready for a pad",
   app4: "The Macro editor: tracks, cuts, fades and actions",
@@ -230,7 +231,7 @@ const it: Record<Key, string> = {
   feature7Title: "Il display, sul tuo schermo",
   feature7Text: "Il display del Drezimo accanto all'overlay: sempre, o con le azioni che scegli.",
   feature8Title: "I tuoi suoni",
-  feature8Text: "Registra quello che suona sul PC o la tua voce, ritaglia il momento, ed è su un pad.",
+  feature8Text: "Registra o importa un suono, salva gli ultimi secondi con un tasto, o tieni premuto un pad e parla: è su un pad.",
   soundsEyebrow: "03 · I tuoi suoni",
   soundsTitle: "L'hai sentito? Ora è un pad.",
   soundsLead:
@@ -261,15 +262,16 @@ const it: Record<Key, string> = {
   cutPadLabel: "Suona {name}",
   soundsPoint1Title: "Quello che suona sul PC",
   soundsPoint1Text:
-    "Una battuta di un video, un momento di un gioco, una risata in chiamata: quello che senti è quello che registri, fino a cinque minuti.",
-  soundsPoint2Title: "La tua voce, o entrambi",
-  soundsPoint2Text: "Il microfono da solo, o sopra quello che suona, ognuno dal dispositivo che scegli e con il suo livello.",
-  soundsPoint3Title: "Un taglio pulito",
+    "Una battuta di un video, un momento di un gioco, la tua voce sopra, fino a cinque minuti. Oppure importa un file: musica, una registrazione, l'audio di un video.",
+  soundsPoint2Title: "Replay istantaneo",
+  soundsPoint2Text:
+    "È appena successo qualcosa di bello? Tiene gli ultimi secondi, da 15 a 5 minuti: Ctrl+Alt+F9 in qualsiasi gioco, o un pad, e sono un suono.",
+  soundsPoint3Title: "Tieni premuto un pad, parla",
   soundsPoint3Text:
-    "Due maniglie e uno zoom. Una breve sfumatura toglie il clic ai bordi, il volume uniforme lo mette al livello degli altri suoni.",
-  soundsPoint4Title: "In Voicemod, su un pad",
+    "Sulla tua pagina tieni premuto un pad vuoto: lampeggia di rosso mentre parli, e quando lo lasci il suono è su quel pad.",
+  soundsPoint4Title: "Un taglio pulito, in Voicemod",
   soundsPoint4Text:
-    "Finisce nella tua soundboard, con Voicemod gratuito o PRO, poi su un pad o in una macro. Se lo tagli di nuovo, i suoi pad lo seguono.",
+    "Due maniglie, una sfumatura e il volume uniforme, poi nella tua soundboard, gratuito o PRO, e su un pad. Condividili in un pacchetto.",
   app6: "Una registrazione, ritagliata con due maniglie",
   app7: "I tuoi suoni, in Voicemod e pronti per un pad",
   app4: "L'editor delle macro: tracce, tagli, sfumature e azioni",

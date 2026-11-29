@@ -40,6 +40,8 @@ pub struct PadView {
     pub led: Led,
     /// Outside the licence
     pub locked: bool,
+    /// Empty, it records while held
+    pub records: bool,
 }
 
 impl Controller {
@@ -62,6 +64,7 @@ impl Controller {
                     is_macro: matches!(content, Some(Pad::Macro { .. })),
                     led: self.led(usize::from(pad), now),
                     locked: content.is_some_and(|content| !content.enabled()),
+                    records: self.records(pad),
                 }
             })
             .collect();
