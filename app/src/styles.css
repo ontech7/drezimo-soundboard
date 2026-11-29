@@ -5728,12 +5728,12 @@ button.wheel-label {
 }
 
 @media (max-width: 980px) {
-  /* On two lines: the name and what it is above, its wave, where it is and what to do with it below */
+  /* On two lines: the name, what it is and its wave above, where it is and what to do with it below */
   .own-sound {
-    grid-template-columns: 36px minmax(80px, 150px) minmax(0, 1fr) auto;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
     grid-template-areas:
-      "play name name name"
-      ". wave state actions";
+      "play name wave"
+      ". state actions";
     row-gap: 10px;
   }
 
@@ -5756,7 +5756,7 @@ button.wheel-label {
 
   .own-sound-wave {
     grid-area: wave;
-    width: 100%;
+    justify-self: end;
   }
 
   .recorder-source {
