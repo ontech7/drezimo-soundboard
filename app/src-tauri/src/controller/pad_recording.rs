@@ -18,21 +18,15 @@ const SECOND: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PadRecording {
-    Start {
-        take: u64,
-    },
+    Start,
     /// A tap: what was heard goes
-    Cancel {
-        take: u64,
-    },
+    Cancel,
     Finish {
-        take: u64,
         place: Place,
     },
 }
 
 pub(super) struct PadHold {
-    take: u64,
     pad: u8,
     page: String,
     since: Instant,
@@ -46,28 +40,25 @@ impl Controller {
         }
     }
 
-    /// Starts recording on `pad` if it is an empty pad of the user's own page: whether it did
-    pub(super) fn record_on(&mut self, pad: u8, now: Instant) -> bool {
+    /// An empty pad of the user's own page, which records while held
+    pub(super) fn records(&self, pad: u8) -> bool {
         let Some(page) = self.pages.get(self.page) else {
             return false;
         };
-        let wanted = self.record_on_pads
+        self.record_on_pads
             && self.voicemod == VoicemodStatus::Connected
-            && self.pad_hold.is_none()
             && self.custom.iter().any(|own| own.id == page.soundboard_id)
-            && page.pads.get(usize::from(pad)).is_some_and(Option::is_none);
-        if !wanted {
+            && page.pads.get(usize::from(pad)).is_some_and(Option::is_none)
+    }
+
+    /// Starts recording on `pad` if it records: whether it did
+    pub(super) fn record_on(&mut self, pad: u8, now: Instant) -> bool {
+        if self.pad_hold.is_some() || !self.records(pad) {
             return false;
         }
-        self.takes += 1;
-        self.pad_hold = Some(PadHold {
-            take: self.takes,
-            pad,
-            page: page.soundboard_id.clone(),
-            since: now,
-        });
-        self.outputs
-            .push(Output::PadRecording(PadRecording::Start { take: self.takes }));
+        let page = self.pages[self.page].soundboard_id.clone();
+        self.pad_hold = Some(PadHold { pad, page, since: now });
+        self.outputs.push(Output::PadRecording(PadRecording::Start));
         true
     }
 
@@ -81,15 +72,14 @@ impl Controller {
     }
 
     fn end_hold(&mut self, hold: PadHold, keep: bool, now: Instant) {
-        let PadHold { take, pad, page, .. } = hold;
+        let PadHold { pad, page, .. } = hold;
         if !keep {
-            self.outputs.push(Output::PadRecording(PadRecording::Cancel { take }));
+            self.outputs.push(Output::PadRecording(PadRecording::Cancel));
             return;
         }
         self.pad_saving = Some((page.clone(), pad));
         self.last = Some((self.texts.pad_recording.saving.to_string(), now));
         self.outputs.push(Output::PadRecording(PadRecording::Finish {
-            take,
             place: Place { page, pad },
         }));
     }
@@ -179,6 +169,10 @@ impl Controller {
             PadOutcome::Placed { seconds, pad } => {
                 let title = format!("{} {} · {}", words.saved_on, pad + 1, length(*seconds));
                 (title.clone(), notice(NoticeIcon::Replay, title, words.ready))
+            }
+            PadOutcome::Waiting { seconds } => {
+                let title = format!("{} · {}", words.kept, length(*seconds));
+                (title.clone(), notice(NoticeIcon::Replay, title, words.waiting))
             }
             PadOutcome::Kept { seconds } => {
                 let title = format!("{} · {}", words.kept, length(*seconds));

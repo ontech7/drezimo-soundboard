@@ -22,6 +22,8 @@ export interface PadView {
   led: Led;
   /** Outside the licence */
   locked: boolean;
+  /** Empty, it records while held */
+  records: boolean;
 }
 
 /** The board as the app drives it (src-tauri/src/controller/window.rs) */

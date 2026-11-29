@@ -176,7 +176,15 @@ const KEYS: { index: number; hint: keyof Texts["keyHints"]; icon: ReactNode }[] 
 
 function Pad({ index, pad }: { index: number; pad: PadView }) {
   const texts = useTexts();
-  const classes = ["pad", pad.led.effect, isLit(pad.led) ? "lit" : "", pad.locked ? "locked" : "", pad.voice ? "voice" : ""];
+  const usable = !!pad.name || pad.records;
+  const classes = [
+    "pad",
+    pad.led.effect,
+    isLit(pad.led) ? "lit" : "",
+    pad.locked ? "locked" : "",
+    pad.voice ? "voice" : "",
+    pad.records && !pad.name ? "records" : "",
+  ];
   // Pressed and released as on the board, for the sounds that play while held: only what this pad pressed is released
   const pressed = useRef(false);
   const press = (down: boolean) => {
@@ -207,11 +215,12 @@ function Pad({ index, pad }: { index: number; pad: PadView }) {
       type="button"
       className={classes.join(" ")}
       style={{ "--led": ledColor(pad.led) } as CSSProperties}
-      disabled={!pad.name}
-      aria-hidden={!pad.name}
-      title={pad.locked ? `${pad.name}\n${texts.locked}` : pad.name || undefined}
+      disabled={!usable}
+      aria-hidden={!usable}
+      aria-label={pad.name || (pad.records ? texts.holdToRecord : undefined)}
+      title={pad.locked ? `${pad.name}\n${texts.locked}` : pad.name || (pad.records ? texts.holdToRecord : undefined)}
       onPointerDown={(event) => {
-        if (event.button !== 0 || !pad.name) return;
+        if (event.button !== 0 || !usable) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         // Shift holds the knob, as a hand on it: the pad is then peeked
         holdWithShift(event);

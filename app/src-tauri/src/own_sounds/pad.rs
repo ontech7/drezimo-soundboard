@@ -1,15 +1,17 @@
 //! Recording on an empty pad of the user's own pages, held down: the sources start with the press, a tap throws away
 //! what they heard, and a hold becomes a sound trimmed to where it is heard, sent to Voicemod and put on that pad.
 
+use super::audio::Frame;
 use super::audio::{self, Cut};
 use super::recorder::{Recorder, Source};
 use super::replay::ReplaySources;
 use super::{Origin, OwnSoundsState, blocking};
 use crate::custom_pages::{Content, CustomPad, CustomPagesState};
 use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, mpsc};
+use std::thread;
 use tauri::{AppHandle, Manager};
+use tokio::sync::oneshot;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -43,6 +45,10 @@ pub enum PadOutcome {
         seconds: f32,
         pad: u8,
     },
+    /// Waiting for Voicemod, which closed on its way: it goes on the pad once Voicemod is back
+    Waiting {
+        seconds: f32,
+    },
     /// In Sounds only: Voicemod did not take it, or the page has no room left
     Kept {
         seconds: f32,
@@ -51,84 +57,75 @@ pub enum PadOutcome {
     Failed,
 }
 
-/// The sources of the pad held now. Takes are counted by the board's loop: the one it still wants is marked at once, so
-/// a tap that ends before its sources have opened closes them all the same.
+/// The sources of the pad held, opened, closed and stopped on a thread of their own, in the order the board's loop
+/// asks: a quick tap or a second hold never overtakes the first's end
 #[derive(Default)]
 pub struct PadRecorder {
-    recorder: Recorder,
-    /// 0 for none
-    wanted: AtomicU64,
-    /// The take whose sources are open, held while they open
-    open: Mutex<Option<u64>>,
+    jobs: Mutex<Option<mpsc::Sender<Job>>>,
 }
 
-pub fn start(app: &AppHandle, take: u64) {
-    app.state::<OwnSoundsState>().pad.wanted.store(take, Ordering::SeqCst);
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let sources: Vec<Source> = app
-            .state::<crate::settings::SettingsState>()
-            .get()
-            .pad_recording
-            .sources
-            .kinds()
-            .into_iter()
-            .map(|kind| Source {
-                kind,
-                device: None,
-                gain: 1.0,
-            })
-            .collect();
-        let pad = &app.state::<OwnSoundsState>().pad;
-        let mut open = pad.open.lock().unwrap();
-        if pad.wanted.load(Ordering::SeqCst) != take {
-            return;
+enum Job {
+    Start(Vec<Source>),
+    /// A tap: what was heard goes
+    Cancel,
+    Finish(oneshot::Sender<Option<Vec<Frame>>>),
+}
+
+impl PadRecorder {
+    fn send(&self, job: Job) {
+        let mut jobs = self.jobs.lock().unwrap();
+        let sender = jobs.get_or_insert_with(|| {
+            let (sender, received) = mpsc::channel();
+            thread::spawn(move || work(&received));
+            sender
+        });
+        let _ = sender.send(job);
+    }
+}
+
+fn work(jobs: &mpsc::Receiver<Job>) {
+    let recorder = Recorder::default();
+    for job in jobs {
+        match job {
+            Job::Start(sources) => {
+                // The recorder tells the sources that cannot start in Diagnostics
+                recorder.open(None, &sources);
+                recorder.record();
+            }
+            Job::Cancel => recorder.close(),
+            Job::Finish(answer) => {
+                let _ = answer.send(recorder.stop());
+            }
         }
-        // The recorder tells the sources that cannot start in Diagnostics
-        pad.recorder.open(None, &sources);
-        pad.recorder.record();
-        *open = Some(take);
-    });
+    }
 }
 
-/// A tap: its sources close, what they heard goes
-pub fn cancel(app: &AppHandle, take: u64) {
-    release(app, take);
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let pad = &app.state::<OwnSoundsState>().pad;
-        let mut open = pad.open.lock().unwrap();
-        if *open == Some(take) {
-            *open = None;
-            pad.recorder.close();
-        }
-    });
+pub fn start(app: &AppHandle) {
+    let sources = app
+        .state::<crate::settings::SettingsState>()
+        .get()
+        .pad_recording
+        .sources
+        .kinds()
+        .into_iter()
+        .map(|kind| Source {
+            kind,
+            device: None,
+            gain: 1.0,
+        })
+        .collect();
+    app.state::<OwnSoundsState>().pad.send(Job::Start(sources));
 }
 
-/// The pad let go: no longer wanted, before its recording is finished
-pub fn release(app: &AppHandle, take: u64) {
-    let _ = app
-        .state::<OwnSoundsState>()
-        .pad
-        .wanted
-        .compare_exchange(take, 0, Ordering::SeqCst, Ordering::SeqCst);
+pub fn cancel(app: &AppHandle) {
+    app.state::<OwnSoundsState>().pad.send(Job::Cancel);
 }
 
-/// The hold's recording as a sound on `place`, once `release`d
-pub async fn finish(app: &AppHandle, take: u64, place: Place) -> PadOutcome {
-    let stopping = app.clone();
-    let frames = blocking(move || {
-        let pad = &stopping.state::<OwnSoundsState>().pad;
-        let mut open = pad.open.lock().unwrap();
-        if *open != Some(take) {
-            return None;
-        }
-        *open = None;
-        pad.recorder.stop()
-    })
-    .await
-    .ok()
-    .flatten();
+/// The hold's recording as a sound on `place`
+pub async fn finish(app: &AppHandle, place: Place) -> PadOutcome {
+    let (answer, answered) = oneshot::channel();
+    app.state::<OwnSoundsState>().pad.send(Job::Finish(answer));
+    let frames = answered.await.ok().flatten();
     let Some(frames) = frames.filter(|frames| !frames.is_empty()) else {
         crate::errors::log("a recording on a pad has nothing: its sources did not start");
         return PadOutcome::Failed;
@@ -160,8 +157,13 @@ pub async fn finish(app: &AppHandle, take: u64, place: Place) -> PadOutcome {
         }
     });
     super::send(app, &id).await;
-    let in_voicemod = app.state::<OwnSoundsState>().get(&id).and_then(|sound| sound.voicemod);
-    match in_voicemod.and_then(|there| pad_of(app, &page, &there.id)) {
+    let Some(sound) = app.state::<OwnSoundsState>().get(&id) else {
+        return PadOutcome::Failed;
+    };
+    if sound.pending {
+        return PadOutcome::Waiting { seconds };
+    }
+    match sound.voicemod.and_then(|there| pad_of(app, &page, &there.id)) {
         Some(pad) => PadOutcome::Placed { seconds, pad },
         None => PadOutcome::Kept { seconds },
     }

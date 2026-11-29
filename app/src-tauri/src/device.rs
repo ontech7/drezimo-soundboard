@@ -529,13 +529,12 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                         send(&app, Input::ReplaySaved(outcome));
                     });
                 }
-                Output::PadRecording(PadRecording::Start { take }) => pad::start(app, take),
-                Output::PadRecording(PadRecording::Cancel { take }) => pad::cancel(app, take),
-                Output::PadRecording(PadRecording::Finish { take, place }) => {
-                    pad::release(app, take);
+                Output::PadRecording(PadRecording::Start) => pad::start(app),
+                Output::PadRecording(PadRecording::Cancel) => pad::cancel(app),
+                Output::PadRecording(PadRecording::Finish { place }) => {
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {
-                        let outcome = pad::finish(&app, take, place).await;
+                        let outcome = pad::finish(&app, place).await;
                         send(&app, Input::PadRecorded(outcome));
                     });
                 }

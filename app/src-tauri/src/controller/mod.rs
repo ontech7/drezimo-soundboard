@@ -279,8 +279,6 @@ pub struct Controller {
     /// Empty pads of the user's own pages record while held
     record_on_pads: bool,
     pad_hold: Option<pad_recording::PadHold>,
-    /// The recordings on pads started, counted
-    takes: u64,
     /// The pad whose recording is being saved, on its page
     pad_saving: Option<(String, u8)>,
     /// What the PC screen tells for a moment, as a replay saved, and until when
@@ -358,7 +356,6 @@ impl Default for Controller {
             replay_on: false,
             record_on_pads: false,
             pad_hold: None,
-            takes: 0,
             pad_saving: None,
             notice: None,
             next_update: None,

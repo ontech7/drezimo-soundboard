@@ -21,6 +21,8 @@ const DEFAULT_LENGTH: u16 = 30;
 pub const DEFAULT_KEYS: &str = "Ctrl+Alt+F9";
 /// How often the system's default devices are looked at, to follow a change, and a lost device tried again
 const WATCH_EVERY: Duration = Duration::from_secs(3);
+/// A source refused, as a microphone the system keeps from the app, is tried again this often
+const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,36 +121,48 @@ struct Wanted {
 
 /// One source's last seconds
 struct Ring {
-    kind: Kind,
     rate: u32,
     /// The device's
     channels: usize,
     /// The samples it keeps, mono or stereo
     capacity: usize,
+    /// The samples of each block of the overview, about 10 ms, and how many blocks it keeps
+    block: usize,
+    blocks: usize,
     data: Mutex<RingData>,
 }
 
 struct RingData {
     samples: VecDeque<i16>,
-    /// Since the stream started, and how many samples came or were put back since
+    /// When the samples it has would have started, by the device's own clock, and how many came or were put back
     since: Instant,
     total: u64,
+    /// The overview: each block's loudest sample, and the block being filled
+    peaks: VecDeque<u16>,
+    peak: u16,
+    filled: usize,
     failed: Option<String>,
 }
 
 impl Ring {
-    fn new(kind: Kind, rate: u32, channels: usize, seconds: u16) -> Self {
+    fn new(rate: u32, channels: usize, seconds: u16) -> Self {
         let kept = channels.min(2);
         let capacity = usize::from(seconds) * rate as usize * kept;
+        let block = (rate as usize * kept / 100).max(1);
+        let blocks = capacity.div_ceil(block);
         Self {
-            kind,
             rate,
             channels,
             capacity,
+            block,
+            blocks,
             data: Mutex::new(RingData {
                 samples: VecDeque::with_capacity(capacity),
                 since: Instant::now(),
                 total: 0,
+                peaks: VecDeque::with_capacity(blocks),
+                peak: 0,
+                filled: 0,
                 failed: None,
             }),
         }
@@ -162,13 +176,28 @@ impl Ring {
         if data.samples.len() == self.capacity {
             data.samples.pop_front();
         }
-        data.samples
-            .push_back((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16);
+        let sample = (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16;
+        data.samples.push_back(sample);
         data.total += 1;
+        data.peak = data.peak.max(sample.unsigned_abs());
+        data.filled += 1;
+        if data.filled == self.block {
+            let peak = std::mem::take(&mut data.peak);
+            self.push_peak(data, peak);
+            data.filled = 0;
+        }
+    }
+
+    fn push_peak(&self, data: &mut RingData, peak: u16) {
+        if data.peaks.len() == self.blocks {
+            data.peaks.pop_front();
+        }
+        data.peaks.push_back(peak);
     }
 
     /// WASAPI's loopback sends nothing while the computer plays nothing: that silence is put back, so the sources stay
-    /// together and the replay as long as its time
+    /// together and the replay as long as its time. Only a gap is silence: the time then follows the device's own
+    /// clock, which drifts from the system's over hours.
     fn put_back_silence(&self, data: &mut RingData, now: Instant, arriving: usize) {
         let channels = self.kept_channels() as u64;
         let due = (now.saturating_duration_since(data.since).as_secs_f64() * f64::from(self.rate)) as u64 * channels;
@@ -180,6 +209,13 @@ impl Ring {
             data.samples.drain(..overflow);
             data.samples.extend(std::iter::repeat_n(0, silent));
             data.total += missing;
+            for _ in 0..(silent / self.block).min(self.blocks) {
+                self.push_peak(data, 0);
+            }
+        }
+        let heard = (data.total + arriving as u64 * channels) as f64 / channels as f64 / f64::from(self.rate);
+        if let Some(since) = now.checked_sub(Duration::from_secs_f64(heard)) {
+            data.since = since;
         }
     }
 
@@ -196,21 +232,21 @@ impl Ring {
         recorder::at_sounds_rate(&samples, self.rate, self.kept_channels())
     }
 
-    /// The loudest moment in each of `count` stretches of what it kept, 0 to 1
+    /// The loudest moment in each of `count` stretches of what it kept, 0 to 1, from the blocks' overview: the
+    /// samples themselves stay free for the stream
     fn peaks(&self, count: usize) -> Vec<f32> {
-        let data = self.data.lock().unwrap();
-        let length = data.samples.len().max(1);
-        let stretch = (self.capacity / count.max(1)).max(1);
+        let peaks: Vec<u16> = self.data.lock().unwrap().peaks.iter().copied().collect();
+        let stretch = (self.blocks / count.max(1)).max(1);
         // The ring fills from the right, as a recording that ends now
-        let empty = self.capacity.saturating_sub(length);
+        let empty = self.blocks.saturating_sub(peaks.len());
         (0..count)
             .map(|index| {
-                let from = (index * stretch).saturating_sub(empty);
-                let to = ((index + 1) * stretch).saturating_sub(empty).min(data.samples.len());
-                (from..to)
-                    .map(|at| data.samples[at].unsigned_abs())
+                let from = (index * stretch).saturating_sub(empty).min(peaks.len());
+                let to = ((index + 1) * stretch).saturating_sub(empty).min(peaks.len());
+                peaks[from..to]
+                    .iter()
                     .max()
-                    .map_or(0.0, |peak| f32::from(peak) / f32::from(i16::MAX))
+                    .map_or(0.0, |peak| f32::from(*peak) / f32::from(i16::MAX))
             })
             .collect()
     }
@@ -245,13 +281,43 @@ impl Hears for Ring {
 
 struct Running {
     wanted: Wanted,
-    // Dropped to stop them
-    _streams: Vec<cpal::Stream>,
-    rings: Vec<Arc<Ring>>,
-    /// The devices opened for the system's own, to follow a change of the default
-    opened: Vec<(Kind, Option<String>)>,
-    /// The sources that could not start, and why, as the recorder words it
-    refused: Vec<(Kind, String)>,
+    sources: Vec<Source>,
+}
+
+/// One source of the replay, opened again by itself: the others keep what they have
+struct Source {
+    kind: Kind,
+    started: Result<Started, String>,
+    /// When it is tried again, once refused
+    retry: Instant,
+}
+
+struct Started {
+    // Dropped to stop it
+    _stream: cpal::Stream,
+    ring: Arc<Ring>,
+    /// The system's device it opened, when left to the system, to follow a change of the default
+    default: Option<Option<String>>,
+}
+
+impl Source {
+    fn ring(&self) -> Option<&Arc<Ring>> {
+        self.started.as_ref().ok().map(|started| &started.ring)
+    }
+
+    /// Stopped, moved away from the system's default, or refused a while ago
+    fn needs_opening(&self, now: Instant) -> bool {
+        match &self.started {
+            Ok(started) => {
+                started.ring.data.lock().unwrap().failed.is_some()
+                    || started
+                        .default
+                        .as_ref()
+                        .is_some_and(|opened| *opened != default_device(self.kind))
+            }
+            Err(_) => now >= self.retry,
+        }
+    }
 }
 
 /// What the window shows of the replay
@@ -298,18 +364,40 @@ impl Replay {
         let Some(running) = running.as_ref() else {
             return ReplayState::default();
         };
-        let mut failed = running.refused.clone();
-        for ring in &running.rings {
-            if let Some(reason) = &ring.data.lock().unwrap().failed {
-                failed.push((ring.kind, reason.clone()));
-            }
-        }
+        let failed = running
+            .sources
+            .iter()
+            .filter_map(|source| match &source.started {
+                Ok(started) => started
+                    .ring
+                    .data
+                    .lock()
+                    .unwrap()
+                    .failed
+                    .clone()
+                    .map(|reason| (source.kind, reason)),
+                Err(reason) => Some((source.kind, reason.clone())),
+            })
+            .collect();
         ReplayState { on: true, failed }
+    }
+
+    fn rings(&self) -> Option<Vec<Arc<Ring>>> {
+        let running = self.running.lock().unwrap();
+        Some(
+            running
+                .as_ref()?
+                .sources
+                .iter()
+                .filter_map(Source::ring)
+                .cloned()
+                .collect(),
+        )
     }
 
     /// The last seconds, the sources mixed, aligned at their end; None while off
     pub fn take(&self) -> Option<Vec<Frame>> {
-        let rings = self.running.lock().unwrap().as_ref()?.rings.clone();
+        let rings = self.rings()?;
         let now = Instant::now();
         let mut recordings: Vec<Vec<Frame>> = rings.iter().map(|ring| ring.take(now)).collect();
         let length = recordings.iter().map(Vec::len).max().unwrap_or(0);
@@ -322,12 +410,8 @@ impl Replay {
 
     /// The last seconds' overview, the sources together, 0 to 1
     pub fn peaks(&self, count: usize) -> Vec<f32> {
-        let running = self.running.lock().unwrap();
-        let Some(running) = running.as_ref() else {
-            return Vec::new();
-        };
         let mut peaks = vec![0.0f32; count];
-        for ring in &running.rings {
+        for ring in self.rings().unwrap_or_default() {
             for (into, peak) in peaks.iter_mut().zip(ring.peaks(count)) {
                 *into = into.max(peak);
             }
@@ -335,75 +419,79 @@ impl Replay {
         peaks
     }
 
-    /// Opens the sources again if the system's default device changed under them, or one of them stopped
+    /// Opens again each source whose device changed under it, that stopped, or that was refused a while ago
     fn refresh(&self, app: &AppHandle) {
-        let wanted = {
+        let now = Instant::now();
+        let (wanted, kinds): (Wanted, Vec<Kind>) = {
             let running = self.running.lock().unwrap();
             let Some(running) = running.as_ref() else { return };
-            let lost = running
-                .rings
+            let kinds = running
+                .sources
                 .iter()
-                .any(|ring| ring.data.lock().unwrap().failed.is_some());
-            let moved = running
-                .opened
-                .iter()
-                .any(|(kind, opened)| *opened != default_device(*kind));
-            if !lost && !moved && running.refused.is_empty() {
-                return;
-            }
-            running.wanted.clone()
+                .filter(|source| source.needs_opening(now))
+                .map(|source| source.kind)
+                .collect();
+            (running.wanted.clone(), kinds)
         };
-        let restarted = start(&wanted);
-        let mut running = self.running.lock().unwrap();
-        // Turned off or changed meanwhile
-        if running.as_ref().is_some_and(|running| running.wanted == wanted) {
-            *running = Some(restarted);
-            drop(running);
-            show(app);
+        if kinds.is_empty() {
+            return;
         }
+        let opened: Vec<Source> = kinds.into_iter().map(|kind| open(&wanted, kind, now)).collect();
+        {
+            let mut running = self.running.lock().unwrap();
+            // Turned off or changed meanwhile
+            let Some(running) = running.as_mut().filter(|running| running.wanted == wanted) else {
+                return;
+            };
+            for source in opened {
+                if let Some(slot) = running.sources.iter_mut().find(|old| old.kind == source.kind) {
+                    *slot = source;
+                }
+            }
+        }
+        show(app);
     }
 }
 
 fn start(wanted: &Wanted) -> Running {
-    let host = cpal::default_host();
-    let mut streams = Vec::new();
-    let mut rings = Vec::new();
-    let mut opened = Vec::new();
-    let mut refused = Vec::new();
-    for kind in wanted.sources.kinds() {
-        let picked = match kind {
-            Kind::Microphone => wanted.microphone.as_deref(),
-            Kind::Computer => wanted.output.as_deref(),
-        };
-        let started = recorder::open(&host, kind, picked).and_then(|(device, config)| {
-            let ring = Arc::new(Ring::new(
-                kind,
-                config.sample_rate(),
-                usize::from(config.channels()).max(1),
-                wanted.seconds,
-            ));
-            recorder::stream(&device, &config, &ring).map(|stream| (stream, ring))
-        });
-        match started {
-            Ok((stream, ring)) => {
-                streams.push(stream);
-                rings.push(ring);
-                if picked.is_none() {
-                    opened.push((kind, default_device(kind)));
-                }
-            }
-            Err(reason) => {
-                crate::errors::log(format!("the replay cannot keep {kind:?}: {reason}"));
-                refused.push((kind, reason));
-            }
-        }
-    }
+    let now = Instant::now();
     Running {
         wanted: wanted.clone(),
-        _streams: streams,
-        rings,
-        opened,
-        refused,
+        sources: wanted
+            .sources
+            .kinds()
+            .into_iter()
+            .map(|kind| open(wanted, kind, now))
+            .collect(),
+    }
+}
+
+fn open(wanted: &Wanted, kind: Kind, now: Instant) -> Source {
+    let picked = match kind {
+        Kind::Microphone => wanted.microphone.as_deref(),
+        Kind::Computer => wanted.output.as_deref(),
+    };
+    let host = cpal::default_host();
+    let started = recorder::open(&host, kind, picked).and_then(|(device, config)| {
+        let ring = Arc::new(Ring::new(
+            config.sample_rate(),
+            usize::from(config.channels()).max(1),
+            wanted.seconds,
+        ));
+        let stream = recorder::stream(&device, &config, &ring)?;
+        Ok(Started {
+            _stream: stream,
+            ring,
+            default: picked.is_none().then(|| default_device(kind)),
+        })
+    });
+    if let Err(reason) = &started {
+        crate::errors::log(format!("the replay cannot keep {kind:?}: {reason}"));
+    }
+    Source {
+        kind,
+        started,
+        retry: now + RETRY_AFTER,
     }
 }
 
@@ -453,7 +541,7 @@ mod tests {
 
     #[test]
     fn keeps_only_its_last_seconds() {
-        let ring = Ring::new(Kind::Microphone, 4, 1, 2);
+        let ring = Ring::new(4, 1, 2);
         ring.heard(&[0.1f32, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]);
         let data = ring.data.lock().unwrap();
         assert_eq!(data.samples.len(), 8, "two seconds of four samples");
@@ -466,7 +554,7 @@ mod tests {
 
     #[test]
     fn keeps_stereo_from_surround_and_mono_as_it_is() {
-        let ring = Ring::new(Kind::Computer, 10, 6, 1);
+        let ring = Ring::new(10, 6, 1);
         ring.heard(&[0.1f32, 0.2, 0.0, 0.0, 0.0, 0.0]);
         assert_eq!(ring.data.lock().unwrap().samples.len(), 2);
         assert_eq!(ring.kept_channels(), 2);
@@ -474,7 +562,7 @@ mod tests {
 
     #[test]
     fn puts_back_the_silence_a_quiet_loopback_skipped() {
-        let ring = Ring::new(Kind::Computer, 1000, 2, 5);
+        let ring = Ring::new(1000, 2, 5);
         ring.data.lock().unwrap().since = Instant::now() - Duration::from_secs(1);
         ring.heard(&[0.5f32; 20]);
         let data = ring.data.lock().unwrap();
@@ -483,8 +571,24 @@ mod tests {
     }
 
     #[test]
+    fn a_device_slower_than_the_system_clock_gets_no_silence_put_in() {
+        let ring = Ring::new(1000, 1, 5);
+        let start = Instant::now();
+        let mut data = ring.data.lock().unwrap();
+        data.since = start;
+        // Ten samples every 10.1 ms, for 20 s: 0.2 s behind the system's clock by the end
+        for step in 1..=2000u64 {
+            ring.put_back_silence(&mut data, start + Duration::from_micros(step * 10_100), 10);
+            for _ in 0..10 {
+                ring.push(&mut data, 0.5);
+            }
+        }
+        assert!(data.samples.iter().all(|sample| *sample != 0));
+    }
+
+    #[test]
     fn its_overview_ends_now() {
-        let ring = Ring::new(Kind::Microphone, 4, 1, 2);
+        let ring = Ring::new(4, 1, 2);
         ring.heard(&[0.5f32, 0.5]);
         let peaks = ring.peaks(4);
         assert_eq!(peaks[0], 0.0, "not filled yet on the left");

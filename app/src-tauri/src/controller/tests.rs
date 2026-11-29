@@ -3916,11 +3916,11 @@ fn a_tap_on_an_empty_pad_records_nothing() {
     let pressed = press(&mut controller, 5, true, now);
     assert_eq!(
         pad_recordings(&pressed),
-        [&PadRecording::Start { take: 1 }],
+        [&PadRecording::Start],
         "the first word is kept"
     );
     let released = press(&mut controller, 5, false, now + Duration::from_millis(300));
-    assert_eq!(pad_recordings(&released), [&PadRecording::Cancel { take: 1 }]);
+    assert_eq!(pad_recordings(&released), [&PadRecording::Cancel]);
     assert!(controller.pad_saving.is_none());
 }
 
@@ -3953,7 +3953,7 @@ fn holding_an_empty_pad_records_and_letting_go_saves_it_there() {
         page: "mine".into(),
         pad: 5,
     };
-    assert_eq!(pad_recordings(&released), [&PadRecording::Finish { take: 1, place }]);
+    assert_eq!(pad_recordings(&released), [&PadRecording::Finish { place }]);
     assert_eq!(controller.pad_led(5, recording).color, AMBER, "while it is saved");
 
     let placed = crate::own_sounds::pad::PadOutcome::Placed { seconds: 3.2, pad: 5 };

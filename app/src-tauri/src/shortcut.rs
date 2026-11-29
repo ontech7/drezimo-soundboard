@@ -1,5 +1,7 @@
 //! The keys that save an instant replay from any program, registered with the system while the replay and its
 //! shortcut are on. The window picks them by the keys' codes, so they do not depend on the keyboard's layout.
+//!
+//! Registering waits for the main thread, where the shortcuts' handler runs too: the lock is never held meanwhile.
 
 use crate::own_sounds::replay::ReplaySettings;
 use serde::Serialize;
@@ -11,7 +13,15 @@ const MAX_KEYS: usize = 3;
 
 /// The shortcut registered, or why the one wanted could not be
 #[derive(Default)]
-pub struct Registered(Mutex<(Option<Shortcut>, Option<String>)>);
+pub struct Registered(Mutex<Current>);
+
+#[derive(Default)]
+struct Current {
+    shortcut: Option<Shortcut>,
+    refused: bool,
+    /// The window is taking new keys: none is registered meanwhile
+    held: bool,
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,42 +88,47 @@ fn wanted(settings: &ReplaySettings) -> Option<Shortcut> {
         .flatten()
 }
 
-/// Registers the shortcut the settings want in place of the one before, if any
+/// Registers the shortcut the settings want in place of the one before, if any, unless the window is taking new keys
 pub fn apply(app: &AppHandle, settings: &ReplaySettings) {
-    let wanted = wanted(settings);
-    let registered = app.state::<Registered>();
-    let mut current = registered.0.lock().unwrap();
-    if current.0 == wanted && current.1.is_none() {
-        return;
-    }
-    if let Some(old) = current.0.take() {
+    let state = app.state::<Registered>();
+    let wanted = wanted(settings).filter(|_| !state.0.lock().unwrap().held);
+    let old = {
+        let mut current = state.0.lock().unwrap();
+        if current.shortcut == wanted && !current.refused {
+            return;
+        }
+        current.refused = false;
+        current.shortcut.take()
+    };
+    if let Some(old) = old {
         let _ = app.global_shortcut().unregister(old);
     }
-    current.1 = None;
-    if let Some(shortcut) = wanted {
-        match app.global_shortcut().register(shortcut) {
-            Ok(()) => current.0 = Some(shortcut),
-            Err(error) => {
-                crate::errors::log(format!("cannot register the replay's shortcut: {error}"));
-                current.1 = Some(error.to_string());
-            }
-        }
+    let mut refused = false;
+    if let Some(shortcut) = wanted
+        && let Err(error) = app.global_shortcut().register(shortcut)
+    {
+        crate::errors::log(format!("cannot register the replay's shortcut: {error}"));
+        refused = true;
     }
-    let view = view(&current);
-    drop(current);
+    let view = {
+        let mut current = state.0.lock().unwrap();
+        current.shortcut = wanted.filter(|_| !refused);
+        current.refused = refused;
+        view(&current)
+    };
     let _ = app.emit("shortcut", view);
 }
 
-fn view(current: &(Option<Shortcut>, Option<String>)) -> ShortcutView {
+fn view(current: &Current) -> ShortcutView {
     ShortcutView {
-        registered: current.0.is_some(),
-        taken: current.1.is_some(),
+        registered: current.shortcut.is_some(),
+        taken: current.refused,
     }
 }
 
 /// The system's shortcuts go to the replay
 pub fn handle(app: &AppHandle, shortcut: &Shortcut, state: ShortcutState) {
-    let ours = app.state::<Registered>().0.lock().unwrap().0 == Some(*shortcut);
+    let ours = app.state::<Registered>().0.lock().unwrap().shortcut == Some(*shortcut);
     if ours && state == ShortcutState::Pressed {
         crate::device::save_replay(app);
     }
@@ -127,24 +142,15 @@ pub fn shortcut_state(registered: tauri::State<Registered>) -> ShortcutView {
 /// While the window takes new keys, the ones registered let them through, and save no replay
 #[tauri::command]
 pub fn hold_shortcut(app: AppHandle, held: bool) {
-    if held {
-        let registered = app.state::<Registered>();
-        let mut current = registered.0.lock().unwrap();
-        if let Some(old) = current.0.take() {
-            let _ = app.global_shortcut().unregister(old);
-        }
-        current.1 = None;
-    } else {
-        apply(&app, &app.state::<crate::settings::SettingsState>().get().replay);
-    }
+    app.state::<Registered>().0.lock().unwrap().held = held;
+    apply(&app, &app.state::<crate::settings::SettingsState>().get().replay);
 }
 
 /// Whether the window may pick these keys: "invalid", or "taken" by another program
 #[tauri::command]
 pub fn try_shortcut(app: AppHandle, keys: String) -> Result<(), String> {
     let shortcut = parse(&keys).ok_or("invalid")?;
-    let registered = app.state::<Registered>();
-    if registered.0.lock().unwrap().0 == Some(shortcut) {
+    if app.state::<Registered>().0.lock().unwrap().shortcut == Some(shortcut) {
         return Ok(());
     }
     app.global_shortcut().register(shortcut).map_err(|_| "taken")?;

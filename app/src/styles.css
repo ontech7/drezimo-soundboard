@@ -6156,3 +6156,21 @@ button.wheel-label {
 .editor-note {
   margin: -4px 0 0;
 }
+
+/* An empty pad of one's own page, which records while held: a faint ring on hover says it can */
+.pad.records {
+  cursor: pointer;
+}
+
+.pad.records:hover::after,
+.pad.records:focus-visible::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgb(255 95 109 / 55%);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  content: "";
+}

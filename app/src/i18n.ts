@@ -135,6 +135,7 @@ const ENGLISH = {
     "On your own pages, hold an empty pad and talk: let go and the sound is saved, sent to Voicemod and put on that pad. A tap does nothing.",
   recordOnPadsRow: "Hold an empty pad to record",
   recordOnPadsWhat: "What it records",
+  holdToRecord: "Hold to record a sound here",
   boardTabs: { pad: "Pads", knob: "Knob", wheel: "Action wheel", pages: "Pages", leds: "LEDs and display" },
   overlayTabs: { sounds: "Page sounds", display: "Drezimo's display", style: "Style" },
   styleMeter: {
@@ -1256,6 +1257,7 @@ const ITALIAN: Texts = {
     "Sulle tue pagine tieni premuto un pad vuoto e parla: quando lo lasci il suono viene salvato, mandato a Voicemod e messo su quel pad. Un tocco non fa niente.",
   recordOnPadsRow: "Tieni premuto un pad vuoto per registrare",
   recordOnPadsWhat: "Cosa registra",
+  holdToRecord: "Tieni premuto per registrare un suono qui",
   boardTabs: { pad: "Pad", knob: "Manopola", wheel: "Ruota delle azioni", pages: "Pagine", leds: "LED e display" },
   overlayTabs: { sounds: "Suoni della pagina", display: "Display di Drezimo", style: "Stile" },
   styleMeter: {

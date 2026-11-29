@@ -249,16 +249,22 @@ function ShortcutDialog(props: { current: string; onClose: () => void; onPick: (
   const [picked, setPicked] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
 
-  // The keys registered now would save a replay instead of reaching the dialog
+  // The keys registered now would save a replay instead of reaching the dialog. A window closed meanwhile closes it.
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
   useEffect(() => {
     invoke("hold_shortcut", { held: true }).catch(() => {});
+    const closed = listen("window-closed", () => close.current());
     return () => {
       invoke("hold_shortcut", { held: false }).catch(() => {});
+      closed.then((stop) => stop()).catch(() => {});
     };
   }, []);
 
   const keyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && held.length === 0) return;
+    // Escape alone closes the dialog, as anywhere
+    const alone = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
+    if (event.key === "Escape" && alone) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat) return;
