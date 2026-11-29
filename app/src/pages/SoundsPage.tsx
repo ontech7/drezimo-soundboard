@@ -23,9 +23,9 @@ type View =
   | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string; imported?: { cutShort: boolean } };
 
 /** What the open dialog offers; a file dropped is tried whatever its name */
-const IMPORTED = ["mp3", "wav", "ogg", "oga", "flac", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm", "aiff"];
+const IMPORTED = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm", "aiff"];
 /** Past this, a file dropped is read through the open dialog instead, so it never sits whole in the window */
-const MAX_DROPPED = 500_000_000;
+const MAX_DROPPED = 200_000_000;
 
 interface Imported {
   seconds: number;
@@ -152,10 +152,12 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       .finally(() => setImporting(false));
   };
 
-  // Files from outside, dropped anywhere on the page; the window turns any other drop away
+  // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
+  const forUs = (event: DragEvent) =>
+    event.dataTransfer.types.includes("Files") && !(event.target as Element).closest?.("dialog, [role=dialog]");
   const dropZone = {
     onDragOver: (event: DragEvent) => {
-      if (!event.dataTransfer.types.includes("Files")) return;
+      if (!forUs(event)) return;
       event.preventDefault();
       event.stopPropagation();
       event.dataTransfer.dropEffect = importing ? "none" : "copy";
@@ -165,7 +167,7 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
     },
     onDrop: (event: DragEvent) => {
-      if (!event.dataTransfer.types.includes("Files")) return;
+      if (!forUs(event)) return;
       event.preventDefault();
       event.stopPropagation();
       setDropping(false);

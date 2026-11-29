@@ -44,7 +44,7 @@ md5 = "0.8"
 # The Sounds page records the microphone and what the computer plays
 cpal = "0.18.2"
 # Sounds imported from music and video files
-symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "mkv", "alac", "adpcm"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "mkv", "alac", "adpcm", "aiff"] }
 # Packs of sounds, shared as zip files
 zip = { version = "9.9.0", default-features = false }
 

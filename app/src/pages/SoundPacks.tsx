@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTexts } from "../i18n";
 import type { OwnSound } from "../ownSounds";
 import { Dialog } from "./PadPicker";
@@ -11,6 +11,8 @@ const NAMES_SHOWN = 6;
 
 /** What a pack has, before it is imported (src-tauri/src/own_sounds/pack.rs) */
 export interface PackSummary {
+  /** The pack opened, to import or close that one and no other */
+  token: number;
   names: string[];
   /** Already among the user's sounds: left out */
   already: string[];
@@ -97,20 +99,26 @@ export function ImportPackDialog(props: {
   const adding = names.filter((name) => !already.includes(name));
   const shown = adding.slice(0, NAMES_SHOWN);
 
-  const close = () => {
-    invoke("close_pack").catch(() => {});
-    props.onClose();
-  };
+  // Closed any way but by importing it, the pack read goes
+  const imported = useRef(false);
+  const { token } = props.summary;
+  useEffect(
+    () => () => {
+      if (!imported.current) invoke("close_pack", { token }).catch(() => {});
+    },
+    [token]
+  );
 
   const importPack = () => {
     setBusy(true);
-    invoke<number>("import_pack", { sendThem })
+    imported.current = true;
+    invoke<number>("import_pack", { token, sendThem })
       .then((count) => props.onDone(count))
       .catch(() => props.onDone(null));
   };
 
   return (
-    <Dialog label={texts.importTitle} title={texts.importTitle} className="compact pack-dialog" onClose={close}>
+    <Dialog label={texts.importTitle} title={texts.importTitle} className="compact pack-dialog" onClose={props.onClose}>
       <div className="dialog-body">
         {adding.length > 0 ? (
           <>
@@ -138,7 +146,7 @@ export function ImportPackDialog(props: {
       </div>
       <footer>
         <p />
-        <button type="button" className="button secondary" onClick={close}>
+        <button type="button" className="button secondary" onClick={props.onClose}>
           {adding.length > 0 ? texts.cancel : texts.close}
         </button>
         {adding.length > 0 && (

@@ -855,6 +855,7 @@ const ENGLISH = {
       notImported: "The pack couldn't be imported.",
       reasons: {
         notAPack: "This file isn't a pack of Drezimo sounds, or it's damaged.",
+        tooBig: "This pack is too big to open.",
         newer: "This pack comes from a newer Drezimo Soundboard: update the app to import it.",
       } as Record<string, string>,
     },
@@ -862,7 +863,7 @@ const ENGLISH = {
       menu: "Colour and picture…",
       title: "Colour and picture",
       colour: "Colour",
-      colourText: "The pads it goes on light up in it, unless a pad has its own.",
+      colourText: "The pads you put it on from here light up in it, and follow when you change it, unless a pad has its own.",
       picture: "Picture",
       choose: "Choose a picture",
       change: "Change the picture",
@@ -2024,6 +2025,7 @@ const ITALIAN: Texts = {
       notImported: "Il pacchetto non si è potuto importare.",
       reasons: {
         notAPack: "Questo file non è un pacchetto di suoni Drezimo, o è rovinato.",
+        tooBig: "Questo pacchetto è troppo grande da aprire.",
         newer: "Questo pacchetto viene da un Drezimo Soundboard più nuovo: aggiorna l'app per importarlo.",
       } as Record<string, string>,
     },
@@ -2031,7 +2033,8 @@ const ITALIAN: Texts = {
       menu: "Colore e immagine…",
       title: "Colore e immagine",
       colour: "Colore",
-      colourText: "I pad su cui va si accendono di questo colore, se il pad non ne ha uno suo.",
+      colourText:
+        "I pad su cui lo metti da qui si accendono di questo colore, e lo seguono quando lo cambi, se il pad non ne ha uno suo.",
       picture: "Immagine",
       choose: "Scegli un'immagine",
       change: "Cambia l'immagine",

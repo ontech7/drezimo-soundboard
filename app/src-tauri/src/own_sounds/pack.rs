@@ -3,8 +3,10 @@
 //! shrink.
 
 use super::audio::{self, Cut};
+use super::recorder;
 use super::{Origin, OwnSound, OwnSoundsState};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
@@ -22,6 +24,9 @@ const MAX_FILE: u64 = 120_000_000;
 // Why a pack cannot be opened, as the window words them
 pub const NOT_A_PACK: &str = "notAPack";
 pub const NEWER: &str = "newer";
+pub const TOO_BIG: &str = "tooBig";
+/// A pack read at once: a hundred long recordings, with room to spare
+pub const MAX_PACK: u64 = 1_500_000_000;
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Manifest {
@@ -69,11 +74,21 @@ pub fn write(app: &AppHandle, ids: &[String], path: &Path) -> Result<usize, Stri
     if sounds.is_empty() {
         return Err("no sounds".into());
     }
+    let written = path.with_extension(format!("{EXTENSION}.new"));
+    // A pack half written goes
+    write_to(app, &sounds, &written)
+        .and_then(|()| fs::rename(&written, path).map_err(|error| crate::errors::in_english(&error)))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&written);
+        })?;
+    Ok(sounds.len())
+}
+
+fn write_to(app: &AppHandle, sounds: &[OwnSound], written: &Path) -> Result<(), String> {
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Stored)
         .large_file(true);
-    let written = path.with_extension(format!("{EXTENSION}.new"));
-    let file = fs::File::create(&written).map_err(|error| crate::errors::in_english(&error))?;
+    let file = fs::File::create(written).map_err(|error| crate::errors::in_english(&error))?;
     let mut zip = ZipWriter::new(file);
     let mut entries = Vec::new();
     for (index, sound) in sounds.iter().enumerate() {
@@ -112,27 +127,32 @@ pub fn write(app: &AppHandle, ids: &[String], path: &Path) -> Result<usize, Stri
     zip.write_all(&text)
         .map_err(|error| crate::errors::in_english(&error))?;
     zip.finish().map_err(|error| error.to_string())?;
-    fs::rename(&written, path).map_err(|error| crate::errors::in_english(&error))?;
-    Ok(sounds.len())
+    Ok(())
 }
 
 pub fn read(bytes: Vec<u8>) -> Result<Pack, &'static str> {
+    // Nothing read out of it can add up to more than the pack itself: its files go in as they are
+    let mut room = bytes.len() as u64;
     let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| NOT_A_PACK)?;
-    let manifest: Manifest =
-        serde_json::from_slice(&take(&mut zip, MANIFEST).ok_or(NOT_A_PACK)?).map_err(|_| NOT_A_PACK)?;
+    let mut used = HashSet::new();
+    let manifest = take(&mut zip, MANIFEST, &mut room, &mut used).ok_or(NOT_A_PACK)?;
+    let manifest: Manifest = serde_json::from_slice(&manifest).map_err(|_| NOT_A_PACK)?;
     if manifest.version > VERSION {
         return Err(NEWER);
     }
+    let longest = recorder::MAX_LENGTH.as_secs_f32() + 1.0;
     let mut sounds = Vec::new();
     for entry in manifest.sounds.into_iter().take(MAX_SOUNDS) {
-        // A sound whose recording is missing or damaged is left out, not the pack
-        let Some(wav) = take(&mut zip, &entry.file).filter(|wav| audio::read_wav(wav).is_ok()) else {
+        // A sound whose recording is missing, damaged or too long is left out, not the pack
+        let Some(wav) = take(&mut zip, &entry.file, &mut room, &mut used)
+            .filter(|wav| audio::read_wav(wav).is_ok_and(|frames| audio::seconds(&frames) <= longest))
+        else {
             continue;
         };
         let png = entry
             .picture
             .as_deref()
-            .and_then(|picture| take(&mut zip, picture))
+            .and_then(|picture| take(&mut zip, picture, &mut room, &mut used))
             .filter(|png| png.starts_with(b"\x89PNG"));
         let name: String = entry.name.trim().chars().take(super::MAX_NAME).collect();
         sounds.push(Packed {
@@ -149,13 +169,24 @@ pub fn read(bytes: Vec<u8>) -> Result<Pack, &'static str> {
     Ok(Pack { sounds })
 }
 
-fn take(zip: &mut ZipArchive<Cursor<Vec<u8>>>, name: &str) -> Option<Vec<u8>> {
-    let file = zip.by_name(name).ok()?;
-    if file.size() > MAX_FILE {
+/// A file of the pack, each read once, while there is room
+fn take(
+    zip: &mut ZipArchive<Cursor<Vec<u8>>>,
+    name: &str,
+    room: &mut u64,
+    used: &mut HashSet<String>,
+) -> Option<Vec<u8>> {
+    if !used.insert(name.to_string()) {
         return None;
     }
-    let mut bytes = Vec::with_capacity(file.size() as usize);
-    file.take(MAX_FILE).read_to_end(&mut bytes).ok()?;
+    let file = zip.by_name(name).ok()?;
+    let size = file.size();
+    if size > MAX_FILE || size > *room {
+        return None;
+    }
+    *room -= size;
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.take(size).read_to_end(&mut bytes).ok()?;
     Some(bytes)
 }
 
@@ -188,6 +219,16 @@ impl Pack {
                 start: sound.cut.start.clamp(0.0, length),
                 end: sound.cut.end.clamp(0.0, length),
                 ..sound.cut
+            };
+            // A cut that leaves nothing keeps the whole recording, to cut again
+            let cut = if cut.end - cut.start < 0.05 {
+                Cut {
+                    start: 0.0,
+                    end: length,
+                    ..cut
+                }
+            } else {
+                cut
             };
             match super::add_sound(app, &frames, sound.name, cut, Origin::Recorded) {
                 Ok(id) => {
@@ -272,6 +313,35 @@ mod tests {
         assert_eq!(pack.sounds.len(), 1);
         assert_eq!(pack.sounds[0].name, "Horn");
         assert_eq!(pack.sounds[0].colour, Some([255, 0, 0]));
+        assert!(pack.sounds[0].png.is_none());
+    }
+
+    #[test]
+    fn a_file_named_again_and_again_is_read_once() {
+        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file("1.wav", options).unwrap();
+        zip.write_all(&audio::wav(&vec![[0.25, -0.25]; 4800])).unwrap();
+        let entry = |name: &str| Entry {
+            file: "1.wav".into(),
+            name: name.into(),
+            cut: Cut {
+                start: 0.0,
+                end: 0.1,
+                fade: false,
+                even: false,
+            },
+            colour: None,
+            picture: Some("1.wav".into()),
+        };
+        let manifest = Manifest {
+            version: VERSION,
+            sounds: (0..300).map(|index| entry(&index.to_string())).collect(),
+        };
+        zip.start_file(MANIFEST, options).unwrap();
+        zip.write_all(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let pack = read(zip.finish().unwrap().into_inner()).unwrap();
+        assert_eq!(pack.sounds.len(), 1);
         assert!(pack.sounds[0].png.is_none());
     }
 

@@ -77,6 +77,13 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
   const suggested = (kind: Kind) => deviceList(kind).find((device) => device.suggested)?.id ?? null;
   // Voicemod's own microphone carries the voice as the others hear it
   const voicemodMicrophone = deviceList("microphone").find((device) => /voicemod/i.test(device.name))?.id ?? null;
+  // Only with another microphone to go back to; the one picked before comes back
+  const otherMicrophone = deviceList("microphone").some((device) => !/voicemod/i.test(device.name));
+  const microphoneBefore = useRef<string | null>(null);
+  const withVoice = (on: boolean) => {
+    if (on) microphoneBefore.current = choices.microphone;
+    choose({ ...choices, microphone: on ? voicemodMicrophone : microphoneBefore.current });
+  };
 
   const choose = (next: RecorderChoices) => {
     setChoices(next);
@@ -285,13 +292,13 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
                   title={`${percent}%`}
                   onChange={(event) => setLevel(kind, Number(event.target.value))}
                 />
-                {kind === "microphone" && voicemodMicrophone && (
+                {kind === "microphone" && voicemodMicrophone && otherMicrophone && (
                   <label className="check-row recorder-voice">
                     <input
                       type="checkbox"
                       checked={effects}
                       disabled={recording || busy}
-                      onChange={(event) => choose({ ...choices, microphone: event.target.checked ? voicemodMicrophone : null })}
+                      onChange={(event) => withVoice(event.target.checked)}
                     />
                     <span>{texts.withVoice}</span>
                   </label>

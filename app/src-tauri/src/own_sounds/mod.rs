@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -161,7 +162,7 @@ pub struct OwnSoundsState {
     recorder: Recorder,
     pad: pad::PadRecorder,
     /// A pack opened, until imported or closed
-    pack: Mutex<Option<pack::Pack>>,
+    pack: Mutex<Option<(u64, pack::Pack)>>,
     open: Mutex<Option<Opened>>,
     /// The soundboard made for the sounds, and when: one at a time, and Voicemod's list takes a moment to have it
     made: tokio::sync::Mutex<Option<(String, Instant)>>,
@@ -933,11 +934,29 @@ pub async fn delete_own_sound(app: AppHandle, id: String, from_voicemod: bool) -
 
 #[tauri::command]
 pub fn set_own_sound_colour(app: AppHandle, id: String, colour: Option<[u8; 3]>) -> Result<(), String> {
+    let before = app.state::<OwnSoundsState>().get(&id);
     change(&app, |sounds| {
         if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
             sound.colour = colour;
         }
-    })
+    })?;
+    // Its pads follow, but for one given a colour of its own
+    let Some((old, in_voicemod)) = before.and_then(|sound| Some((sound.colour, sound.voicemod?.id))) else {
+        return Ok(());
+    };
+    let mut pages = app.state::<CustomPagesState>().get();
+    let mut changed = false;
+    for pad in pages.iter_mut().flat_map(|page| page.pads.iter_mut()).flatten() {
+        let plays_it = matches!(&pad.content, Content::Sound { id, .. } if *id == in_voicemod);
+        if plays_it && (pad.colour.is_none() || pad.colour == old) && pad.colour != colour {
+            pad.colour = colour;
+            changed = true;
+        }
+    }
+    if changed {
+        crate::custom_pages::apply(&app, pages)?;
+    }
+    Ok(())
 }
 
 /// A picture for the sound, as a PNG the window made square and small, in the body and its sound in the `id` header;
@@ -982,42 +1001,72 @@ pub async fn export_pack(app: AppHandle, ids: Vec<String>, path: String) -> Resu
     blocking(move || pack::write(&app, &ids, &PathBuf::from(path))).await?
 }
 
+/// A pack opened, by its token: the window imports or closes the one it shows, not one opened after it
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedPack {
+    token: u64,
+    #[serde(flatten)]
+    summary: pack::Summary,
+}
+
 #[tauri::command]
-pub async fn open_pack_file(app: AppHandle, path: String) -> Result<pack::Summary, String> {
-    let bytes = fs::read(&path).map_err(|error| crate::errors::in_english(&error))?;
+pub async fn open_pack_file(app: AppHandle, path: String) -> Result<OpenedPack, String> {
+    let bytes = blocking(move || {
+        let size = fs::metadata(&path)
+            .map_err(|error| crate::errors::in_english(&error))?
+            .len();
+        if size > pack::MAX_PACK {
+            return Err(pack::TOO_BIG.to_string());
+        }
+        fs::read(&path).map_err(|error| crate::errors::in_english(&error))
+    })
+    .await??;
     open_pack(app, bytes).await
 }
 
 /// A pack dropped on the window, its bytes as the body
 #[tauri::command]
-pub async fn open_pack_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<pack::Summary, String> {
+pub async fn open_pack_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<OpenedPack, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(pack::NOT_A_PACK.into());
     };
     open_pack(app, bytes.clone()).await
 }
 
-/// Reads a pack and keeps it for `import_pack`: what it has
-async fn open_pack(app: AppHandle, bytes: Vec<u8>) -> Result<pack::Summary, String> {
+/// Reads a pack and keeps it for `import_pack`, in place of one opened before: what it has
+async fn open_pack(app: AppHandle, bytes: Vec<u8>) -> Result<OpenedPack, String> {
+    static OPENED: AtomicU64 = AtomicU64::new(0);
+    let token = OPENED.fetch_add(1, Ordering::SeqCst) + 1;
     blocking(move || {
         let read = pack::read(bytes).map_err(String::from)?;
         let summary = read.summary(&app);
-        *app.state::<OwnSoundsState>().pack.lock().unwrap() = Some(read);
-        Ok(summary)
+        *app.state::<OwnSoundsState>().pack.lock().unwrap() = Some((token, read));
+        Ok(OpenedPack { token, summary })
     })
     .await?
 }
 
-/// Adds the pack opened last, and sends its sounds to Voicemod if asked: how many were added
+/// The pack `token`, out of the state, if it is still the one kept
+fn take_pack(app: &AppHandle, token: u64) -> Option<pack::Pack> {
+    let state = app.state::<OwnSoundsState>();
+    let mut kept = state.pack.lock().unwrap();
+    match kept.take() {
+        Some((kept_token, opened)) if kept_token == token => Some(opened),
+        other => {
+            *kept = other;
+            None
+        }
+    }
+}
+
+/// Adds a pack opened, and sends its sounds to Voicemod if asked: how many were added
 #[tauri::command]
-pub async fn import_pack(app: AppHandle, send_them: bool) -> Result<usize, String> {
+pub async fn import_pack(app: AppHandle, token: u64, send_them: bool) -> Result<usize, String> {
     let adding = app.clone();
-    let added = blocking(move || {
-        let opened = adding.state::<OwnSoundsState>().pack.lock().unwrap().take();
-        opened.map(|opened| opened.import(&adding))
-    })
-    .await?
-    .ok_or(pack::NOT_A_PACK)?;
+    let added = blocking(move || take_pack(&adding, token).map(|opened| opened.import(&adding)))
+        .await?
+        .ok_or(pack::NOT_A_PACK)?;
     let count = added.len();
     if send_them {
         tauri::async_runtime::spawn(async move {
@@ -1030,8 +1079,8 @@ pub async fn import_pack(app: AppHandle, send_them: bool) -> Result<usize, Strin
 }
 
 #[tauri::command]
-pub fn close_pack(state: State<OwnSoundsState>) {
-    state.pack.lock().unwrap().take();
+pub fn close_pack(app: AppHandle, token: u64) {
+    take_pack(&app, token);
 }
 
 /// A sound's picture, for the window's pad-image://localhost/own/<id>/<checksum>
