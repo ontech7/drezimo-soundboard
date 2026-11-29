@@ -819,6 +819,9 @@ const ENGLISH = {
   },
   sounds: {
     intro: "The sounds you made. Those in Voicemod can go on the pads.",
+    tabs: { sounds: "Your sounds", replay: "Instant replay" },
+    savedReplays: "Saved replays",
+    noReplays: "The replays you save show up here, to cut and put on a pad.",
     newSound: "New sound",
     empty: "No sounds yet",
     emptyText: "Record what your computer plays, your microphone or both, cut out the part you want and it's ready for a pad.",
@@ -1915,6 +1918,9 @@ const ITALIAN: Texts = {
   },
   sounds: {
     intro: "I suoni che hai creato. Quelli in Voicemod si possono mettere sui pad.",
+    tabs: { sounds: "I tuoi suoni", replay: "Replay istantaneo" },
+    savedReplays: "Replay salvati",
+    noReplays: "I replay che salvi compaiono qui, da tagliare e mettere su un pad.",
     newSound: "Nuovo suono",
     empty: "Ancora nessun suono",
     emptyText: "Registra l'audio del computer, il microfono o entrambi, ritaglia il pezzo che vuoi ed è pronto per un pad.",

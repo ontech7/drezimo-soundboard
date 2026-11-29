@@ -9,6 +9,7 @@ import { DotsIcon, EditIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
 import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
 import { useSettings } from "../settings";
 import type { Status } from "../status";
+import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
 import { ReplayCard } from "./ReplayCard";
 import { SoundEditor } from "./SoundEditor";
@@ -16,9 +17,20 @@ import { SoundRecorder } from "./SoundRecorder";
 
 type View = { kind: "list" } | { kind: "record" } | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string };
 
+export type SoundsTab = "sounds" | "replay";
+const TABS: SoundsTab[] = ["sounds", "replay"];
+
 const TOAST_TIME = 4000;
 
-export function SoundsPage({ status, onOpenBoard }: { status: Status; onOpenBoard: () => void }) {
+interface Props {
+  status: Status;
+  /** Kept by the window, so the page opens again on it */
+  tab: SoundsTab;
+  onTab: (tab: SoundsTab) => void;
+  onOpenBoard: () => void;
+}
+
+export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
@@ -106,6 +118,29 @@ export function SoundsPage({ status, onOpenBoard }: { status: Status; onOpenBoar
 
   const placingSound = sounds?.find((sound) => sound.id === placing && sound.voicemod);
   const deletingSound = sounds?.find((sound) => sound.id === deleting);
+  const mine = sounds?.filter((sound) => sound.origin !== "replay") ?? null;
+  const replays = sounds?.filter((sound) => sound.origin === "replay") ?? null;
+  const freshReplays = replays?.filter((sound) => sound.fresh).length ?? 0;
+
+  const list = (shown: OwnSound[]) => (
+    <ul className="own-sounds">
+      {shown.map((sound) => (
+        <SoundRow
+          key={sound.id}
+          sound={sound}
+          library={library}
+          pages={pages ?? []}
+          onEdit={() => {
+            if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
+            setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
+          }}
+          onPlace={() => setPlacing(sound.id)}
+          onDelete={() => setDeleting(sound.id)}
+          onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
+        />
+      ))}
+    </ul>
+  );
 
   return (
     <div className="sounds-view">
@@ -114,7 +149,7 @@ export function SoundsPage({ status, onOpenBoard }: { status: Status; onOpenBoar
           <h1>{all.nav.sounds}</h1>
           <p className="muted">{texts.intro}</p>
         </div>
-        {sounds && sounds.length > 0 && (
+        {tab === "sounds" && mine && mine.length > 0 && (
           <div className="page-tools">
             <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
               <PlusIcon />
@@ -124,36 +159,34 @@ export function SoundsPage({ status, onOpenBoard }: { status: Status; onOpenBoar
         )}
       </header>
 
-      {settings && <ReplayCard settings={settings} onOpenBoard={onOpenBoard} />}
-
-      {sounds && sounds.length === 0 && (
-        <section className="card sounds-empty">
-          <p className="status-title">{texts.empty}</p>
-          <p className="muted">{texts.emptyText}</p>
-          <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
-            <PlusIcon />
-            {texts.newSound}
-          </button>
-        </section>
-      )}
-
-      <ul className="own-sounds">
-        {sounds?.map((sound) => (
-          <SoundRow
-            key={sound.id}
-            sound={sound}
-            library={library}
-            pages={pages ?? []}
-            onEdit={() => {
-              if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
-              setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
-            }}
-            onPlace={() => setPlacing(sound.id)}
-            onDelete={() => setDeleting(sound.id)}
-            onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
-          />
-        ))}
-      </ul>
+      <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ replay: freshReplays }}>
+        {tab === "sounds" && (
+          <>
+            {mine && mine.length === 0 && (
+              <section className="card sounds-empty">
+                <p className="status-title">{texts.empty}</p>
+                <p className="muted">{texts.emptyText}</p>
+                <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+                  <PlusIcon />
+                  {texts.newSound}
+                </button>
+              </section>
+            )}
+            {mine && list(mine)}
+          </>
+        )}
+        {tab === "replay" && (
+          <>
+            {settings && <ReplayCard settings={settings} onOpenBoard={onOpenBoard} />}
+            {replays && (
+              <section className="saved-replays">
+                <h2>{texts.savedReplays}</h2>
+                {replays.length === 0 ? <p className="muted">{texts.noReplays}</p> : list(replays)}
+              </section>
+            )}
+          </>
+        )}
+      </Tabs>
 
       {placingSound && (
         <PadPlacer

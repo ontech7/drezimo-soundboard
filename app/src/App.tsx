@@ -10,7 +10,7 @@ import { MacrosPage } from "./pages/MacrosPage";
 import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
-import { SoundsPage } from "./pages/SoundsPage";
+import { SoundsPage, type SoundsTab } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
 import { useReplayState } from "./ownSounds";
@@ -36,6 +36,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>("soundboard");
   const [boardTab, setBoardTab] = useState<BoardTab>("pad");
   const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
+  const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
   // The style meter just found: a toast leads to it for a while
   const [styleFound, setStyleFound] = useState(false);
   // A page of the user's own to open in the Pages editor, from the Soundboard page
@@ -150,7 +151,9 @@ export default function App() {
               }}
             />
           )}
-          {shown === "sounds" && <SoundsPage status={status} onOpenBoard={() => open("board")} />}
+          {shown === "sounds" && (
+            <SoundsPage status={status} tab={soundsTab} onTab={setSoundsTab} onOpenBoard={() => open("board")} />
+          )}
           {shown === "pages" && (
             <PagesPage
               view={view ?? null}

@@ -6077,3 +6077,31 @@ button.wheel-label {
     grid-template-columns: 1fr;
   }
 }
+
+/* How many new things a tab holds, as the replays not opened yet */
+.tab-count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--amber);
+  color: #1a1204;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* The replays saved, under the replay's card */
+.saved-replays {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.saved-replays h2 {
+  margin: 0;
+  font-size: 15px;
+}
