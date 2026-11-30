@@ -368,6 +368,47 @@ export const RouletteIcon = () => (
   </Icon>
 );
 
+/** The game room: a gamepad */
+export const GamepadIcon = () => (
+  <Icon>
+    <path d="M7 7.5h10l3.5 3 1 6-2.5 1.5-3-3H8l-3 3-2.5-1.5 1-6z" />
+    <path d="M8 9.5V13M6.25 11.25h3.5" />
+    <circle cx="16" cy="11.25" r="0.9" />
+  </Icon>
+);
+
+/** The games: a mole out of its hole, four squares, two cards, a snake */
+export const MoleIcon = () => (
+  <Icon>
+    <path d="M4 20h16M7 20v-6a5 5 0 0 1 10 0v6" />
+    <path d="M10 13h.01M14 13h.01" />
+  </Icon>
+);
+
+export const SimonIcon = () => (
+  <Icon>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+  </Icon>
+);
+
+export const MemoryIcon = () => (
+  <Icon>
+    <rect x="3" y="5" width="7.5" height="14" rx="1.5" />
+    <rect x="13.5" y="5" width="7.5" height="14" rx="1.5" />
+    <path d="M6.75 10v4M17.25 10v4" />
+  </Icon>
+);
+
+export const SnakeIcon = () => (
+  <Icon>
+    <path d="M4 18h6v-6h6V6h4" />
+    <path d="M20 6h.01" />
+  </Icon>
+);
+
 /** The Wrapped's trophies */
 export const TrophyIcon = () => (
   <Icon>

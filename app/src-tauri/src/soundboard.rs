@@ -168,6 +168,8 @@ pub enum Action {
     ResetVolumes,
     /// Saves the instant replay's last seconds as a sound
     SaveReplay,
+    /// The games on the board
+    GameRoom,
 }
 
 /// What a pad does

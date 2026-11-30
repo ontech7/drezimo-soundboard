@@ -5,6 +5,7 @@ import { TASK_COLOURS, type TaskKind } from "./tasks";
 import {
   BackgroundIcon,
   DiceIcon,
+  GamepadIcon,
   GoToIcon,
   HearMeIcon,
   MacroIcon,
@@ -36,6 +37,7 @@ const ACTION_ICONS: Record<Action, ReactNode> = {
   overlay: <OverlayIcon />,
   resetVolumes: <ResetIcon />,
   saveReplay: <ReplayIcon />,
+  gameRoom: <GamepadIcon />,
 };
 
 export const TASK_ICONS: Record<TaskKind, ReactNode> = {

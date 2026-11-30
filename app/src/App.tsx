@@ -6,6 +6,7 @@ import { useBoardView } from "./boardView";
 import { TEXTS, TextsContext } from "./i18n";
 import { BoardPage, type BoardTab } from "./pages/BoardPage";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
+import { GamesPage } from "./pages/GamesPage";
 import { SettingsPage, type SettingsTab } from "./pages/SettingsPage";
 import { MacrosPage } from "./pages/MacrosPage";
 import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
@@ -152,7 +153,7 @@ export default function App() {
 
   if (!status || !settings) return null;
   const texts = TEXTS[language];
-  const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay"];
+  const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay", "games"];
   if (settings.diagnostics) pages.push("diagnostics");
   // Diagnostics turned off while shown
   const shown = page === "settings" || pages.includes(page) ? page : "soundboard";
@@ -180,7 +181,7 @@ export default function App() {
           {shown !== "sounds" && (
             <header className="page-header">
               {shown === "soundboard" ? <SoundboardTitle status={status} playable={!!view} /> : <h1>{texts.nav[shown]}</h1>}
-              {shown === "soundboard" && (
+              {(shown === "soundboard" || shown === "games") && (
                 <div className="page-tools">
                   <DisplayButton />
                   <VirtualKnob />
@@ -241,6 +242,7 @@ export default function App() {
             />
           )}
           {shown === "overlay" && <OverlayPage settings={settings} status={status} tab={overlayTab} onTab={setOverlayTab} />}
+          {shown === "games" && <GamesPage settings={settings} />}
           {shown === "diagnostics" && <DiagnosticsPage status={status} activity={activity} />}
           {shown === "settings" && (
             <SettingsPage

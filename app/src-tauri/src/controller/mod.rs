@@ -2,6 +2,7 @@
 //! the knob drive Voicemod and the pages, and the LEDs and the display show what Voicemod is doing. Plain logic: it
 //! gets each input with the time it happened and queues the messages for the board and the requests for Voicemod.
 
+mod games;
 mod knob;
 mod overlay;
 mod overrides;
@@ -16,6 +17,7 @@ mod tasks;
 mod wheel;
 mod window;
 
+pub use games::{Beep, Game, RoomView};
 pub use pad_recording::PadRecording;
 pub use running::MacroProgress;
 pub use show::BoardShow;
@@ -81,6 +83,7 @@ const WHITE: [u8; 3] = [120, 120, 130];
 const AMBER: [u8; 3] = [255, 140, 0];
 const CYAN: [u8; 3] = [0, 200, 220];
 const PINK: [u8; 3] = [255, 60, 160];
+const MAGENTA: [u8; 3] = [200, 60, 255];
 const TEAL: [u8; 3] = [24, 200, 180];
 const LIME: [u8; 3] = [123, 224, 74];
 const GOLD: [u8; 3] = [255, 176, 32];
@@ -113,6 +116,8 @@ pub enum Output {
     Computer(crate::computer::Command),
     /// Something the Wrapped counts
     Stat(crate::stats::Event),
+    /// A game's sound, for the computer's own output
+    Beep(Beep),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -237,6 +242,9 @@ pub struct Controller {
     roulette: Option<tasks::Roulette>,
     /// The Wrapped on the board, while the window shows it
     shown: Option<show::Shown>,
+    /// The game room, while it has the board
+    room: Option<games::Room>,
+    game_records: HashMap<Game, u32>,
     dismissed: show::Dismissed,
     knob: Gestures,
     knob_settings: KnobSettings,
@@ -344,6 +352,8 @@ impl Default for Controller {
             last_random: None,
             roulette: None,
             shown: None,
+            room: None,
+            game_records: HashMap::new(),
             dismissed: show::Dismissed::default(),
             knob: Gestures::default(),
             knob_settings: KnobSettings::default(),
@@ -469,6 +479,20 @@ impl Controller {
     }
 
     pub fn board_message(&mut self, message: BoardMessage, now: Instant) {
+        if self.in_game_room() {
+            self.dismiss_show();
+            match message {
+                BoardMessage::Pad { index, pressed: true } => self.pad_pressed(index, now),
+                BoardMessage::Pad { index, pressed: false } if !self.window_held.contains(&index) => {
+                    self.pad_released(index, now)
+                }
+                BoardMessage::Button { index, pressed: true } => self.room_key(index, now),
+                BoardMessage::Encoder { step } => self.knob_turned(step, now),
+                BoardMessage::EncoderButton { pressed } => self.knob_pressed(pressed, now),
+                _ => {}
+            }
+            return;
+        }
         // A key pressed takes the board back from the Wrapped
         if matches!(
             message,
@@ -648,6 +672,7 @@ impl Controller {
         self.expire_overrides(now);
         self.advance_macro(now);
         self.advance_roulette(now);
+        self.advance_room(now);
         self.expire_show(now);
         self.restore_sounds(now);
         self.menu = self.menu.take().filter(|menu| menu.until > now);
@@ -698,6 +723,7 @@ impl Controller {
             .chain(self.macro_wake())
             .chain(self.roulette_wake(now))
             .chain(self.show_wake())
+            .chain(self.room_wake(now))
             .chain(self.override_wake())
             .chain(self.screen_display_wake())
             .chain(self.knob_wake())
@@ -856,6 +882,10 @@ impl Controller {
     }
 
     fn pad_pressed(&mut self, pad: u8, now: Instant) {
+        if self.in_game_room() {
+            self.room_pad(pad, now);
+            return;
+        }
         if self.held.contains_key(&pad) {
             return;
         }
@@ -899,9 +929,13 @@ impl Controller {
 
         if let Some(Pad::Action { action, name, page }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
-            // The only action that needs no Voicemod: it tells what it did by itself
+            // The actions that need no Voicemod: they tell what they did by themselves
             if action == Action::SaveReplay {
                 self.save_replay();
+                return;
+            }
+            if action == Action::GameRoom {
+                self.open_game_room(None, now);
                 return;
             }
             if self.voicemod == VoicemodStatus::Connected {
@@ -1059,6 +1093,10 @@ impl Controller {
     }
 
     fn pad_released(&mut self, pad: u8, now: Instant) {
+        // Only the pad that opened the room is still the soundboard's
+        if self.in_game_room() && !self.held.contains_key(&pad) {
+            return;
+        }
         self.pad_hold_released(pad, now);
         self.release_keys(pad);
         // Voicemod takes every request as a press: only a release that does something sends one
@@ -1093,6 +1131,7 @@ impl Controller {
             Action::Overlay => self.overlay_gesture(now),
             Action::ResetVolumes => self.reset_volumes(now),
             Action::SaveReplay => self.save_replay(),
+            Action::GameRoom => self.open_game_room(None, now),
         }
     }
 
@@ -1407,6 +1446,9 @@ impl Controller {
     }
 
     fn led(&self, index: usize, now: Instant) -> Led {
+        if let Some(led) = self.room_led(index, now) {
+            return led;
+        }
         if let Some(led) = self.shown_led(index) {
             return led;
         }
@@ -1524,6 +1566,7 @@ impl Controller {
                     Action::Overlay => self.overlay_shown(now),
                     Action::ResetVolumes => self.single_stop,
                     Action::SaveReplay => self.replay_on,
+                    Action::GameRoom => true,
                 };
                 let color = colour.unwrap_or(action_colour(*action));
                 if on {
@@ -1571,6 +1614,7 @@ fn action_colour(action: Action) -> [u8; 3] {
         Action::Background => CYAN,
         Action::GoToPage | Action::ResetVolumes => WHITE,
         Action::Overlay => PINK,
+        Action::GameRoom => MAGENTA,
     }
 }
 

@@ -48,6 +48,11 @@ pub enum Event {
     Task(&'static str),
     Recorded,
     Replay,
+    /// A game played to its end, with its result
+    Game {
+        game: &'static str,
+        value: u32,
+    },
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -76,6 +81,8 @@ pub struct Month {
     pub knob_steps: u32,
     pub recorded: u32,
     pub replays: u32,
+    /// Games played to their end in the game room
+    pub games: u32,
     /// Its sounds, or some of them, came from Voicemod's log: no pads, voices or macros for those
     pub imported: bool,
 }
@@ -106,6 +113,17 @@ pub struct Lifetime {
     pub replays: u32,
     pub distinct_sounds: BTreeSet<String>,
     pub distinct_voices: BTreeSet<String>,
+    pub games: u32,
+    /// Games played to their end, by game
+    pub games_by: BTreeMap<String, u32>,
+}
+
+/// A game's best result, and the day it was made
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GameRecord {
+    pub best: u32,
+    pub day: String,
 }
 
 /// What a trophy of the day needs: kept in the file, so a restart in the middle of the day loses nothing
@@ -126,6 +144,8 @@ pub struct Stats {
     pub trophies: BTreeMap<String, String>,
     /// Voicemod's log was read once for the plays from before the app counted
     pub log_imported: bool,
+    /// The game room's records, by game
+    pub games: BTreeMap<String, GameRecord>,
     today: Today,
     /// The latest sounds, for the trophy of the same sound again and again
     #[serde(skip)]
@@ -133,7 +153,7 @@ pub struct Stats {
 }
 
 /// Every trophy, in the order the window shows them
-pub const TROPHIES: [&str; 53] = [
+pub const TROPHIES: [&str; 63] = [
     "firstSound",
     "sounds1k",
     "sounds10k",
@@ -187,6 +207,16 @@ pub const TROPHIES: [&str; 53] = [
     "wrapped12",
     "wrapped24",
     "comeback",
+    "firstGame",
+    "allGames",
+    "games100",
+    "moles40",
+    "simon12",
+    "simon20",
+    "memory18",
+    "reflex220",
+    "snake25",
+    "snake60",
 ];
 
 pub fn month_key(date: NaiveDate) -> String {
@@ -242,6 +272,11 @@ impl Stats {
         }
         self.trophies
             .retain(|id, day| TROPHIES.contains(&id.as_str()) && date_of(day).is_some());
+        self.games
+            .retain(|id, record| crate::controller::Game::from_id(id).is_some() && date_of(&record.day).is_some());
+        self.lifetime
+            .games_by
+            .retain(|id, _| crate::controller::Game::from_id(id).is_some());
         self.log_imported = true;
         self
     }
@@ -300,6 +335,22 @@ impl Stats {
                 month.replays += 1;
                 lifetime.replays += 1;
             }
+            Event::Game { game, value } => {
+                month.games += 1;
+                lifetime.games += 1;
+                *lifetime.games_by.entry((*game).to_string()).or_default() += 1;
+                let known = crate::controller::Game::from_id(game);
+                let better = |best: u32| known.is_some_and(|game| game.beats(*value, best));
+                let counts = known.is_some_and(|game| game.counts(*value));
+                let record = counts && self.games.get(*game).is_none_or(|record| better(record.best));
+                if record {
+                    let record = GameRecord {
+                        best: *value,
+                        day: day_key(date),
+                    };
+                    self.games.insert((*game).to_string(), record);
+                }
+            }
         }
         self.earn(&event, at, fresh_day)
     }
@@ -352,6 +403,7 @@ impl Stats {
             at - *first_at <= Duration::seconds(60) && self.recent.iter().all(|(_, id)| id == first_id)
         };
         let task = |kind: &str| matches!(event, Event::Task(done) if *done == kind);
+        let game = |name: &str, done: fn(u32) -> bool| matches!(event, Event::Game { game, value } if *game == name && done(*value));
         let won = |trophy: &str| -> bool {
             match trophy {
                 "firstSound" => lifetime.sounds >= 1,
@@ -407,6 +459,16 @@ impl Stats {
                 "wrapped12" => wrapped >= 12,
                 "wrapped24" => wrapped >= 24,
                 "comeback" => fresh_day.is_some_and(|away| away > 30),
+                "firstGame" => lifetime.games >= 1,
+                "allGames" => lifetime.games_by.len() >= crate::controller::Game::ALL.len(),
+                "games100" => lifetime.games >= 100,
+                "moles40" => game("moles", |points| points >= 40),
+                "simon12" => game("simon", |level| level >= 12),
+                "simon20" => game("simon", |level| level >= 20),
+                "memory18" => game("memory", |moves| moves <= 18),
+                "reflex220" => game("reflex", |millis| millis < 220),
+                "snake25" => game("snake", |points| points >= 25),
+                "snake60" => game("snake", |points| points >= 60),
                 _ => false,
             }
         };
@@ -487,6 +549,7 @@ impl Stats {
             knob_steps: month.knob_steps,
             recorded: month.recorded,
             replays: month.replays,
+            games: month.games,
             pads,
             days,
             hours,
@@ -583,6 +646,7 @@ pub struct Wrapped {
     pub knob_steps: u32,
     pub recorded: u32,
     pub replays: u32,
+    pub games: u32,
     pub pads: Vec<u32>,
     pub days: Vec<u32>,
     pub hours: Vec<u32>,
@@ -832,5 +896,29 @@ mod tests {
             (36, 30, 24)
         );
         assert_eq!(wrapped.pads[35], 1);
+    }
+
+    #[test]
+    fn games_keep_their_records_and_win_trophies() {
+        let mut stats = Stats::default();
+        let game = |game: &'static str, value: u32| Event::Game { game, value };
+        assert_eq!(stats.record(game("memory", 24), at("2026-12-01 20:00")), ["firstGame"]);
+        stats.record(game("memory", 30), at("2026-12-02 20:00"));
+        assert_eq!(stats.games["memory"].best, 24, "fewer moves win");
+        assert_eq!(stats.record(game("memory", 18), at("2026-12-03 20:00")), ["memory18"]);
+        assert_eq!(stats.games["memory"].day, "2026-12-03");
+        stats.record(game("snake", 10), at("2026-12-03 20:01"));
+        stats.record(game("snake", 4), at("2026-12-03 20:02"));
+        assert_eq!(stats.games["snake"].best, 10, "more points win");
+        stats.record(game("moles", 0), at("2026-12-03 20:03"));
+        assert!(!stats.games.contains_key("moles"), "no points, no record");
+        stats.record(game("moles", 12), at("2026-12-03 20:03"));
+        stats.record(game("simon", 3), at("2026-12-03 20:04"));
+        assert_eq!(
+            stats.record(game("reflex", 219), at("2026-12-03 20:05")),
+            ["allGames", "reflex220"]
+        );
+        assert_eq!(stats.months["2026-12"].games, 9);
+        assert_eq!(stats.wrapped("2026-12").unwrap().games, 9);
     }
 }

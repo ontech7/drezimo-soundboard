@@ -51,6 +51,7 @@ export const PRESS_ACTIONS: PressAction["action"][] = [
   "overlay",
   "resetVolumes",
   "saveReplay",
+  "gameRoom",
   "wheel",
   "nothing",
 ];

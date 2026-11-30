@@ -47,6 +47,10 @@ impl Controller {
     }
 
     pub(super) fn knob_turned(&mut self, step: i8, now: Instant) {
+        if self.in_game_room() {
+            self.room_turn(step, now);
+            return;
+        }
         for _ in 0..step.unsigned_abs() {
             self.count(crate::stats::Event::KnobStep);
         }
@@ -55,6 +59,10 @@ impl Controller {
     }
 
     pub(super) fn knob_pressed(&mut self, pressed: bool, now: Instant) {
+        if self.in_game_room() {
+            self.room_knob(pressed, now);
+            return;
+        }
         if pressed == self.knob.is_down() {
             return;
         }
@@ -206,6 +214,7 @@ impl Controller {
             PressAction::ResetVolumes => self.reset_volumes(now),
             PressAction::Overlay => self.overlay_gesture(now),
             PressAction::SaveReplay => self.save_replay(),
+            PressAction::GameRoom => self.open_game_room(None, now),
             PressAction::Wheel => self.open_wheel_waiting(now),
             PressAction::Task { task } if self.voicemod == VoicemodStatus::Connected => {
                 self.run_task(&task, None, now);

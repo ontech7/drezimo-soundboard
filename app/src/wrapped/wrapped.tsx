@@ -1,7 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactNode } from "react";
 import type { Rgb } from "../customPages";
-import { BoltIcon, CalendarIcon, MicrophoneIcon, MoonIcon, ShortcutIcon, SoundIcon, VoiceChangerIcon } from "../icons";
+import {
+  BoltIcon,
+  CalendarIcon,
+  GamepadIcon,
+  MicrophoneIcon,
+  MoonIcon,
+  ShortcutIcon,
+  SoundIcon,
+  VoiceChangerIcon,
+} from "../icons";
 
 /** A month as the Wrapped tells it (src-tauri/src/stats.rs) */
 export interface Wrapped {
@@ -20,6 +29,7 @@ export interface Wrapped {
   knobSteps: number;
   recorded: number;
   replays: number;
+  games: number;
   /** Presses of each of the 36 pads */
   pads: number[];
   /** Sounds on each day of the month */
@@ -44,7 +54,7 @@ export interface Trophy {
   won: string | null;
 }
 
-type Group = "sounds" | "days" | "moments" | "hands" | "voices" | "creator" | "computer";
+type Group = "sounds" | "days" | "moments" | "hands" | "voices" | "creator" | "computer" | "games";
 
 /** Every trophy by its group, in the order Settings shows them (src-tauri/src/stats.rs) */
 export const TROPHY_GROUPS = {
@@ -84,6 +94,7 @@ export const TROPHY_GROUPS = {
   voices: ["voices10Day", "voices50", "voiceLoads1k", "macros50", "macros1k"],
   creator: ["recorded1", "recorded25", "recorded100", "replay1", "replay50"],
   computer: ["tasks100", "roulette100", "random100"],
+  games: ["firstGame", "allGames", "games100", "moles40", "simon12", "simon20", "memory18", "reflex220", "snake25", "snake60"],
 } as const;
 
 export type TrophyId = (typeof TROPHY_GROUPS)[Group][number];
@@ -96,6 +107,7 @@ export const GROUP_LOOKS: Record<Group, { icon: ReactNode; colour: Rgb }> = {
   voices: { icon: <VoiceChangerIcon />, colour: [36, 200, 224] },
   creator: { icon: <MicrophoneIcon />, colour: [255, 95, 162] },
   computer: { icon: <ShortcutIcon />, colour: [24, 200, 180] },
+  games: { icon: <GamepadIcon />, colour: [200, 60, 255] },
 };
 
 export function groupOf(trophy: TrophyId): Group {

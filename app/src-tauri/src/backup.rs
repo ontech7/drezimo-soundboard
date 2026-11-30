@@ -818,6 +818,7 @@ mod tests {
             mute_for_me_notice_seen: true,
             wrapped: true,
             wrapped_seen: None,
+            game_sounds: true,
             shown_pages: crate::soundboard::ShownPages {
                 only_mine: true,
                 ..Default::default()

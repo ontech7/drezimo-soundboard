@@ -241,6 +241,8 @@ pub struct Settings {
     pub wrapped: bool,
     /// The latest month whose Wrapped the window showed, as `YYYY-MM`
     pub wrapped_seen: Option<String>,
+    /// The game room's sounds, on the computer's own output
+    pub game_sounds: bool,
     pub knob: KnobSettings,
     /// The action wheel's slices and look, for the knob's gestures that open it
     pub wheel: WheelSettings,
@@ -266,6 +268,7 @@ impl Default for Settings {
             news_seen: None,
             wrapped: true,
             wrapped_seen: None,
+            game_sounds: true,
             mute_for_me_notice_seen: false,
             knob: KnobSettings::default(),
             wheel: WheelSettings::default(),

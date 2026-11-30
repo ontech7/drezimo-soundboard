@@ -93,6 +93,38 @@ pub enum Screen {
         percent: u16,
         max: u16,
     },
+    /// The game room: picking a game, playing it, or how it ended
+    Game(GameScreen),
+}
+
+/// Snake's field, in cells of four pixels
+pub const SNAKE_COLUMNS: u8 = 30;
+pub const SNAKE_ROWS: u8 = 11;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum GameScreen {
+    /// The game the knob is on, where it is among them, and its record
+    Menu {
+        heading: String,
+        counter: String,
+        name: String,
+        record: String,
+    },
+    /// A value in big letters, a line under it, and the time left from 100 down to 0
+    Play {
+        heading: String,
+        right: String,
+        big: String,
+        small: String,
+        bar: Option<u8>,
+    },
+    /// The snake's cells, head first, and the food
+    Snake {
+        heading: String,
+        score: String,
+        cells: Vec<(u8, u8)>,
+        food: Option<(u8, u8)>,
+    },
 }
 
 impl Screen {
@@ -198,6 +230,10 @@ pub fn draw(screen: &Screen, motion: Motion) -> (Canvas, Option<Duration>) {
             };
             canvas.text_centered(&fit(detail, LINE, Size::Small), WIDTH / 2, 40, Size::Small, true);
             scrolling
+        }
+        Screen::Game(game) => {
+            game_screen(&mut canvas, game);
+            None
         }
         Screen::Menu {
             heading,
@@ -311,6 +347,74 @@ fn header(canvas: &mut Canvas, title: &str, counter: &str) {
     );
     canvas.text_right(counter, WIDTH - 1, 3, Size::Small, true);
     canvas.fill_rect(1, 11, LINE, 1, true);
+}
+
+fn game_screen(canvas: &mut Canvas, game: &GameScreen) {
+    match game {
+        GameScreen::Menu {
+            heading,
+            counter,
+            name,
+            record,
+        } => {
+            inverted_header(canvas, heading, counter);
+            canvas.text_centered(name, WIDTH / 2, 19, Size::Big, true);
+            arrow(canvas, 4, 26, false);
+            arrow(canvas, WIDTH - 5, 26, true);
+            canvas.text_centered(&fit(record, LINE, Size::Small), WIDTH / 2, 45, Size::Small, true);
+        }
+        GameScreen::Play {
+            heading,
+            right,
+            big,
+            small,
+            bar,
+        } => {
+            inverted_header(canvas, heading, right);
+            if text_width(big, Size::Big) <= LINE {
+                canvas.text_centered(big, WIDTH / 2, 17, Size::Big, true);
+            } else {
+                canvas.text_centered(&fit(big, LINE, Size::Small), WIDTH / 2, 22, Size::Small, true);
+            }
+            canvas.text_centered(&fit(small, LINE, Size::Small), WIDTH / 2, 41, Size::Small, true);
+            if let Some(left) = bar {
+                canvas.fill_rect(14, 53, 100, 6, true);
+                canvas.fill_rect(15, 54, 98, 4, false);
+                canvas.fill_rect(16, 55, i32::from(*left.min(&100)) * 96 / 100, 2, true);
+            }
+        }
+        GameScreen::Snake {
+            heading,
+            score,
+            cells,
+            food,
+        } => {
+            inverted_header(canvas, heading, score);
+            // The field's walls, inside the margin
+            canvas.fill_rect(1, 12, WIDTH - 2, 1, true);
+            canvas.fill_rect(1, 62, WIDTH - 2, 1, true);
+            canvas.fill_rect(1, 12, 1, 51, true);
+            canvas.fill_rect(WIDTH - 2, 12, 1, 51, true);
+            let corner = |(x, y): (u8, u8)| (3 + i32::from(x) * 4, 14 + i32::from(y) * 4);
+            for &cell in cells {
+                let (x, y) = corner(cell);
+                canvas.fill_rect(x, y, 3, 3, true);
+            }
+            if let Some(cell) = food {
+                let (x, y) = corner(*cell);
+                canvas.fill_rect(x + 1, y, 1, 3, true);
+                canvas.fill_rect(x, y + 1, 3, 1, true);
+            }
+        }
+    }
+}
+
+/// A small triangle with its tip at (x, y), pointing right or left
+fn arrow(canvas: &mut Canvas, x: i32, y: i32, right: bool) {
+    for step in 0..4 {
+        let column = if right { x - step } else { x + step };
+        canvas.fill_rect(column, y - step, 1, step * 2 + 1, true);
+    }
 }
 
 fn inverted_header(canvas: &mut Canvas, left: &str, right: &str) {
@@ -765,5 +869,37 @@ mod tests {
             draw(&screen, Motion::default()).0
         };
         assert!(menu(1).is_lit(117, 31) && !menu(0).is_lit(117, 31));
+    }
+
+    #[test]
+    fn the_game_screens_keep_inside_the_margin() {
+        let full: Vec<(u8, u8)> = (0..SNAKE_ROWS)
+            .flat_map(|y| (0..SNAKE_COLUMNS).map(move |x| (x, y)))
+            .collect();
+        let screens = [
+            GameScreen::Menu {
+                heading: "SALA GIOCHI".into(),
+                counter: "4/5".into(),
+                name: "RIFLESSI".into(),
+                record: "record 262 ms".into(),
+            },
+            GameScreen::Play {
+                heading: "TALPE".into(),
+                right: "30s".into(),
+                big: "PARTITA CHIUSA".into(),
+                small: "nessun record".into(),
+                bar: Some(100),
+            },
+            GameScreen::Snake {
+                heading: "SNAKE".into(),
+                score: "329".into(),
+                cells: full,
+                food: Some((SNAKE_COLUMNS - 1, SNAKE_ROWS - 1)),
+            },
+        ];
+        for screen in screens {
+            let (canvas, _) = draw(&Screen::Game(screen.clone()), Motion::default());
+            assert!(super::super::tests::margin_is_dark(&canvas), "{screen:?}");
+        }
     }
 }
