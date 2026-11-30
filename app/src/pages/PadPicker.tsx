@@ -8,12 +8,14 @@ import {
   MACRO_COLOUR,
   padsFrom,
   type Rgb,
+  shownSoundboards,
 } from "../customPages";
 import { useTexts } from "../i18n";
 import { CheckIcon, CloseIcon, LockIcon, PlusIcon, SearchIcon } from "../icons";
 import { type Macro, macroLength, stepsOf } from "../macros";
 import { PadPicture } from "../PadPicture";
 import { SearchSelect } from "../SearchSelect";
+import type { ShownPages } from "../settings";
 import type { Lookup } from "./PagesPage";
 
 export type Tab = "sounds" | "voices" | "actions" | "macros";
@@ -100,6 +102,7 @@ interface PickerProps {
   page: CustomPage;
   start: PickerStart;
   library: Library | null;
+  shownPages: ShownPages;
   lookup: Lookup;
   macros: Macro[];
   onOpenMacros: () => void;
@@ -107,20 +110,22 @@ interface PickerProps {
   onClose: () => void;
 }
 
-export function Picker({ page, start, library, lookup, macros, onOpenMacros, onPlace, onClose }: PickerProps) {
+export function Picker(props: PickerProps) {
+  const { page, start, library, shownPages, lookup, macros, onOpenMacros, onPlace, onClose } = props;
   const texts = useTexts();
   const [tab, setTab] = useState<Tab>(start.tab);
   const [chosen, setChosen] = useState<string[]>(start.chosen);
   const [query, setQuery] = useState("");
   const [soundboard, setSoundboard] = useState("");
   const current = page.pads[start.pad];
+  const soundboards = useMemo(() => shownSoundboards(library, shownPages), [library, shownPages]);
 
   const choices = useMemo((): Choice[] => {
     const search = query.trim().toLowerCase();
     const matches = (name: string) => !search || name.toLowerCase().includes(search);
     switch (tab) {
       case "sounds": {
-        const sounds: Choice[] = (library?.soundboards ?? [])
+        const sounds: Choice[] = soundboards
           .filter((board) => !soundboard || board.id === soundboard)
           .flatMap((board) =>
             board.sounds
@@ -173,7 +178,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
           };
         });
     }
-  }, [tab, library, soundboard, query, texts, macros]);
+  }, [tab, library, soundboards, soundboard, query, texts, macros]);
 
   // As many as there are pads for: the clicked one and the free ones
   const room = start.replace ? 1 : padsFrom(page.pads, start.pad).length;
@@ -255,7 +260,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
             label={texts.soundboard}
             options={[
               { value: "", label: texts.allSoundboards },
-              ...(library?.soundboards ?? []).map((board) => ({ value: board.id, label: board.name })),
+              ...soundboards.map((board) => ({ value: board.id, label: board.name })),
             ]}
             value={soundboard}
             onChange={setSoundboard}

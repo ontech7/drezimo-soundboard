@@ -19,13 +19,14 @@ import {
   type Rgb,
   rgb,
   shortened,
+  shownSoundboards,
   SOUND_COLOUR,
   useCustomPages,
   useLibrary,
   VOICE_COLOUR,
 } from "../customPages";
 import { type Texts, useTexts } from "../i18n";
-import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, StopIcon, TrashIcon } from "../icons";
+import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, SearchIcon, StopIcon, TrashIcon } from "../icons";
 import { useDismiss } from "../dismiss";
 import { Slider } from "../controls";
 import { ColourPicker, RenameField } from "../editing";
@@ -34,7 +35,7 @@ import { MiniBoard } from "../MiniBoard";
 import { PadPicture } from "../PadPicture";
 import { type KindMode, type Outcomes, type PlaybackMode, typeChoice, usePressOutcomes } from "../pressAgain";
 import { PressAgainField } from "../PressAgainControls";
-import { SearchSelect } from "../SearchSelect";
+import { matches, SearchSelect } from "../SearchSelect";
 import type { PressAgainByMode, ShownPages } from "../settings";
 import { Dialog, Picker, type PickerStart } from "./PadPicker";
 
@@ -199,6 +200,7 @@ export function PagesPage(props: PagesProps) {
   const chooser = startingFrom && (
     <SoundboardChooser
       library={library}
+      shownPages={shownPages}
       onPick={(page) => {
         setStartingFrom(false);
         add(page);
@@ -361,6 +363,7 @@ export function PagesPage(props: PagesProps) {
           page={page}
           start={picking}
           library={library}
+          shownPages={shownPages}
           lookup={lookup}
           macros={macros ?? []}
           onOpenMacros={onOpenMacros}
@@ -986,9 +989,16 @@ function ModeField({ sound, mode, bridge }: { sound: string; mode: KindMode; bri
   );
 }
 
-function SoundboardChooser(props: { library: Library | null; onPick: (page: CustomPage) => void; onClose: () => void }) {
+function SoundboardChooser(props: {
+  library: Library | null;
+  shownPages: ShownPages;
+  onPick: (page: CustomPage) => void;
+  onClose: () => void;
+}) {
   const texts = useTexts();
-  const soundboards = props.library?.soundboards.filter((soundboard) => soundboard.sounds.length > 0) ?? [];
+  const [query, setQuery] = useState("");
+  const filled = shownSoundboards(props.library, props.shownPages).filter((soundboard) => soundboard.sounds.length > 0);
+  const soundboards = filled.filter((soundboard) => matches(query, soundboard.name));
   // A soundboard longer than a page comes in parts of 36, as the board shows it: one of them makes the page
   const partsOf = (soundboard: Library["soundboards"][number]) => Math.ceil(soundboard.sounds.length / PAD_COUNT);
   const pick = (soundboard: Library["soundboards"][number], part: number) => {
@@ -1000,9 +1010,14 @@ function SoundboardChooser(props: { library: Library | null; onPick: (page: Cust
     const name = parts > 1 ? `${soundboard.name} ${part + 1}/${parts}` : soundboard.name;
     props.onPick({ id: newId(), name: shortened(name, MAX_PAGE_NAME), pads });
   };
+  const loaded = props.library?.soundboards.some((soundboard) => soundboard.sounds.length > 0) ?? false;
   let list: ReactNode;
-  if (soundboards.length === 0) {
+  if (!loaded) {
     list = <p className="muted nothing">{texts.voicemodNeeded}</p>;
+  } else if (filled.length === 0) {
+    list = <p className="muted nothing">{texts.allSoundboardsOff}</p>;
+  } else if (soundboards.length === 0) {
+    list = <p className="muted nothing">{texts.noResults}</p>;
   } else {
     list = (
       <div className="choices">
@@ -1056,6 +1071,21 @@ function SoundboardChooser(props: { library: Library | null; onPick: (page: Cust
       subtitle={texts.fromSoundboardText}
       onClose={props.onClose}
     >
+      {filled.length > 0 && (
+        <div className="picker-filters">
+          <label className="search">
+            <SearchIcon />
+            <input
+              type="search"
+              aria-label={texts.searchSoundboard}
+              placeholder={texts.searchSoundboard}
+              value={query}
+              data-autofocus
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        </div>
+      )}
       <div className="dialog-body">{list}</div>
     </Dialog>
   );

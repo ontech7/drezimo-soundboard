@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { useTexts } from "../i18n";
+import { SearchSelect } from "../SearchSelect";
 import { ChevronLeft } from "../icons";
 import {
   type Devices,
@@ -263,22 +264,20 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
             return (
               <div key={kind} className="recorder-input">
                 <label htmlFor={`device-${kind}`}>{name}</label>
-                <select
+                <SearchSelect
                   id={`device-${kind}`}
+                  label={name}
+                  options={deviceList(kind).map((device) => ({
+                    value: device.id,
+                    label: device.default ? texts.systemDefault(device.name) : device.name,
+                  }))}
                   value={chosen ?? ""}
-                  disabled={recording || busy || !devices}
-                  onChange={(event) => {
-                    const device = event.target.value || null;
-                    choose(kind === "microphone" ? { ...choices, microphone: device } : { ...choices, output: device });
-                  }}
-                >
-                  {deviceList(kind).length === 0 && <option value="">{texts.noDevice}</option>}
-                  {deviceList(kind).map((device) => (
-                    <option key={device.id} value={device.id}>
-                      {device.default ? texts.systemDefault(device.name) : device.name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder={texts.noDevice}
+                  disabled={recording || busy || !devices || deviceList(kind).length === 0}
+                  onChange={(device) =>
+                    choose(kind === "microphone" ? { ...choices, microphone: device } : { ...choices, output: device })
+                  }
+                />
                 <div className="level-meter" role="meter" aria-label={texts.level(name)} aria-valuenow={level ?? 0}>
                   <i style={{ width: `${shown(level ?? 0) * 100}%` }} />
                 </div>

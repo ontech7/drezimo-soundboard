@@ -168,6 +168,7 @@ export default function App() {
           {shown === "macros" && (
             <MacrosPage
               status={status}
+              shownPages={settings.shownPages}
               guide={macroGuideShown}
               onGuideClose={() => {
                 setMacroGuide(false);

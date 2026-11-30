@@ -31,14 +31,12 @@ body {
   cursor: default;
 }
 
-button,
-select {
+button {
   font: inherit;
   color: inherit;
 }
 
 button:focus-visible,
-select:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;
@@ -682,6 +680,11 @@ output,
   flex: none;
 }
 
+/* A select keeps its width whichever option is chosen */
+.row-control > .search-select {
+  width: 220px;
+}
+
 .row-name {
   display: flex;
   align-items: center;
@@ -825,7 +828,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 }
 
 /* The arrow is the app's own chevron, clear of the edge */
-select,
 .select-button {
   min-width: 140px;
   height: 36px;
@@ -839,12 +841,11 @@ select,
   cursor: pointer;
 }
 
-select:hover:not(:disabled),
 .select-button:hover:not(:disabled) {
   border-color: var(--muted);
 }
 
-/* A select with a search field in its menu, for the long lists (SearchSelect.tsx) */
+/* The app's select, with a search field in its menu (SearchSelect.tsx) */
 .search-select {
   position: relative;
   min-width: 0;
@@ -870,8 +871,9 @@ select:hover:not(:disabled),
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: max(100%, 260px);
-  max-width: calc(100vw - 48px);
+  width: max-content;
+  min-width: max(100%, 260px);
+  max-width: min(420px, calc(100vw - 48px));
   padding: 6px;
   border: 1px solid #2c2c33;
   border-radius: 10px;
@@ -887,17 +889,6 @@ select:hover:not(:disabled),
 .search-menu.above {
   top: auto;
   bottom: calc(100% + 6px);
-}
-
-/* A short list without a search field, as wide as its longest option */
-.search-menu.plain {
-  width: max-content;
-  min-width: 100%;
-  max-width: min(420px, calc(100vw - 48px));
-}
-
-.search-menu ul:focus {
-  outline: none;
 }
 
 .search-menu .search {
@@ -962,8 +953,7 @@ select:hover:not(:disabled),
   font-size: 13px;
 }
 
-button:disabled,
-select:disabled {
+button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -1881,7 +1871,6 @@ select:disabled {
 }
 
 .field input,
-.field select,
 .field .select-button {
   min-width: 0;
   height: 34px;
@@ -4208,9 +4197,9 @@ main:focus {
   width: 422px;
 }
 
-/* The longest list scrolls inside the stage, above the select */
+/* The longest list scrolls inside the stage, above the select, with the search field */
 .tour-drezimo-stage .search-menu ul {
-  max-height: 216px;
+  max-height: 160px;
 }
 
 /* The Settings page, a little smaller */
@@ -5341,7 +5330,7 @@ button.wheel-label {
   grid-area: label;
 }
 
-.recorder-input select {
+.recorder-input .search-select {
   grid-area: device;
 }
 
@@ -5358,7 +5347,7 @@ button.wheel-label {
   color: var(--muted);
 }
 
-.recorder-input select {
+.recorder-input .select-button {
   min-width: 0;
 }
 
@@ -5712,6 +5701,10 @@ button.wheel-label {
   height: fit-content;
 }
 
+.placer-page .search-select {
+  width: 240px;
+}
+
 .placer-page {
   display: flex;
   align-items: center;
@@ -6002,8 +5995,7 @@ button.wheel-label {
   margin-top: 8px;
 }
 
-.replay-devices select {
-  width: 100%;
+.replay-devices .select-button {
   min-width: 0;
 }
 

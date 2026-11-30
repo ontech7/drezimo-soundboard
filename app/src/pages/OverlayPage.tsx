@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { AnchorPicker, Row, Section, Segmented, Slider, Toggle } from "../controls";
 import { type Texts, useTexts } from "../i18n";
+import { SearchSelect } from "../SearchSelect";
 import { type OverlayScreen, type OverlaySettings, type SettingsView, saveSettings } from "../settings";
 import type { Status } from "../status";
 import { Tabs } from "../Tabs";
@@ -67,7 +68,7 @@ function ScreenSelect({
   const texts = useTexts();
   // Null until known
   const [screens, setScreens] = useState<Screen[] | null>(null);
-  // Asked again on focus, as screens come and go
+  // Asked again when the menu opens, as screens come and go
   const refresh = () => {
     invoke<Screen[]>("screens")
       .then(setScreens)
@@ -81,26 +82,24 @@ function ScreenSelect({
   // With one screen there is nothing to pick; the main one is already an option, unless it is the one saved
   const listed = known.filter((screen) => (known.length > 1 && !screen.main) || screen.name === saved);
   const missing = saved !== null && !known.some((screen) => screen.name === saved);
+  const options = [
+    { value: "mouse", label: texts.screenMouse },
+    { value: "main", label: texts.screenMain },
+    ...listed.map((screen) => ({ value: `named:${screen.name}`, label: names.get(screen.name) ?? screen.name })),
+    ...(missing ? [{ value: `named:${saved}`, label: screens === null ? texts.screen : texts.savedScreenGone }] : []),
+  ];
   return (
-    <select
-      aria-label={texts.screen}
+    <SearchSelect
+      label={texts.screen}
+      options={options}
       value={screenValue(value)}
       disabled={disabled}
-      onFocus={refresh}
-      onChange={(event) => {
-        const picked = event.target.value;
-        onChange(picked === "mouse" || picked === "main" ? picked : { named: picked.slice("named:".length) });
-      }}
-    >
-      <option value="mouse">{texts.screenMouse}</option>
-      <option value="main">{texts.screenMain}</option>
-      {listed.map((screen) => (
-        <option key={screen.name} value={`named:${screen.name}`}>
-          {names.get(screen.name)}
-        </option>
-      ))}
-      {missing && <option value={`named:${saved}`}>{screens === null ? texts.screen : texts.savedScreenGone}</option>}
-    </select>
+      align="right"
+      onOpen={refresh}
+      onChange={(picked) =>
+        onChange(picked === "mouse" || picked === "main" ? picked : { named: picked.slice("named:".length) })
+      }
+    />
   );
 }
 
