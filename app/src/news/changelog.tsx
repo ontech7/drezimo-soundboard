@@ -13,7 +13,8 @@ export type Scene =
   | "ownSounds"
   | "instantReplay"
   | "padRecording"
-  | "pcActions";
+  | "pcActions"
+  | "wrapped";
 
 export interface Highlight {
   scene: Scene;
@@ -556,6 +557,17 @@ const V1_5_0: Record<Shown, Changelog> = {
           </>
         ),
       },
+      {
+        scene: "wrapped",
+        title: "Drezimo Wrapped",
+        text: (
+          <>
+            On the 1st of each month, the month just ended: how many sounds, your <strong>top five</strong>, the days and hours,
+            and a <strong>heat map</strong> of the pads that lights up on Drezimo itself. Plus <strong>53 trophies</strong> to
+            win over the years. It counts on this computer only; Settings turns it off or opens past months.
+          </>
+        ),
+      },
     ],
     fixes: [],
     words: NO_WORDS,
@@ -572,6 +584,18 @@ const V1_5_0: Record<Shown, Changelog> = {
             multimediale, un <strong>programma o un link</strong> da aprire, un <strong>testo pronto</strong> scritto dove c'è
             il cursore, un <strong>suono a caso</strong> e la <strong>roulette</strong>, una luce che corre sulla pagina e suona
             il pad dove si ferma.
+          </>
+        ),
+      },
+      {
+        scene: "wrapped",
+        title: "Drezimo Wrapped",
+        text: (
+          <>
+            Il primo di ogni mese, il mese appena finito: quanti suoni, i tuoi <strong>cinque preferiti</strong>, i giorni e le
+            ore, e una <strong>mappa di calore</strong> dei pad che si accende sul Drezimo stesso. In più{" "}
+            <strong>53 trofei</strong> da prendere negli anni. Conta solo su questo computer; dalle Impostazioni si spegne o si
+            rivedono i mesi passati.
           </>
         ),
       },

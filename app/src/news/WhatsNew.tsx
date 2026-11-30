@@ -7,6 +7,8 @@ import { DEFAULT_REPLAY_KEYS, keyCaps } from "../ownSounds";
 import { rgb } from "../customPages";
 import { TASK_ICONS } from "../PadPicture";
 import { TASK_COLOURS, TASKS } from "../tasks";
+import { heat, type TrophyId } from "../wrapped/wrapped";
+import { TrophyCard } from "../wrapped/WrappedDialog";
 import type { News, Scene, SceneWords } from "./changelog";
 
 /** What is new in the version just installed, page by page as the tour, the fixes last */
@@ -137,7 +139,33 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <PadRecording />;
     case "pcActions":
       return <PcActions />;
+    case "wrapped":
+      return <WrappedScene />;
   }
+}
+
+/** Where the hand goes on a sample month, and three trophies */
+const SAMPLE_HEAT = [
+  9, 21, 16, 7, 4, 2, 13, 12, 9, 5, 3, 1, 6, 7, 5, 3, 1, 0, 3, 2, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+];
+const SAMPLE_TROPHIES: TrophyId[] = ["nightOwl", "rapidFire", "streak7"];
+
+function WrappedScene() {
+  return (
+    <div className="news-wrapped" aria-hidden="true">
+      <div className="wrapped-heat-grid">
+        {SAMPLE_HEAT.map((presses, index) => {
+          const colour = heat(presses, 21);
+          return <span key={index} style={colour ? ({ "--heat": rgb(colour) } as CSSProperties) : undefined} />;
+        })}
+      </div>
+      <div className="news-wrapped-trophies">
+        {SAMPLE_TROPHIES.map((trophy) => (
+          <TrophyCard key={trophy} trophy={trophy} won fresh />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** The five new pads, and the text one typing its message in a chat */

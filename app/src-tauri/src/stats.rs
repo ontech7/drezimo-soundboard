@@ -466,7 +466,7 @@ impl Stats {
 
     /// Sounds played before the app counted, read once from Voicemod's log: only what the log tells, with no
     /// trophy of the moment (no rapid fire, no hour of the night) since the plays are not the user's own presses.
-    pub fn import(&mut self, plays: &[(NaiveDateTime, String)], name: impl Fn(&str) -> String) {
+    pub fn import(&mut self, plays: &[(NaiveDateTime, String, String)]) {
         if self.log_imported {
             return;
         }
@@ -477,7 +477,7 @@ impl Stats {
             .next()
             .cloned()
             .unwrap_or_else(|| "9999-99".to_string());
-        for (at, id) in plays {
+        for (at, id, name) in plays {
             let date = at.date();
             if month_key(date) >= since {
                 continue;
@@ -485,7 +485,7 @@ impl Stats {
             let month = self.months.entry(month_key(date)).or_default();
             month.imported = true;
             month.used.insert(date.day() as u8);
-            add(&mut month.sounds, id, &name(id));
+            add(&mut month.sounds, id, name);
             grow(&mut month.days, date.day0() as usize, 31);
             grow(&mut month.hours, at.hour() as usize, 24);
             self.lifetime.sounds += 1;
@@ -721,11 +721,17 @@ mod tests {
     fn imports_the_plays_from_before() {
         let mut stats = Stats::default();
         stats.record(sound("now"), at("2026-12-01 09:00"));
-        let plays: Vec<(NaiveDateTime, String)> = (0..25)
-            .map(|minute| (at(&format!("2026-11-20 22:{minute:02}")), "old".to_string()))
-            .chain([(at("2026-12-01 08:00"), "same month as counted".to_string())])
+        let plays: Vec<(NaiveDateTime, String, String)> = (0..25)
+            .map(|minute| {
+                (
+                    at(&format!("2026-11-20 22:{minute:02}")),
+                    "old".to_string(),
+                    "Name of old".to_string(),
+                )
+            })
+            .chain([(at("2026-12-01 08:00"), "counted".to_string(), String::new())])
             .collect();
-        stats.import(&plays, |id| format!("Name of {id}"));
+        stats.import(&plays);
         let november = stats.wrapped("2026-11").unwrap();
         assert_eq!(november.sounds, 25);
         assert!(november.imported);
@@ -741,7 +747,7 @@ mod tests {
             Some("2026-11")
         );
 
-        stats.import(&plays, |id| id.to_string());
+        stats.import(&plays);
         assert_eq!(stats.wrapped("2026-11").unwrap().sounds, 25, "only once");
     }
 

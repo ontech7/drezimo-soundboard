@@ -40,8 +40,8 @@ pub fn load(app: &AppHandle) -> StatsState {
     };
     let dirty = !stats.log_imported;
     if !stats.log_imported {
-        // Names come from the library when the window asks: Voicemod has not sent it yet
-        stats.import(&crate::voicemod_log::past_plays(), |_| String::new());
+        // The names their files give; the library's, when the window asks, for those without
+        stats.import(&crate::voicemod_log::past_plays());
     }
     StatsState(Mutex::new(Keeper {
         stats,

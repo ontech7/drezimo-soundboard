@@ -106,19 +106,35 @@ pub fn follow(on_input: impl Fn(LogInput) + Send + 'static) {
     });
 }
 
-/// Every sound the log tells was pressed, in local time: Voicemod's own sounds left out.
-pub fn past_plays() -> Vec<(chrono::NaiveDateTime, String)> {
+/// Every sound the log tells was started, in local time, with the name its file gives: Voicemod's own sounds left
+/// out, and the presses on a sound already playing, which Voicemod logs as a second line.
+pub fn past_plays() -> Vec<(chrono::NaiveDateTime, String, String)> {
     let Some(text) = log_path().and_then(|path| std::fs::read(path).ok()) else {
         return Vec::new();
     };
     String::from_utf8_lossy(&text)
         .lines()
-        .filter_map(|line| parse_line(line, |_| None))
-        .filter_map(|line| match line.kind {
-            LineKind::Play { id, .. } => Some((chrono::DateTime::<Local>::from(line.at).naive_local(), id)),
-            _ => None,
+        .filter_map(|text| {
+            let line = parse_line(text, |_| None)?;
+            let LineKind::Play { id, repeat: false, .. } = line.kind else {
+                return None;
+            };
+            let at = chrono::DateTime::<Local>::from(line.at).naive_local();
+            Some((at, id, name_of_file(text)))
         })
         .collect()
+}
+
+/// Voicemod's sounds are files named "Pack - 03 - Honk.ogg": "Honk". The user's own have an id for a name: none.
+fn name_of_file(line: &str) -> String {
+    let Some(path) = after(line, ", path=").and_then(|rest| rest.rfind(", repMode=k").map(|end| &rest[..end])) else {
+        return String::new();
+    };
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    let name = stem.rsplit(" - ").next().unwrap_or(stem).trim();
+    let id_like = name.len() == 36 && name.chars().all(|char| char.is_ascii_hexdigit() || char == '-');
+    if id_like { String::new() } else { name.to_string() }
 }
 
 /// Where Voicemod keeps its log.
@@ -847,6 +863,16 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn names_a_sound_by_its_file() {
+        let line = "[2026-10-29 10:46:54.677] [AudioAgent] [info] [SoundboardController] playSound id=a, \
+                    path=/x/cache/Prankster - 03 - Honk.ogg, repMode=kPlayRestart, stopOthers=false";
+        assert_eq!(name_of_file(line), "Honk");
+        let own = "[2026-11-02 19:07:10.229] [AudioAgent] [info] [SoundboardController] playSound id=b, \
+                   path=C:/x/tuna/2597e302-6b20-4c7a-86bd-373438cf2ee9.ogg, repMode=kPlayOverlap, stopOthers=false";
+        assert_eq!(name_of_file(own), "");
     }
 
     #[test]
