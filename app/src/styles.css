@@ -3572,6 +3572,42 @@ main:focus {
   background: #2a2a31;
 }
 
+/* macOS refused Drezimo's keys: at the top, out of the way of the other toasts, until closed */
+.permission-toast {
+  top: 24px;
+  bottom: auto;
+  align-items: flex-start;
+  max-width: 420px;
+  padding: 14px 10px 12px 16px;
+  border-color: color-mix(in srgb, var(--amber) 45%, #2c2c33);
+}
+
+.permission-toast b {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.permission-toast p {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.permission-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.permission-buttons .quiet {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.task-hint.warning {
+  color: var(--amber);
+}
+
 /* The style meter's pictures, one per rank */
 .rank-pictures {
   display: grid;
