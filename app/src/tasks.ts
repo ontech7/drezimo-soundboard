@@ -1,5 +1,6 @@
 import type { Library, Rgb } from "./customPages";
 import type { Texts } from "./i18n";
+import { currentLayout } from "./keyboardLayout";
 
 const MAC = navigator.userAgent.includes("Mac");
 
@@ -95,6 +96,21 @@ const NAMED: Record<string, string> = {
   Comma: ",",
   Period: ".",
   Slash: "/",
+  IntlBackslash: "intlBackslash",
+  NumpadAdd: "numAdd",
+  NumpadSubtract: "numSubtract",
+  NumpadMultiply: "numMultiply",
+  NumpadDivide: "numDivide",
+  NumpadDecimal: "numDecimal",
+};
+
+/** What the keypad's keys show */
+const NUMPAD_CAPS: Record<string, string> = {
+  numAdd: "+",
+  numSubtract: "−",
+  numMultiply: "*",
+  numDivide: "/",
+  numDecimal: ".",
 };
 
 const MODIFIER_CODES = new Set([
@@ -108,13 +124,39 @@ const MODIFIER_CODES = new Set([
   "MetaRight",
 ]);
 
+export function isModifierCode(code: string): boolean {
+  return MODIFIER_CODES.has(code);
+}
+
 /** A key's name as the app keeps it, by its place on the keyboard: null for a modifier or a key it cannot press */
 export function keyOf(code: string): string | null {
   if (MODIFIER_CODES.has(code)) return null;
   if (/^Key[A-Z]$/.test(code)) return code.slice(3);
   if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return `num${code.slice(6)}`;
   if (/^F([1-9]|1[0-9]|20)$/.test(code)) return code;
   return NAMED[code] ?? null;
+}
+
+/** The place of a key that types a character, as the browser names it; null for the others */
+export function codeOf(key: string): string | null {
+  if (/^[A-Z]$/.test(key)) return `Key${key}`;
+  if (/^[0-9]$/.test(key)) return `Digit${key}`;
+  if (key === "intlBackslash" || key.length === 1) {
+    return Object.keys(NAMED).find((code) => NAMED[code] === key) ?? null;
+  }
+  return null;
+}
+
+/** The keyboard's own characters, by place: the keys show what is printed on them, an Italian ò rather than ; */
+export type KeyboardLayout = ReadonlyMap<string, string>;
+
+/** What a key with a character shows on this keyboard, by what its layout types there */
+function printed(key: string, layout: KeyboardLayout): string | null {
+  const code = codeOf(key);
+  const typed = code ? layout.get(code) : undefined;
+  if (!typed || [...typed].length !== 1) return null;
+  return /^[a-z]$/.test(typed) ? typed.toUpperCase() : typed;
 }
 
 /** The modifiers held during a key press, in the app's order */
@@ -128,8 +170,13 @@ export function isMedia(key: string): key is MediaKey {
   return (MEDIA_KEYS as readonly string[]).includes(key);
 }
 
-/** As printed on the key: `named` the window's words for the keys with a name */
-export function keyCap(key: string, mac: boolean, named: Record<string, string>): string {
+/** As printed on the key: `named` the window's words for the keys with a name, `layout` the keyboard's characters */
+export function keyCap(key: string, mac: boolean, named: Record<string, string>, layout: KeyboardLayout = new Map()): string {
+  const own = printed(key, layout);
+  if (own) return own;
+  if (key === "intlBackslash") return "<";
+  if (/^num[0-9]$/.test(key)) return `Num ${key.slice(3)}`;
+  if (key in NUMPAD_CAPS) return `Num ${NUMPAD_CAPS[key]}`;
   switch (key) {
     case "ctrl":
       return mac ? "⌃" : "Ctrl";
@@ -167,7 +214,9 @@ export function taskSummary(task: Task, texts: Texts, library: Library | null): 
   switch (task.does) {
     case "shortcut":
       return task.keys.length
-        ? task.keys.map((key) => (isMedia(key) ? words.media[key] : keyCap(key, MAC, words.keyNames))).join(" + ")
+        ? task.keys
+            .map((key) => (isMedia(key) ? words.media[key] : keyCap(key, MAC, words.keyNames, currentLayout())))
+            .join(" + ")
         : words.noKeys;
     case "open":
       if (!task.target) return words.noProgram;

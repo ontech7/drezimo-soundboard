@@ -4,11 +4,13 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Segmented } from "./controls";
 import { type CustomPage, type Library, shownSoundboards } from "./customPages";
 import { useTexts } from "./i18n";
+import { useKeyboardLayout } from "./keyboardLayout";
 import { SearchSelect } from "./SearchSelect";
 import type { ShownPages } from "./settings";
 import {
   isLink,
   isMedia,
+  isModifierCode,
   keyCap,
   keyOf,
   MAX_KEYS,
@@ -58,10 +60,11 @@ export function TaskFields(props: Props) {
 /** The keys as printed on them */
 export function KeyCaps({ keys }: { keys: string[] }) {
   const texts = useTexts().task;
+  const layout = useKeyboardLayout();
   return (
     <span className="key-caps">
       {keys.map((key) => (
-        <kbd key={key}>{isMedia(key) ? texts.media[key] : keyCap(key, MAC, texts.keyNames)}</kbd>
+        <kbd key={key}>{isMedia(key) ? texts.media[key] : keyCap(key, MAC, texts.keyNames, layout)}</kbd>
       ))}
     </span>
   );
@@ -74,6 +77,8 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
   const [listening, setListening] = useState(false);
   const [held, setHeld] = useState<string[]>([]);
   const [down, setDown] = useState<Set<string>>(new Set());
+  // A key Drezimo cannot press was pressed: nothing is saved, rather than its modifiers alone
+  const [refused, setRefused] = useState(false);
 
   // The replay's keys would save a replay instead of being recorded here
   useEffect(() => {
@@ -99,11 +104,16 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
     stop();
   };
 
+  const listen = () => {
+    setRefused(false);
+    setListening(true);
+  };
+
   const keyDown = (event: KeyboardEvent) => {
     if (!listening) {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        setListening(true);
+        listen();
       }
       return;
     }
@@ -115,6 +125,11 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
       return;
     }
     const name = keyOf(event.code);
+    if (!name && !isModifierCode(event.code)) {
+      setRefused(true);
+      stop();
+      return;
+    }
     const others = held.filter((key) => !(MODIFIERS as readonly string[]).includes(key));
     const added = name && !held.includes(name) && others.length < MAX_KEYS ? [name] : [];
     const modifiers = modifiersOf(event).filter((key) => !held.includes(key));
@@ -152,7 +167,7 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
           tabIndex={0}
           role="button"
           aria-label={texts.recordKeys}
-          onClick={() => !listening && setListening(true)}
+          onClick={() => !listening && listen()}
           onKeyDown={keyDown}
           onKeyUp={keyUp}
           onBlur={stop}
@@ -160,6 +175,11 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
           <span className="caps">{shown}</span>
           <span className="link">{listening ? texts.cancel : texts.change}</span>
         </div>
+        {refused && (
+          <p className="task-hint warning" role="alert">
+            {texts.unknownKey}
+          </p>
+        )}
         <p className="task-hint">{texts.keysHint(MAC)}</p>
       </div>
       <div className="task-field">

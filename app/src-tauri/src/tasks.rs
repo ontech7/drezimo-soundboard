@@ -103,7 +103,25 @@ pub const MEDIA_KEYS: [&str; 6] = [
     "volumeDown",
     "volumeMute",
 ];
-const NAMED_KEYS: [&str; 14] = [
+/// The keypad's, by what they type
+const NUMPAD_KEYS: [&str; 15] = [
+    "num0",
+    "num1",
+    "num2",
+    "num3",
+    "num4",
+    "num5",
+    "num6",
+    "num7",
+    "num8",
+    "num9",
+    "numAdd",
+    "numSubtract",
+    "numMultiply",
+    "numDivide",
+    "numDecimal",
+];
+const NAMED_KEYS: [&str; 15] = [
     "space",
     "enter",
     "tab",
@@ -118,10 +136,13 @@ const NAMED_KEYS: [&str; 14] = [
     "end",
     "pageUp",
     "pageDown",
+    // Beside the left Shift on European keyboards: "<" on an Italian one
+    "intlBackslash",
 ];
 const PUNCTUATION: &str = "`-=[]\\;',./";
 
-/// A key the window can record: a letter, a digit, F1 to F20, a named key, a modifier, a media key or punctuation.
+/// A key the window can record: a letter, a digit, F1 to F20, a named key, a keypad key, a modifier, a media key or
+/// punctuation.
 pub fn known_key(name: &str) -> bool {
     let mut chars = name.chars();
     let single = match (chars.next(), chars.next()) {
@@ -134,6 +155,7 @@ pub fn known_key(name: &str) -> bool {
             .and_then(|number| number.parse::<u8>().ok())
             .is_some_and(|number| (1..=20).contains(&number) && !name.starts_with("F0"))
         || NAMED_KEYS.contains(&name)
+        || NUMPAD_KEYS.contains(&name)
         || MODIFIERS.contains(&name)
         || MEDIA_KEYS.contains(&name)
 }
@@ -230,6 +252,9 @@ mod tests {
             "playPause",
             ";",
             "/",
+            "intlBackslash",
+            "num0",
+            "numDivide",
         ] {
             assert!(known_key(key), "{key}");
         }

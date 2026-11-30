@@ -160,6 +160,7 @@ pub fn run() {
             wrapped::wrapped,
             wrapped::trophies,
             wrapped::game_records,
+            computer::open_accessibility_settings,
             device::game_room,
             device::open_game_room,
             device::close_game_room,

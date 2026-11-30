@@ -415,6 +415,12 @@ const ENGLISH = {
     installNow: "Restart and update",
   },
   updatedTo: (version: string) => `Updated to version ${version}`,
+  keysPermission: {
+    title: "Drezimo can't press keys",
+    text: "macOS no longer lets it, even if the switch in Accessibility looks on: this happens after an update. Select Drezimo there, remove it with −, then add it again with +.",
+    open: "Open Accessibility",
+    close: "Close",
+  },
   wrapped: {
     locale: "en-GB",
     label: "Wrapped",
@@ -970,6 +976,7 @@ const ENGLISH = {
     recordKeys: "Record the shortcut",
     pressKeys: "Press the keys, then let go",
     noKeys: "None yet",
+    unknownKey: "Drezimo can't press that key: try another one.",
     change: "Change",
     cancel: "Cancel",
     keysHint: (mac: boolean) =>
@@ -1871,6 +1878,12 @@ const ITALIAN: Texts = {
     installNow: "Riavvia e aggiorna",
   },
   updatedTo: (version: string) => `Aggiornata alla versione ${version}`,
+  keysPermission: {
+    title: "Drezimo non riesce a premere i tasti",
+    text: "macOS non glielo permette più, anche se in Accessibilità l'interruttore sembra acceso: succede dopo un aggiornamento. Lì seleziona Drezimo, toglilo con −, poi aggiungilo di nuovo con +.",
+    open: "Apri Accessibilità",
+    close: "Chiudi",
+  },
   wrapped: {
     locale: "it-IT",
     label: "Wrapped",
@@ -2424,6 +2437,7 @@ const ITALIAN: Texts = {
     recordKeys: "Registra la scorciatoia",
     pressKeys: "Premi i tasti, poi lasciali",
     noKeys: "Nessuno ancora",
+    unknownKey: "Drezimo non può premere quel tasto: provane un altro.",
     change: "Cambia",
     cancel: "Annulla",
     keysHint: (mac: boolean) =>

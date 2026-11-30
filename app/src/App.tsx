@@ -61,6 +61,8 @@ export default function App() {
   const [wrapped, setWrapped] = useState<{ month: Wrapped; due: boolean } | null>(null);
   // Trophies just won: a toast tells them for a while
   const [won, setWon] = useState<TrophyId[]>([]);
+  // macOS refused the keys of a shortcut or a text: stays until closed
+  const [keysRefused, setKeysRefused] = useState(false);
   const ready = status !== null && settings !== null && news !== undefined;
   const language = settings?.shownLanguage ?? "english";
 
@@ -112,6 +114,13 @@ export default function App() {
 
   useEffect(() => {
     const stop = listen<TrophyId[]>("trophies-won", (event) => setWon((before) => [...before, ...event.payload]));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  useEffect(() => {
+    const stop = listen("keys-need-permission", () => setKeysRefused(true));
     return () => {
       stop.then((unlisten) => unlisten());
     };
@@ -298,6 +307,27 @@ export default function App() {
             setWrapped(null);
           }}
         />
+      )}
+      {keysRefused && (
+        <div className="toast permission-toast" role="alert">
+          <div>
+            <b>{texts.keysPermission.title}</b>
+            <p>{texts.keysPermission.text}</p>
+          </div>
+          <div className="permission-buttons">
+            <button
+              type="button"
+              onClick={() =>
+                invoke("open_accessibility_settings").catch((error) => console.error("cannot open System Settings", error))
+              }
+            >
+              {texts.keysPermission.open}
+            </button>
+            <button type="button" className="quiet" onClick={() => setKeysRefused(false)}>
+              {texts.keysPermission.close}
+            </button>
+          </div>
+        </div>
       )}
       {won.length > 0 && !styleFound && (
         <div className="toast" role="status">
