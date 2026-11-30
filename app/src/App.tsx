@@ -29,6 +29,8 @@ import { loadWrapped, type TrophyId, type Wrapped } from "./wrapped/wrapped";
 import { WrappedDialog } from "./wrapped/WrappedDialog";
 
 const HINT_TIME = 8000;
+// How often an open window asks whether a month's Wrapped is due
+const WRAPPED_CHECK_EVERY = 10 * 60 * 1000;
 
 export default function App() {
   const status = useStatus();
@@ -99,8 +101,11 @@ export default function App() {
     };
     check();
     document.addEventListener("visibilitychange", check);
+    // A window left open into the 1st
+    const timer = setInterval(check, WRAPPED_CHECK_EVERY);
     return () => {
       gone = true;
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
   }, [wrappedWaits, wrappedSeen]);
@@ -112,11 +117,12 @@ export default function App() {
     };
   }, []);
 
+  // While the style meter's toast shows, the trophies wait their turn
   useEffect(() => {
-    if (won.length === 0) return;
+    if (won.length === 0 || styleFound) return;
     const timer = setTimeout(() => setWon([]), HINT_TIME);
     return () => clearTimeout(timer);
-  }, [won]);
+  }, [won, styleFound]);
   useEffect(() => {
     if (!hintShown) return;
     const timer = setTimeout(() => setHint(false), HINT_TIME);

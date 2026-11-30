@@ -564,7 +564,7 @@ const V1_5_0: Record<Shown, Changelog> = {
         text: (
           <>
             On the 1st of each month, the month just ended: how many sounds, your <strong>top five</strong>, the days and hours,
-            and a <strong>heat map</strong> of the pads that lights up on Drezimo itself. Plus <strong>63 trophies</strong> to
+            and a <strong>heat map</strong> of the pads that lights up on Drezimo itself. Plus <strong>53 trophies</strong> to
             win over the years. It counts on this computer only and sends nothing anywhere; Settings stops it opening by itself
             and opens past months.
           </>
@@ -576,14 +576,22 @@ const V1_5_0: Record<Shown, Changelog> = {
         text: (
           <>
             Five games on the pads, the knob and the display: <strong>Moles</strong>, <strong>Simon</strong>,{" "}
-            <strong>Memory</strong>, <strong>Reflex</strong> and <strong>Snake</strong>, with records and ten more trophies.
-            Nothing reaches Voicemod: the short sounds play only on the computer. Open it from the new <strong>Games</strong>{" "}
-            page, or put the Game room action on a pad, a knob gesture or the wheel.
+            <strong>Memory</strong>, <strong>Reflex</strong> and <strong>Snake</strong>, with records and ten more trophies, 63
+            in all. Nothing reaches Voicemod: the short sounds play only on the computer. Open it from the new{" "}
+            <strong>Games</strong> page, or put the Game room action on a pad, a knob gesture or the wheel.
           </>
         ),
       },
     ],
-    fixes: [],
+    fixes: [
+      <>
+        <strong>Settings</strong> are split into three tabs: General, Advanced and Trophies.
+      </>,
+      <>
+        Every list to pick from can be <strong>searched</strong> by typing, and the pages and soundboards you turned off no
+        longer show up in them.
+      </>,
+    ],
     words: NO_WORDS,
   },
   italian: {
@@ -608,7 +616,7 @@ const V1_5_0: Record<Shown, Changelog> = {
           <>
             Il primo di ogni mese, il mese appena finito: quanti suoni, i tuoi <strong>cinque preferiti</strong>, i giorni e le
             ore, e una <strong>mappa di calore</strong> dei pad che si accende sul Drezimo stesso. In più{" "}
-            <strong>63 trofei</strong> da prendere negli anni. Conta solo su questo computer e non manda niente a nessuno; dalle
+            <strong>53 trofei</strong> da prendere negli anni. Conta solo su questo computer e non manda niente a nessuno; dalle
             Impostazioni smetti di farlo aprire da solo o rivedi i mesi passati.
           </>
         ),
@@ -619,14 +627,22 @@ const V1_5_0: Record<Shown, Changelog> = {
         text: (
           <>
             Cinque giochi su pad, manopola e display: <strong>Talpe</strong>, <strong>Simon</strong>, <strong>Memory</strong>,{" "}
-            <strong>Riflessi</strong> e <strong>Snake</strong>, con i record e dieci trofei in più. A Voicemod non arriva
-            niente: i brevi suoni si sentono solo dal computer. Si apre dalla nuova pagina <strong>Giochi</strong>, o con
+            <strong>Riflessi</strong> e <strong>Snake</strong>, con i record e dieci trofei in più, 63 in tutto. A Voicemod non
+            arriva niente: i brevi suoni si sentono solo dal computer. Si apre dalla nuova pagina <strong>Giochi</strong>, o con
             l'azione Sala giochi su un pad, un gesto della manopola o la ruota.
           </>
         ),
       },
     ],
-    fixes: [],
+    fixes: [
+      <>
+        Le <strong>Impostazioni</strong> sono divise in tre tab: Generali, Avanzate e Trofei.
+      </>,
+      <>
+        In ogni elenco da cui scegliere si può <strong>cercare</strong> scrivendo, e le pagine e le soundboard che hai spento
+        non compaiono più.
+      </>,
+    ],
     words: NO_WORDS,
   },
 };

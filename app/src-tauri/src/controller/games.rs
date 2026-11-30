@@ -216,6 +216,9 @@ impl Controller {
     /// Takes the board for the games, on `start` if given
     pub fn open_game_room(&mut self, start: Option<Game>, now: Instant) {
         if self.room.is_none() {
+            // Nothing of the soundboard goes on behind the games: a spinning roulette, a macro and its sounds
+            self.roulette = None;
+            self.stop_macro(now);
             self.menu = None;
             self.peek = None;
             self.row = None;

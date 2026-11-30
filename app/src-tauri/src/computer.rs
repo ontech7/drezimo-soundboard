@@ -41,12 +41,14 @@ pub fn run(app: &AppHandle, command: Command) {
         std::thread::spawn(move || open(&target));
         return;
     }
-    // A release always goes out: the keys it lets go were pressed while another program was in front
-    if !matches!(command, Command::Release(_)) && crate::window::is_focused(app) {
-        crate::errors::log("keys from Drezimo not sent: Drezimo's own window was in front");
-        return;
-    }
+    let handle = app.clone();
+    // On the main thread, where the window's focus is read without waiting for it
     let _ = app.run_on_main_thread(move || {
+        // A release always goes out: the keys it lets go were pressed while another program was in front
+        if !matches!(command, Command::Release(_)) && crate::window::is_focused(&handle) {
+            crate::errors::log("keys from Drezimo not sent: Drezimo's own window was in front");
+            return;
+        }
         if let Err(error) = with_keyboard(|keyboard| send(keyboard, &command)) {
             crate::errors::log(format!("keys from Drezimo not sent: {error}"));
         }
@@ -69,9 +71,10 @@ fn with_keyboard(work: impl FnOnce(&mut Enigo) -> InputResult<()>) -> Result<(),
 
 fn send(keyboard: &mut Enigo, command: &Command) -> InputResult<()> {
     match command {
+        // Released even when a key would not go down, so no modifier stays held
         Command::Tap(keys) => {
-            press(keyboard, keys)?;
-            release(keyboard, keys)
+            let pressed = press(keyboard, keys);
+            release(keyboard, keys).and(pressed)
         }
         Command::Press(keys) => press(keyboard, keys),
         Command::Release(keys) => release(keyboard, keys),
@@ -216,6 +219,9 @@ fn open(target: &str) {
 
 #[cfg(windows)]
 fn open(target: &str) {
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
@@ -228,6 +234,14 @@ fn open(target: &str) {
         .flatten()
         .map(|folder| wide(&folder.to_string_lossy()));
     let folder_pointer = folder.as_ref().map_or(std::ptr::null(), |folder| folder.as_ptr());
+    // The shell wants COM on the thread for some links and shortcuts
+    // SAFETY: a thread of its own, set up once and undone below
+    let com = unsafe {
+        CoInitializeEx(
+            std::ptr::null(),
+            (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+        )
+    };
     // SAFETY: the strings end with a nul and outlive the call
     let result = unsafe {
         ShellExecuteW(
@@ -239,6 +253,10 @@ fn open(target: &str) {
             SW_SHOWNORMAL,
         )
     };
+    if com >= 0 {
+        // SAFETY: matches the CoInitializeEx that worked above, on the same thread
+        unsafe { CoUninitialize() };
+    }
     // Above 32 means it worked
     if result as usize <= 32 {
         crate::errors::log(format!(

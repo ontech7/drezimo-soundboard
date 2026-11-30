@@ -500,8 +500,9 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
             Some(Input::ReadSoundLengths) => controller.read_sound_lengths(now),
             Some(Input::Test(input)) => match (input, &mut tester) {
                 (TestInput::Start, None) => {
-                    // Nothing plays meanwhile, a macro tried on the Macros page included
+                    // Nothing plays meanwhile, a macro tried on the Macros page included, and the games stop
                     controller.stop_macro(now);
+                    controller.close_game_room();
                     board.send(brightness_message(led_brightness(&settings, true)));
                     tester = Some(Tester::default());
                 }

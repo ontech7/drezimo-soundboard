@@ -1,7 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { AnchorPicker, Row, Section, Segmented, Slider, Toggle } from "./controls";
-import { type CustomPage, type Library, type PageTarget, pageTargets, useCustomPages, useLibrary } from "./customPages";
+import {
+  type CustomPage,
+  type Library,
+  type PageTarget,
+  pageTargets,
+  shownSoundboards,
+  useCustomPages,
+  useLibrary,
+} from "./customPages";
 import { useTexts } from "./i18n";
 import { ChevronLeft, ChevronRight } from "./icons";
 import { goneTarget, MAX_SLICES, MIN_SLICES, WHEEL_ACTIONS } from "./knob";
@@ -78,6 +86,7 @@ function WheelSection(props: {
   const canShow = props.status.voicemod.state === "connected";
 
   const change = (changed: Partial<WheelSettings>) => saveSettings({ ...settings, wheel: { ...wheel, ...changed } });
+  const firstShown = shownSoundboards(library, settings.shownPages)[0]?.id ?? null;
   // A new look shows on the screen for a moment, as the overlay's does
   const changeLook = (changed: Partial<WheelSettings>) => {
     change(changed);
@@ -148,7 +157,7 @@ function WheelSection(props: {
           onChange={(action) => {
             if (!action.startsWith("task:")) setSlice({ action } as PressAction);
             else {
-              const task = newTask(action.slice("task:".length) as TaskKind, library?.soundboards[0]?.id ?? null);
+              const task = newTask(action.slice("task:".length) as TaskKind, firstShown);
               setSlice({ action: "task", task });
             }
           }}

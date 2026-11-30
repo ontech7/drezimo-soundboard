@@ -140,17 +140,20 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
     }
     case "task": {
       const own = texts.taskNames[pad.task.does];
+      // A random sound from a page deleted since
+      const pool = pad.task.does === "randomSound" ? pad.task.from : null;
+      const gone = pool?.kind === "page" && !lookup.targets.some((page) => page.id === pool.id);
       return {
         own,
         name: shown(own),
-        sub: texts.taskTexts[pad.task.does],
+        sub: gone ? texts.missing : texts.taskTexts[pad.task.does],
         voice: false,
         picture: null,
         action: null,
         task: pad.task.does,
         colour: pad.colour ?? TASK_COLOURS[pad.task.does],
         locked: false,
-        missing: false,
+        missing: gone,
       };
     }
     case "action": {

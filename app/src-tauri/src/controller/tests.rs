@@ -4561,3 +4561,29 @@ fn a_turn_right_after_the_tap_that_opens_the_room_picks_a_game() {
         "the turn went to the room, not to the pages"
     );
 }
+
+#[test]
+fn the_game_room_ends_a_spinning_roulette() {
+    use crate::tasks::Spin;
+    let (mut controller, now) = ready(three_soundboards());
+    let roulette = Task::Roulette {
+        voices: false,
+        spin: Spin::Short,
+    };
+    let x = custom_pad(Content::Sound {
+        id: "a1".into(),
+        name: String::new(),
+    });
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(roulette), x])]);
+    controller.go_to_page(0);
+    press(&mut controller, 0, true, now);
+    controller.open_game_room(None, now);
+    controller.update(now + Duration::from_secs(10));
+    let outputs = controller.take_outputs();
+    assert!(
+        !requests(&outputs)
+            .iter()
+            .any(|request| matches!(request, Request::PlaySound { key_down: true, .. })),
+        "nothing reaches Voicemod from the games"
+    );
+}
