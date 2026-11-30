@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub const MIN_SOUNDS: u32 = 20;
 const PADS: usize = 36;
 /// What a ranking shows
-const TOP: usize = 5;
+pub const TOP: usize = 5;
+/// Sounds kept past the top five, for those whose names turn out unknown
+const TOP_SPARE: usize = 20;
 /// Ids and names as long as the other files allow
 const MAX_ID: usize = 64;
 const MAX_NAME: usize = 100;
@@ -18,6 +20,10 @@ const MAX_NAME: usize = 100;
 const MAX_DISTINCT: usize = 20_000;
 /// The same sound this many times within a minute
 const RAPID_COUNT: usize = 10;
+/// Days back past which the clock was put right rather than set back
+const CLOCK_PUT_RIGHT: i64 = 7;
+/// Tasks that play a sound rather than work the computer
+const COUNTED_AS_SOUNDS: [&str; 2] = ["randomSound", "roulette"];
 
 /// Something that happened, as the controller and the Sounds page tell it
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -224,6 +230,22 @@ fn grow(values: &mut Vec<u32>, at: usize, len: usize) {
 }
 
 impl Stats {
+    /// Counts from a file anyone could have edited (a backup), with what cannot be right left out
+    pub fn sanitised(mut self) -> Self {
+        self.months
+            .retain(|key, _| key.len() == 7 && date_of(&format!("{key}-01")).is_some());
+        for month in self.months.values_mut() {
+            month.pads.truncate(PADS);
+            month.days.truncate(31);
+            month.hours.truncate(24);
+            month.used.retain(|day| (1..=31).contains(day));
+        }
+        self.trophies
+            .retain(|id, day| TROPHIES.contains(&id.as_str()) && date_of(day).is_some());
+        self.log_imported = true;
+        self
+    }
+
     /// Counts what happened at `at`, local time; returns the trophies it won.
     pub fn record(&mut self, event: Event, at: NaiveDateTime) -> Vec<&'static str> {
         let date = at.date();
@@ -264,11 +286,10 @@ impl Stats {
             }
             Event::Task(kind) => {
                 *month.tasks.entry((*kind).to_string()).or_default() += 1;
-                lifetime.tasks += 1;
                 match *kind {
                     "roulette" => lifetime.roulettes += 1,
                     "randomSound" => lifetime.randoms += 1,
-                    _ => {}
+                    _ => lifetime.tasks += 1,
                 }
             }
             Event::Recorded => {
@@ -297,11 +318,13 @@ impl Stats {
             };
         }
         let last = date_of(&lifetime.last_day);
-        // A clock set back counts the use but leaves the days alone
-        if last.is_some_and(|last| last >= date) {
+        // A clock set back a little counts the use but leaves the days alone; far back, it was a clock set too far
+        // forward and put right: the days go on from today
+        let corrected = last.is_some_and(|last| (last - date).num_days() > CLOCK_PUT_RIGHT);
+        if last.is_some_and(|last| last >= date) && !corrected {
             return None;
         }
-        let away = last.map(|last| (date - last).num_days());
+        let away = last.filter(|_| !corrected).map(|last| (date - last).num_days());
         lifetime.streak = if away == Some(1) { lifetime.streak + 1 } else { 1 };
         lifetime.best_streak = lifetime.best_streak.max(lifetime.streak);
         lifetime.days_used += 1;
@@ -446,12 +469,18 @@ impl Stats {
             previous,
             active_days: month.used.len() as u32,
             best_streak: longest_run(&month.used),
-            top_sounds: ranked(&month.sounds),
-            top_voices: ranked(&month.voices),
-            top_macros: ranked(&month.macros),
+            top_sounds: ranked(&month.sounds, TOP_SPARE),
+            top_voices: ranked(&month.voices, TOP),
+            top_macros: ranked(&month.macros, TOP),
             voices: month.voices.values().map(|tally| tally.count).sum(),
             macros: month.macros.values().map(|tally| tally.count).sum(),
-            tasks: month.tasks.values().sum(),
+            // On the computer only: the random sounds and the roulette's spins are sounds
+            tasks: month
+                .tasks
+                .iter()
+                .filter(|(kind, _)| !COUNTED_AS_SOUNDS.contains(&kind.as_str()))
+                .map(|(_, count)| count)
+                .sum(),
             knob_steps: month.knob_steps,
             recorded: month.recorded,
             replays: month.replays,
@@ -510,7 +539,7 @@ fn longest_run(days: &BTreeSet<u8>) -> u32 {
     best
 }
 
-fn ranked(tallies: &BTreeMap<String, Tally>) -> Vec<Ranked> {
+fn ranked(tallies: &BTreeMap<String, Tally>, keep: usize) -> Vec<Ranked> {
     let mut all: Vec<Ranked> = tallies
         .iter()
         .map(|(id, tally)| Ranked {
@@ -520,7 +549,7 @@ fn ranked(tallies: &BTreeMap<String, Tally>) -> Vec<Ranked> {
         })
         .collect();
     all.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
-    all.truncate(TOP);
+    all.truncate(keep);
     all
 }
 
@@ -675,6 +704,13 @@ mod tests {
         assert_eq!(stats.lifetime.streak, 2);
         assert_eq!(stats.lifetime.sounds, 3);
         assert_eq!(stats.months["2026-12"].used.len(), 3);
+
+        // A clock a year ahead, put right: the days count again from today
+        stats.record(sound("a"), at("2027-12-11 20:00"));
+        stats.record(sound("a"), at("2026-12-12 20:00"));
+        stats.record(sound("a"), at("2026-12-13 20:00"));
+        assert_eq!(stats.lifetime.streak, 2);
+        assert_eq!(stats.lifetime.last_day, "2026-12-13");
     }
 
     #[test]
@@ -759,5 +795,31 @@ mod tests {
         let wrapped = stats.wrapped("2026-12").unwrap();
         assert_eq!(wrapped.pads.len(), 36);
         assert_eq!(wrapped.hours.len(), 24);
+    }
+
+    #[test]
+    fn counts_from_a_backup_are_made_safe_to_go_on_with() {
+        let hours = vec![9; 40];
+        let file = serde_json::json!({
+            "months": {
+                "2026-11": {"pads": [1, 2], "days": [], "hours": hours, "used": [0, 5, 200]},
+                "not a month": {"pads": [1]},
+                "2026-13": {}
+            },
+            "trophies": {"firstSound": "2026-11-02", "madeUp": "2026-11-02", "nightOwl": "yesterday"}
+        });
+        let mut stats = serde_json::from_value::<Stats>(file).unwrap().sanitised();
+        assert_eq!(stats.months.keys().collect::<Vec<_>>(), ["2026-11"]);
+        assert_eq!(stats.trophies.keys().collect::<Vec<_>>(), ["firstSound"]);
+        assert!(stats.log_imported, "Voicemod's log is not read on top of it");
+        // A short list grows as it is counted on
+        stats.record(Event::Pad(35), at("2026-11-30 23:00"));
+        stats.record(sound("a"), at("2026-11-30 23:00"));
+        let wrapped = stats.wrapped("2026-11").unwrap();
+        assert_eq!(
+            (wrapped.pads.len(), wrapped.days.len(), wrapped.hours.len()),
+            (36, 30, 24)
+        );
+        assert_eq!(wrapped.pads[35], 1);
     }
 }

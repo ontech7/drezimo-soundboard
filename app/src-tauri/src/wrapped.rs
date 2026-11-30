@@ -21,19 +21,34 @@ struct Keeper {
     stats: Stats,
     dirty: bool,
     saved: Instant,
+    /// The file could not be read: never written over, so nothing in it is lost
+    writable: bool,
 }
 
 /// The counts so far; the first time, with the plays Voicemod's log still has from before.
 pub fn load(app: &AppHandle) -> StatsState {
-    let saved = path(app).and_then(|path| fs::read_to_string(path).ok());
-    let mut stats = match saved.map(|text| serde_json::from_str::<Stats>(&text)) {
-        Some(Ok(stats)) => stats,
-        Some(Err(error)) => {
-            // Kept aside rather than written over: years of counts are worth a look
-            crate::errors::log(format!("unreadable Wrapped counts, starting again: {error}"));
-            if let Some(path) = path(app) {
-                let _ = fs::rename(&path, path.with_extension("json.unreadable"));
+    let mut writable = true;
+    let mut stats = match path(app).map(fs::read_to_string) {
+        Some(Ok(text)) => match serde_json::from_str::<Stats>(&text) {
+            Ok(stats) => stats,
+            Err(error) => {
+                // Kept aside rather than written over: years of counts are worth a look
+                crate::errors::log(format!(
+                    "unreadable Wrapped counts at line {}, starting again",
+                    error.line()
+                ));
+                writable = set_aside(app);
+                Stats::default()
             }
+        },
+        Some(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => Stats::default(),
+        Some(Err(error)) => {
+            // Maybe for a moment only (an antivirus, a backup): left where it is for the next start, and not written over
+            crate::errors::log(format!(
+                "cannot read the Wrapped counts: {}",
+                crate::errors::in_english(&error)
+            ));
+            writable = false;
             Stats::default()
         }
         None => Stats::default(),
@@ -47,7 +62,24 @@ pub fn load(app: &AppHandle) -> StatsState {
         stats,
         dirty,
         saved: Instant::now(),
+        writable,
     }))
+}
+
+/// Whether the file is out of the way, so a new one can be written
+fn set_aside(app: &AppHandle) -> bool {
+    path(app).is_some_and(|path| fs::rename(&path, path.with_extension("json.unreadable")).is_ok())
+}
+
+/// What was counted reaches the disk within a minute, even with nothing else happening after it
+pub fn keep_saving(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(SAVE_EVERY);
+            save_now(&app);
+        }
+    });
 }
 
 /// Counts something that just happened; the trophies it won go to the window.
@@ -67,6 +99,31 @@ pub fn count(app: &AppHandle, event: Event) {
     }
 }
 
+/// The counts as they are, for a backup
+pub fn current(app: &AppHandle) -> Option<Stats> {
+    Some(app.try_state::<StatsState>()?.0.lock().unwrap().stats.clone())
+}
+
+/// Counts from a backup in place of these: on disk first, so that a failure leaves everything as it was
+pub fn apply(app: &AppHandle, stats: Stats) -> Result<(), String> {
+    let state = app.try_state::<StatsState>().ok_or("no counts yet")?;
+    let mut keeper = state.0.lock().unwrap();
+    // A file that could not be read is put aside, not written over
+    if !keeper.writable {
+        set_aside(app);
+    }
+    write(app, &stats)?;
+    *keeper = Keeper {
+        stats,
+        dirty: false,
+        saved: Instant::now(),
+        writable: true,
+    };
+    drop(keeper);
+    let _ = app.emit("stats-replaced", ());
+    Ok(())
+}
+
 /// When the app quits
 pub fn save_now(app: &AppHandle) {
     if let Some(state) = app.try_state::<StatsState>() {
@@ -75,7 +132,7 @@ pub fn save_now(app: &AppHandle) {
 }
 
 fn save(app: &AppHandle, keeper: &mut Keeper) {
-    if !keeper.dirty {
+    if !keeper.dirty || !keeper.writable {
         return;
     }
     keeper.saved = Instant::now();
@@ -133,6 +190,9 @@ pub fn wrapped(month: String, state: State<StatsState>, library: State<LibrarySt
         }
     };
     wrapped.top_sounds.iter_mut().for_each(name);
+    // A sound gone from the library, with no name left, makes room for the next
+    wrapped.top_sounds.retain(|sound| !sound.name.is_empty());
+    wrapped.top_sounds.truncate(crate::stats::TOP);
     Some(wrapped)
 }
 

@@ -4160,6 +4160,44 @@ fn the_roulette_runs_over_the_page_and_plays_where_it_stops() {
 }
 
 #[test]
+fn a_roulette_spin_counts_once_and_an_empty_one_not_at_all() {
+    use crate::stats::Event;
+    use crate::tasks::Spin;
+    let spins = |outputs: &[Output]| {
+        stats(outputs)
+            .into_iter()
+            .filter(|event| matches!(event, Event::Task("roulette")))
+            .count()
+    };
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x")])]);
+    let roulette = || {
+        task_pad(Task::Roulette {
+            voices: false,
+            spin: Spin::Long,
+        })
+    };
+    let x = custom_pad(Content::Sound {
+        id: "x".into(),
+        name: String::new(),
+    });
+    controller.set_custom_pages(vec![
+        own_page("mine", vec![roulette(), x]),
+        own_page("empty", vec![roulette()]),
+    ]);
+    controller.go_to_page(0);
+    assert_eq!(spins(&press(&mut controller, 0, true, now)), 1);
+    press(&mut controller, 0, false, now);
+    // Pressed again while it runs, it only stops
+    let later = now + Duration::from_millis(300);
+    assert_eq!(spins(&press(&mut controller, 0, true, later)), 0);
+    press(&mut controller, 0, false, later);
+
+    controller.go_to_page(1);
+    let after = later + Duration::from_secs(1);
+    assert_eq!(spins(&press(&mut controller, 0, true, after)), 0, "nothing to run over");
+}
+
+#[test]
 fn a_page_change_ends_the_roulette() {
     use crate::tasks::Spin;
     let (mut controller, now) = ready(three_soundboards());
@@ -4227,17 +4265,28 @@ fn the_wrapped_counts_pads_sounds_and_voices() {
     )]);
     controller.voicemod_event(
         VoicemodEvent::Voices {
-            voices: vec![voice("v")],
-            current: None,
+            voices: vec![voice("v"), voice("w")],
+            current: Some("w".into()),
         },
         now,
     );
     controller.go_to_page(0);
-    let outputs = press(&mut controller, 0, true, now + Duration::from_secs(1));
+    let later = now + Duration::from_secs(1);
+    press(&mut controller, 0, true, later);
+    // Counted once Voicemod confirms it, as a voice picked in Voicemod itself
+    controller.voicemod_event(VoicemodEvent::CurrentVoice("v".into()), later);
+    let outputs = controller.take_outputs();
+    assert_eq!(
+        stats(&outputs),
+        [&Event::Voice {
+            id: "v".into(),
+            name: voice("v").name
+        }]
+    );
+    controller.voicemod_event(VoicemodEvent::CurrentVoice("v".into()), later);
     assert!(
-        stats(&outputs)
-            .iter()
-            .any(|event| matches!(event, Event::Voice { id, .. } if id == "v"))
+        stats(&controller.take_outputs()).is_empty(),
+        "the same voice told again"
     );
 }
 
@@ -4279,9 +4328,29 @@ fn the_wrapped_shows_on_the_board_for_a_while() {
     controller.update(later);
     assert!(!matches!(controller.screen(later).0, Screen::Card { .. }));
 
-    // A key gives the board back at once
+    // A key gives the board back at once, and the window renewing the same slide does not take it again
     controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), later);
-    controller.show_on_board(Some(show), later);
+    controller.show_on_board(Some(show.clone()), later);
+    let woken = controller.take_outputs();
+    assert!(
+        woken
+            .iter()
+            .any(|output| matches!(output, Output::Board(line) if line == "WAKE"))
+    );
     press(&mut controller, 3, true, later);
     assert!(!matches!(controller.screen(later).0, Screen::Card { .. }));
+    controller.show_on_board(Some(show.clone()), later + Duration::from_secs(5));
+    assert!(
+        !matches!(controller.screen(later).0, Screen::Card { .. }),
+        "renewed, still off"
+    );
+    let next = BoardShow {
+        name: "Bruh".into(),
+        ..show
+    };
+    controller.show_on_board(Some(next), later + Duration::from_secs(6));
+    assert!(
+        matches!(controller.screen(later).0, Screen::Card { .. }),
+        "the next slide shows"
+    );
 }

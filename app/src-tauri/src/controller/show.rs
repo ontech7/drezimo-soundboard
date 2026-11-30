@@ -1,7 +1,7 @@
 //! The Wrapped on the board: its LEDs and display show what the window's slide tells. For a while only: the window
 //! renews it, so a window closed or gone leaves the board as it was within seconds. Any key ends it at once.
 
-use super::{Controller, PADS};
+use super::{Controller, Output, PADS};
 use crate::display::screens::Screen;
 use crate::protocol::{Effect, Led};
 use serde::Deserialize;
@@ -28,22 +28,48 @@ pub(super) struct Shown {
     until: Instant,
 }
 
+/// What a key ended: sent again by the window, it stays off until the window moves to another slide
+#[derive(Default)]
+pub(super) struct Dismissed(Option<BoardShow>);
+
 fn clipped(text: &str) -> String {
     text.trim().chars().take(MAX_TEXT).collect()
 }
 
 impl Controller {
     pub fn show_on_board(&mut self, show: Option<BoardShow>, now: Instant) {
-        self.shown = show.map(|show| Shown {
-            show: BoardShow {
-                leds: show.leds.into_iter().take(PADS).collect(),
-                blink: show.blink,
-                heading: clipped(&show.heading),
-                name: clipped(&show.name),
-                detail: clipped(&show.detail),
-            },
+        let Some(show) = show else {
+            self.shown = None;
+            self.dismissed = Dismissed::default();
+            return;
+        };
+        let show = BoardShow {
+            leds: show.leds.into_iter().take(PADS).collect(),
+            blink: show.blink,
+            heading: clipped(&show.heading),
+            name: clipped(&show.name),
+            detail: clipped(&show.detail),
+        };
+        if self.dismissed.0.as_ref() == Some(&show) {
+            return;
+        }
+        self.dismissed = Dismissed::default();
+        // A slide changed with the mouse is no input to the board: its display may have dimmed meanwhile
+        let new = self.shown.as_ref().is_none_or(|shown| shown.show != show);
+        if new && self.board_connected {
+            self.outputs.push(Output::Board("WAKE".to_string()));
+        }
+        self.shown = Some(Shown {
+            show,
             until: now + SHOWN_FOR,
         });
+    }
+
+    /// A key takes the board back: the same slide does not take it again
+    pub(super) fn dismiss_show(&mut self) {
+        if let Some(shown) = self.shown.take() {
+            self.dismissed = Dismissed(Some(shown.show));
+        }
     }
 
     pub(super) fn expire_show(&mut self, now: Instant) {

@@ -14,9 +14,18 @@ export function WrappedTab({ settings, onOpen }: { settings: SettingsView; onOpe
   const [month, setMonth] = useState<string | null>(null);
 
   useEffect(() => {
-    loadMonths()
-      .then(setMonths)
-      .catch((error) => console.error("cannot read the Wrapped months", error));
+    const refresh = () => {
+      setMonth(null);
+      loadMonths()
+        .then(setMonths)
+        .catch((error) => console.error("cannot read the Wrapped months", error));
+    };
+    refresh();
+    // Counts imported from a backup
+    const stop = listen("stats-replaced", refresh);
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
   }, []);
 
   const chosen = month ?? months[0] ?? null;
@@ -66,10 +75,10 @@ export function TrophiesTab() {
         .catch((error) => console.error("cannot read the trophies", error));
     };
     refresh();
-    // A trophy won while the tab is open shows at once
-    const stop = listen("trophies-won", refresh);
+    // A trophy won while the tab is open shows at once, and so do those of a backup
+    const stops = [listen("trophies-won", refresh), listen("stats-replaced", refresh)];
     return () => {
-      stop.then((unlisten) => unlisten());
+      stops.forEach((stop) => stop.then((unlisten) => unlisten()));
     };
   }, []);
 

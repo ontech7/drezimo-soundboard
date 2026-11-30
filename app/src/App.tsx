@@ -87,16 +87,21 @@ export default function App() {
   const wrappedSeen = settings?.wrappedSeen;
   useEffect(() => {
     if (wrappedWaits) return;
+    // A month opened from Settings meanwhile is not replaced by the one due
+    let gone = false;
     const check = () => {
       if (document.visibilityState !== "visible") return;
       invoke<string | null>("wrapped_due")
         .then((month) => (month ? loadWrapped(month) : null))
-        .then((month) => month && setWrapped({ month, due: true }))
+        .then((month) => month && !gone && setWrapped({ month, due: true }))
         .catch((error) => console.error("cannot read the Wrapped", error));
     };
     check();
     document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [wrappedWaits, wrappedSeen]);
 
   useEffect(() => {
@@ -128,6 +133,18 @@ export default function App() {
       unlisten.then((stop) => stop()).catch(() => {});
     };
   }, [settings, tourShown]);
+
+  // So does closing it on the Wrapped: the board is given back, and the month does not open again
+  useEffect(() => {
+    if (!settings || !wrapped) return;
+    const unlisten = listen("window-closed", () => {
+      if (wrapped.due) saveSettings({ ...settings, wrappedSeen: wrapped.month.month });
+      setWrapped(null);
+    });
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, [settings, wrapped]);
 
   useEffect(() => {
     document.documentElement.lang = language === "italian" ? "it" : "en";

@@ -514,7 +514,8 @@ const ENGLISH = {
   backup: {
     title: "Backup",
     exportLabel: "Export the configuration",
-    exportText: "Settings, pages, macros and Drezimo's display in one file, to keep aside or take to another computer.",
+    exportText:
+      "Settings, pages, macros, Drezimo's display, the Wrapped and the trophies in one file, to keep aside or take to another computer.",
     exportButton: "Export…",
     importLabel: "Import a configuration",
     importText: "From a file exported before. Nothing changes until you confirm what it holds.",
@@ -542,6 +543,9 @@ const ENGLISH = {
     macrosText: "In place of your macros now.",
     display: "Drezimo's display",
     displayText: "Brightness, dimming, turning off and pixel shift.",
+    stats: "Wrapped and trophies",
+    statsText: (trophies: number) =>
+      `${trophies === 1 ? "1 trophy" : `${trophies} trophies`} won. In place of this computer's counts and trophies, all of them.`,
     droppedLead: "Left out as not valid:",
     dropped: {
       parts: (count: number) => (count === 1 ? "1 part of the file" : `${count} parts of the file`),
@@ -1909,7 +1913,7 @@ const ITALIAN: Texts = {
     title: "Backup",
     exportLabel: "Esporta configurazione",
     exportText:
-      "Impostazioni, pagine, macro e display di Drezimo in un file, da tenere da parte o portare su un altro computer.",
+      "Impostazioni, pagine, macro, display di Drezimo, Wrapped e trofei in un file, da tenere da parte o portare su un altro computer.",
     exportButton: "Esporta…",
     importLabel: "Importa configurazione",
     importText: "Da un file esportato prima. Non cambia niente finché non confermi cosa contiene.",
@@ -1937,6 +1941,9 @@ const ITALIAN: Texts = {
     macrosText: "Al posto delle tue macro di ora.",
     display: "Display di Drezimo",
     displayText: "Luminosità, attenuazione, spegnimento e spostamento dei pixel.",
+    stats: "Wrapped e trofei",
+    statsText: (trophies: number) =>
+      `${trophies === 1 ? "1 trofeo vinto" : `${trophies} trofei vinti`}. Al posto dei conteggi e dei trofei di questo computer, tutti.`,
     droppedLead: "Scartati perché non validi:",
     dropped: {
       parts: (count: number) => (count === 1 ? "1 parte del file" : `${count} parti del file`),

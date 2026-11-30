@@ -207,6 +207,8 @@ pub struct Controller {
     macros: Vec<Macro>,
     /// The macro running, if any
     running: Option<running::Running>,
+    /// The Macro editor's Try is starting one
+    trying: bool,
     /// The sound the Pages editor previews
     preview: Option<String>,
     /// The style meter, while turned on
@@ -235,6 +237,7 @@ pub struct Controller {
     roulette: Option<tasks::Roulette>,
     /// The Wrapped on the board, while the window shows it
     shown: Option<show::Shown>,
+    dismissed: show::Dismissed,
     knob: Gestures,
     knob_settings: KnobSettings,
     wheel_settings: WheelSettings,
@@ -325,6 +328,7 @@ impl Default for Controller {
             custom: Vec::new(),
             macros: Vec::new(),
             running: None,
+            trying: false,
             preview: None,
             style: None,
             current_voice: None,
@@ -340,6 +344,7 @@ impl Default for Controller {
             last_random: None,
             roulette: None,
             shown: None,
+            dismissed: show::Dismissed::default(),
             knob: Gestures::default(),
             knob_settings: KnobSettings::default(),
             wheel_settings: WheelSettings::default(),
@@ -472,7 +477,7 @@ impl Controller {
                 | BoardMessage::Encoder { .. }
                 | BoardMessage::EncoderButton { pressed: true }
         ) {
-            self.shown = None;
+            self.dismiss_show();
         }
         match message {
             BoardMessage::Pad { index, pressed: true } => self.pad_pressed(index, now),
@@ -541,6 +546,14 @@ impl Controller {
                     .iter()
                     .find(|voice| voice.id == id)
                     .map(|voice| voice.name.clone());
+                // Counted when Voicemod confirms it, whoever picked it: a pad, the knob or Voicemod itself; not one the
+                // knob only went past
+                if let Some(name) = name.as_ref().filter(|_| changed && !walked_past) {
+                    self.count(Stat::Voice {
+                        id: id.clone(),
+                        name: name.clone(),
+                    });
+                }
                 if let Some(name) = name.filter(|_| changed && !asked_here) {
                     self.last = Some((name, now));
                     if self.board_connected {
@@ -1095,10 +1108,6 @@ impl Controller {
     }
 
     fn load_voice(&mut self, voice: Voice, now: Instant) {
-        self.count(Stat::Voice {
-            id: voice.id.clone(),
-            name: voice.name.clone(),
-        });
         self.ask_voice(voice.id);
         self.last = Some((voice.name, now));
     }
@@ -1259,14 +1268,15 @@ impl Controller {
         let started_elsewhere = unpredicted && started;
         if started_elsewhere {
             // Outside the soundboards, as the Community's sounds are, a sound has no name the app knows
-            let name = sound.map_or(self.texts.community, |sound| &sound.name).to_string();
-            self.last = Some((name.clone(), now));
+            let known = sound.map(|sound| sound.name.clone());
+            self.last = Some((known.clone().unwrap_or_else(|| self.texts.community.to_string()), now));
             self.sound_started();
             if let Some(id) = event.sound_id() {
                 self.style_move(Move::Sound(id.to_string()), now);
+                // Without a name, the library may know it later: not one in the language of today
                 self.count(Stat::Sound {
                     id: id.to_string(),
-                    name,
+                    name: known.unwrap_or_default(),
                 });
             }
         }

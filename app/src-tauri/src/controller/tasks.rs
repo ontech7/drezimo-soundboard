@@ -60,12 +60,10 @@ impl Controller {
                 enter: *enter,
             },
             Task::RandomSound { from, no_repeat } => {
-                self.count(crate::stats::Event::Task(task.kind()));
                 self.random_sound(from, *no_repeat, now);
                 return;
             }
             Task::Roulette { voices, spin } => {
-                self.count(crate::stats::Event::Task(task.kind()));
                 self.spin_roulette(*voices, *spin, now);
                 return;
             }
@@ -118,6 +116,7 @@ impl Controller {
             return;
         }
         let sound = sounds.swap_remove(pick(now, sounds.len()));
+        self.count(crate::stats::Event::Task("randomSound"));
         self.last_random = Some(sound.id.clone());
         self.last = Some((sound.name.clone(), now));
         self.press_sound(None, None, sound, now);
@@ -145,6 +144,7 @@ impl Controller {
             self.last = Some((self.texts.no_sound.to_string(), now));
             return;
         }
+        self.count(crate::stats::Event::Task("roulette"));
         let stop = pick(now, targets.len());
         let steps = steps(&targets, stop, spin.duration(), now);
         let stopped = steps.last().map_or(now, |(at, _)| *at) + BLINK;

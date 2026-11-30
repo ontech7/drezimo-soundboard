@@ -338,14 +338,31 @@ export function WrappedDialog({ wrapped, onClose }: { wrapped: Wrapped; onClose:
     };
   }, [opener]);
 
+  // Hidden or minimised, the window gives the board back; shown again, it takes it again
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const seen = () => setAway(document.visibilityState !== "visible");
+    const back = () => setAway(false);
+    document.addEventListener("visibilitychange", seen);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", seen);
+      window.removeEventListener("focus", back);
+    };
+  }, []);
+
   // Told again and again: a window gone leaves the board as it was within seconds
   const board = JSON.stringify(slide.board);
   useEffect(() => {
+    if (away) {
+      showOnBoard(null);
+      return;
+    }
     const show = JSON.parse(board) as BoardShow;
     showOnBoard(show);
     const timer = window.setInterval(() => showOnBoard(show), RENEW_EVERY);
     return () => window.clearInterval(timer);
-  }, [board]);
+  }, [board, away]);
 
   const go = (to: number) => setPage(Math.max(0, Math.min(slides.length - 1, to)));
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {

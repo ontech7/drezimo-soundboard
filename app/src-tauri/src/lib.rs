@@ -193,6 +193,7 @@ pub fn run() {
             app.manage(news::load(app.handle()));
             app.manage(own_sounds::load(app.handle()));
             app.manage(wrapped::load(app.handle()));
+            wrapped::keep_saving(app.handle());
             tray::create(app.handle())?;
             device::start(app.handle().clone());
             let replay = app.state::<settings::SettingsState>().get().replay;
