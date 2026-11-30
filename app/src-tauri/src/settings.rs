@@ -237,6 +237,10 @@ pub struct Settings {
     pub news_seen: Option<String>,
     /// The notice that only the others hear the sounds, while Voicemod's Mute for me is on, was answered
     pub mute_for_me_notice_seen: bool,
+    /// The month's Wrapped opens by itself; it is counted either way
+    pub wrapped: bool,
+    /// The latest month whose Wrapped the window showed, as `YYYY-MM`
+    pub wrapped_seen: Option<String>,
     pub knob: KnobSettings,
     /// The action wheel's slices and look, for the knob's gestures that open it
     pub wheel: WheelSettings,
@@ -260,6 +264,8 @@ impl Default for Settings {
             tour_seen: false,
             macro_guide_seen: false,
             news_seen: None,
+            wrapped: true,
+            wrapped_seen: None,
             mute_for_me_notice_seen: false,
             knob: KnobSettings::default(),
             wheel: WheelSettings::default(),

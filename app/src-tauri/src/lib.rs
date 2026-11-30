@@ -26,6 +26,7 @@ mod settings;
 mod shortcut;
 mod sound_overrides;
 mod soundboard;
+mod stats;
 mod style;
 mod style_pictures;
 mod tasks;
@@ -37,6 +38,7 @@ mod voicemod_bridge;
 mod voicemod_log;
 mod wheel;
 mod window;
+mod wrapped;
 
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent};
@@ -150,6 +152,11 @@ pub fn run() {
             own_sounds::set_own_sound_colour,
             own_sounds::set_own_sound_picture,
             own_sounds::export_pack,
+            wrapped::wrapped_due,
+            device::show_on_board,
+            wrapped::wrapped_months,
+            wrapped::wrapped,
+            wrapped::trophies,
             own_sounds::open_pack_file,
             own_sounds::open_pack_data,
             own_sounds::import_pack,
@@ -185,6 +192,8 @@ pub fn run() {
             app.manage(macros::load(app.handle()));
             app.manage(news::load(app.handle()));
             app.manage(own_sounds::load(app.handle()));
+            app.manage(wrapped::load(app.handle()));
+            wrapped::keep_saving(app.handle());
             tray::create(app.handle())?;
             device::start(app.handle().clone());
             let replay = app.state::<settings::SettingsState>().get().replay;
@@ -212,6 +221,7 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         // The app lives on with no window; Quit in the tray menu exits with a code
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => wrapped::save_now(app),
         // Opened again from Finder while running
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::open(app),

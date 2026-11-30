@@ -7,6 +7,7 @@ use crate::macros::{self, Macro, MacrosState, Step};
 use crate::press_again::ByMode;
 use crate::protocol::DisplaySettings;
 use crate::settings::{self, Language, OverlaySettings, ScreenDisplaySettings, Settings, SettingsState};
+use crate::stats::Stats;
 use crate::wheel::WheelSettings;
 use crate::{device, errors};
 use chrono::{DateTime, Local, SecondsFormat};
@@ -22,7 +23,8 @@ use std::{fs, io};
 use tauri::{AppHandle, Manager, State};
 
 pub const FORMAT: u32 = 1;
-pub const MAX_BYTES: usize = 5 * 1024 * 1024;
+/// Years of the Wrapped's counts fit with room to spare
+pub const MAX_BYTES: usize = 32 * 1024 * 1024;
 /// What the file says it is
 const MARKER: &str = "configuration";
 
@@ -38,6 +40,9 @@ struct Exported<'a> {
     macros: &'a [Macro],
     #[serde(skip_serializing_if = "Option::is_none")]
     display: Option<DisplaySettings>,
+    /// The Wrapped's counts and trophies
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stats: Option<&'a Stats>,
 }
 
 /// The settings that travel (the knob with its wheel among them); the others belong to one PC: the tour and the Macro guide seen, the notices answered,
@@ -113,6 +118,7 @@ pub fn export(
     pages: &[CustomPage],
     macros: &[Macro],
     display: Option<DisplaySettings>,
+    stats: Option<&Stats>,
     app_version: &str,
     now: DateTime<Local>,
 ) -> String {
@@ -125,6 +131,7 @@ pub fn export(
         pages,
         macros,
         display,
+        stats,
     };
     serde_json::to_string_pretty(&exported).unwrap_or_default()
 }
@@ -159,6 +166,7 @@ pub struct Checked {
     pub pages: Option<Vec<CustomPage>>,
     pub macros: Option<Vec<Macro>>,
     pub display: Option<DisplaySettings>,
+    pub stats: Option<Stats>,
     pub dropped: Dropped,
 }
 
@@ -191,6 +199,13 @@ pub fn check(bytes: &[u8]) -> Result<Checked, Refused> {
     let pages = part("pages", true);
     let macros = part("macros", true);
     let display = part("display", false);
+    let stats = part("stats", false).and_then(|value| match serde_json::from_value::<Stats>(value) {
+        Ok(stats) => Some(stats.sanitised()),
+        Err(_) => {
+            dropped.parts += 1;
+            None
+        }
+    });
 
     let pages = pages.map(|values| {
         let (pages, pages_dropped, pads_dropped) = custom_pages::from_values(list(values));
@@ -211,18 +226,20 @@ pub fn check(bytes: &[u8]) -> Result<Checked, Refused> {
         pages,
         macros,
         display: display.as_ref().map(display_settings),
+        stats,
         dropped,
     })
 }
 
 /// The parts the user chose to import
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct Parts {
     pub settings: bool,
     pub pages: bool,
     pub macros: bool,
     pub display: bool,
+    pub stats: bool,
 }
 
 pub struct Merged {
@@ -230,6 +247,8 @@ pub struct Merged {
     pub pages: Vec<CustomPage>,
     pub macros: Vec<Macro>,
     pub display: Option<DisplaySettings>,
+    /// In place of this computer's, whole: never added up, so a file imported twice counts once
+    pub stats: Option<Stats>,
     /// References to the user's pages or macros that will not exist, cut: knob gestures, macro pads, go-to-page pads
     /// and steps
     pub cut: usize,
@@ -281,6 +300,7 @@ pub fn merge(checked: &Checked, parts: Parts, current: (&Settings, &[CustomPage]
         pages: parts.pages && checked.pages.is_some(),
         macros: parts.macros && checked.macros.is_some(),
         display: parts.display && checked.display.is_some(),
+        stats: parts.stats && checked.stats.is_some(),
     };
     let mut new_settings = match &checked.settings {
         Some(shared) if imported.settings => shared.clone().onto(settings.clone()),
@@ -308,6 +328,7 @@ pub fn merge(checked: &Checked, parts: Parts, current: (&Settings, &[CustomPage]
         pages: new_pages,
         macros: new_macros,
         display: checked.display.filter(|_| imported.display),
+        stats: checked.stats.clone().filter(|_| imported.stats),
         cut,
     }
 }
@@ -400,11 +421,14 @@ pub struct Before {
     pub pages: Vec<CustomPage>,
     pub macros: Vec<Macro>,
     pub display: Option<DisplaySettings>,
+    /// Only when the import replaced them
+    pub stats: Option<Stats>,
 }
 
 /// The copy of what the app had before an import, in the app's config folder
 const BEFORE_IMPORT: &str = "before-import";
 const DISPLAY_FILE: &str = "display.json";
+const STATS_FILE: &str = "stats.json";
 
 /// The copy of what the app has now, written aside: it takes the older one's place only once the import is done, so a
 /// failed import keeps the copy before it, and a copy is never half one and half the other.
@@ -414,6 +438,7 @@ pub fn write_copy(
     pages: &[CustomPage],
     macros: &[Macro],
     display: Option<DisplaySettings>,
+    stats: Option<&Stats>,
 ) -> io::Result<()> {
     let written = written_copy(folder);
     if written.exists() {
@@ -431,6 +456,9 @@ pub fn write_copy(
     fs::write(written.join(macros::FILE_NAME), serde_json::to_string_pretty(macros)?)?;
     if let Some(display) = display {
         fs::write(written.join(DISPLAY_FILE), serde_json::to_string_pretty(&display)?)?;
+    }
+    if let Some(stats) = stats {
+        fs::write(written.join(STATS_FILE), serde_json::to_string(stats)?)?;
     }
     Ok(())
 }
@@ -450,11 +478,16 @@ pub fn before_import(folder: &Path) -> Option<Before> {
         true => Some(serde_json::from_str::<Value>(&read(DISPLAY_FILE)?).ok()?),
         false => None,
     };
+    let stats = match copy.join(STATS_FILE).exists() {
+        true => Some(serde_json::from_str::<Stats>(&read(STATS_FILE)?).ok()?),
+        false => None,
+    };
     Some(Before {
         settings,
         pages: custom_pages::from_values(pages).0,
         macros: macros::from_values(macros).0,
         display: display.as_ref().map(display_settings),
+        stats,
     })
 }
 
@@ -529,6 +562,8 @@ pub struct ImportPreview {
     pages: Option<usize>,
     macros: Option<usize>,
     display: bool,
+    /// The trophies won, when the file has the Wrapped's counts
+    stats: Option<usize>,
     dropped: Dropped,
 }
 
@@ -559,6 +594,7 @@ pub fn export_configuration(app: AppHandle, path: String) -> Result<(), String> 
         &app.state::<CustomPagesState>().get(),
         &app.state::<MacrosState>().get(),
         device::display_settings(&app),
+        crate::wrapped::current(&app).as_ref(),
         &app.package_info().version.to_string(),
         Local::now(),
     );
@@ -582,6 +618,7 @@ pub fn check_import(app: AppHandle, path: String) -> Result<ImportPreview, Strin
         pages: checked.pages.as_ref().map(Vec::len),
         macros: checked.macros.as_ref().map(Vec::len),
         display: checked.display.is_some(),
+        stats: checked.stats.as_ref().map(|stats| stats.trophies.len()),
         dropped: checked.dropped,
     };
     state.keep(checked);
@@ -602,20 +639,24 @@ pub fn apply_import(app: AppHandle, parts: Parts) -> Result<ImportResult, String
     let pages = app.state::<CustomPagesState>().get();
     let macros = app.state::<MacrosState>().get();
     let display = device::display_settings(&app);
-    write_copy(&folder, &settings, &pages, &macros, display).map_err(|error| {
+    let merged = merge(&checked, parts, (&settings, &pages, &macros));
+    // The counts in the copy only when they are about to go
+    let stats = merged.stats.as_ref().and_then(|_| crate::wrapped::current(&app));
+    write_copy(&folder, &settings, &pages, &macros, display, stats.as_ref()).map_err(|error| {
         logged("keep a copy before importing", &folder, errors::in_english(&error));
         "cannotWrite".to_string()
     })?;
-    let merged = merge(&checked, parts, (&settings, &pages, &macros));
     let new = Whole {
         settings: merged.settings,
         pages: merged.pages,
         macros: merged.macros,
+        stats: merged.stats,
     };
     let old = Whole {
         settings,
         pages,
         macros,
+        stats,
     };
     if let Err(error) = put(&app, new, old) {
         drop_copy(&folder);
@@ -649,11 +690,13 @@ pub fn restore_before_import(app: AppHandle) -> Result<ImportResult, String> {
         settings: app.state::<SettingsState>().get(),
         pages: app.state::<CustomPagesState>().get(),
         macros: app.state::<MacrosState>().get(),
+        stats: before.stats.as_ref().and_then(|_| crate::wrapped::current(&app)),
     };
     let new = Whole {
         settings: SharedSettings::of(&before.settings).onto(now.settings.clone()),
         pages: before.pages,
         macros: before.macros,
+        stats: before.stats,
     };
     put(&app, new, now)?;
     Ok(ImportResult {
@@ -662,27 +705,31 @@ pub fn restore_before_import(app: AppHandle) -> Result<ImportResult, String> {
     })
 }
 
-/// The three files of a configuration, as the app holds them
+/// The files of a configuration, as the app holds them; the Wrapped's counts only when they change
 struct Whole {
     settings: Settings,
     pages: Vec<CustomPage>,
     macros: Vec<Macro>,
+    stats: Option<Stats>,
 }
 
 enum Part {
     Macros(Vec<Macro>),
     Pages(Vec<CustomPage>),
     Settings(Box<Settings>),
+    Stats(Box<Stats>),
 }
 
 impl Whole {
     /// Macros first, so that the pages and the knob never point to one not there yet
-    fn parts(self) -> [Part; 3] {
-        [
+    fn parts(self) -> Vec<Part> {
+        let mut parts = vec![
             Part::Macros(self.macros),
             Part::Pages(self.pages),
             Part::Settings(Box::new(self.settings)),
-        ]
+        ];
+        parts.extend(self.stats.map(|stats| Part::Stats(Box::new(stats))));
+        parts
     }
 }
 
@@ -705,6 +752,7 @@ fn put(app: &AppHandle, new: Whole, old: Whole) -> Result<(), String> {
         Part::Macros(macros) => macros::apply(app, macros).map(drop),
         Part::Pages(pages) => custom_pages::apply(app, pages).map(drop),
         Part::Settings(settings) => settings::apply(app, *settings).map(drop),
+        Part::Stats(stats) => crate::wrapped::apply(app, *stats),
     });
     applied.map_err(|_| "cannotWrite".to_string())
 }
@@ -768,6 +816,8 @@ mod tests {
             macro_guide_seen: true,
             news_seen: None,
             mute_for_me_notice_seen: true,
+            wrapped: true,
+            wrapped_seen: None,
             shown_pages: crate::soundboard::ShownPages {
                 only_mine: true,
                 ..Default::default()
@@ -838,7 +888,7 @@ mod tests {
         };
         let pages = vec![page("page-1", vec![pad(sound)])];
         let macros = vec![item("macro-1", vec![Step::StopSounds])];
-        let text = export(&settings, &pages, &macros, Some(DISPLAY), "0.2.0", Local::now());
+        let text = export(&settings, &pages, &macros, Some(DISPLAY), None, "0.2.0", Local::now());
         let checked = check(text.as_bytes()).unwrap();
         assert_eq!(checked.settings, Some(SharedSettings::of(&settings)));
         assert_eq!(checked.pages, Some(pages));
@@ -846,13 +896,84 @@ mod tests {
         assert_eq!(checked.display, Some(DISPLAY));
         assert_eq!(checked.app_version, "0.2.0");
         assert_eq!(checked.dropped, Dropped::default());
-        let without_board = export(&settings, &[], &[], None, "0.2.0", Local::now());
+        let without_board = export(&settings, &[], &[], None, None, "0.2.0", Local::now());
         assert_eq!(check(without_board.as_bytes()).unwrap().display, None);
+    }
+
+    /// Ten years of a heavy user: every day, 300 different sounds a month, every trophy
+    fn years_of_counts() -> Stats {
+        let mut stats = Stats::default();
+        for year in 2026..2036 {
+            for number in 1..=12 {
+                let month = stats.months.entry(format!("{year}-{number:02}")).or_default();
+                for sound in 0..300 {
+                    let tally = crate::stats::Tally {
+                        name: "A sound with a long name".into(),
+                        count: 10,
+                    };
+                    month
+                        .sounds
+                        .insert(format!("{sound:08x}-aaaa-bbbb-cccc-{year:08}{number:04}"), tally);
+                }
+                month.pads = vec![100; 36];
+                month.days = vec![100; 31];
+                month.hours = vec![100; 24];
+                month.used = (1..=31).collect();
+            }
+        }
+        for trophy in crate::stats::TROPHIES {
+            stats.trophies.insert(trophy.into(), "2030-01-01".into());
+        }
+        stats
+    }
+
+    #[test]
+    fn the_wrapped_s_counts_travel_whole_and_fit() {
+        let stats = years_of_counts();
+        let text = export(&settings(), &[], &[], None, Some(&stats), "1.5.0", Local::now());
+        assert!(text.len() < MAX_BYTES / 2, "{} bytes", text.len());
+        let checked = check(text.as_bytes()).unwrap();
+        let saved = |stats: &Stats| serde_json::to_string(stats).unwrap();
+        assert!(
+            saved(checked.stats.as_ref().unwrap()) == saved(&stats.clone().sanitised()),
+            "the same counts"
+        );
+
+        // Chosen, they take the place of this computer's; not chosen, nothing changes
+        let parts = Parts {
+            stats: true,
+            ..Parts::default()
+        };
+        assert!(merge(&checked, parts, (&settings(), &[], &[])).stats.is_some());
+        assert!(
+            merge(&checked, Parts::default(), (&settings(), &[], &[]))
+                .stats
+                .is_none()
+        );
+
+        // Counts that are no counts leave the rest of the file usable
+        let content = json!({"drezimo": "configuration", "format": 1, "macros": [], "stats": {"months": 3}});
+        let checked = check(&file(content)).unwrap();
+        assert_eq!((checked.stats, checked.dropped.parts), (None, 1));
+    }
+
+    #[test]
+    fn the_copy_before_an_import_keeps_the_counts_it_replaced() {
+        let folder = folder("stats");
+        let stats = years_of_counts();
+        write_copy(&folder, &settings(), &[], &[], None, Some(&stats)).unwrap();
+        keep_copy(&folder).unwrap();
+        let saved = |stats: &Stats| serde_json::to_string(stats).unwrap();
+        let before = before_import(&folder).unwrap().stats.unwrap();
+        assert!(saved(&before) == saved(&stats), "the same counts");
+        fs::write(folder.join(BEFORE_IMPORT).join(STATS_FILE), "{").unwrap();
+        assert_eq!(before_import(&folder), None, "rather than putting back less");
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn per_pc_fields_do_not_travel() {
-        let text = export(&settings(), &[], &[], None, "0.2.0", Local::now());
+        let text = export(&settings(), &[], &[], None, None, "0.2.0", Local::now());
         for field in ["tourSeen", "muteForMeNoticeSeen", "diagnostics"] {
             assert!(!text.contains(field), "{field}");
         }
@@ -1092,7 +1213,7 @@ mod tests {
         macros: &[Macro],
         display: Option<DisplaySettings>,
     ) {
-        write_copy(folder, settings, pages, macros, display).unwrap();
+        write_copy(folder, settings, pages, macros, display, None).unwrap();
         keep_copy(folder).unwrap();
     }
 
@@ -1100,7 +1221,7 @@ mod tests {
     fn a_failed_import_keeps_the_earlier_copy() {
         let folder = folder("earlier");
         keep(&folder, &settings(), &[], &[], None);
-        write_copy(&folder, &Settings::default(), &[], &[], Some(DISPLAY)).unwrap();
+        write_copy(&folder, &Settings::default(), &[], &[], Some(DISPLAY), None).unwrap();
         drop_copy(&folder);
         let before = before_import(&folder).unwrap();
         assert_eq!((before.settings, before.display), (settings(), None));
@@ -1123,7 +1244,8 @@ mod tests {
                 settings: settings(),
                 pages,
                 macros,
-                display: Some(DISPLAY)
+                display: Some(DISPLAY),
+                stats: None
             }
         );
 
@@ -1175,11 +1297,13 @@ mod tests {
             settings: Settings::default(),
             pages: Vec::new(),
             macros: Vec::new(),
+            stats: None,
         };
         let new = Whole {
             settings: settings(),
             pages: vec![page("page-1", Vec::new())],
             macros: vec![item("macro-1", vec![Step::StopSounds])],
+            stats: None,
         };
         let mut applied = Vec::new();
         let result = put_all(new, old, |part| {
@@ -1187,6 +1311,7 @@ mod tests {
                 Part::Macros(macros) => ("macros", !macros.is_empty()),
                 Part::Pages(pages) => ("pages", !pages.is_empty()),
                 Part::Settings(settings) => ("settings", **settings != Settings::default()),
+                Part::Stats(_) => ("stats", true),
             };
             applied.push((name, imported));
             // Another program holds pages.json a moment

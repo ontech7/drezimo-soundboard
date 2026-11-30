@@ -47,6 +47,9 @@ impl Controller {
     }
 
     pub(super) fn knob_turned(&mut self, step: i8, now: Instant) {
+        for _ in 0..step.unsigned_abs() {
+            self.count(crate::stats::Event::KnobStep);
+        }
         let gestures = self.knob.turned(step);
         self.gestures(gestures, now);
     }

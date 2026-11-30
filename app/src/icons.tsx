@@ -367,3 +367,30 @@ export const RouletteIcon = () => (
     <path d="M12 3.5V9M12 15v5.5M3.5 12H9M15 12h5.5" />
   </Icon>
 );
+
+/** The Wrapped's trophies */
+export const TrophyIcon = () => (
+  <Icon>
+    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
+    <path d="M7 6H4.5a2.5 2.5 0 0 0 2.5 4M17 6h2.5a2.5 2.5 0 0 1-2.5 4" />
+  </Icon>
+);
+
+export const CalendarIcon = () => (
+  <Icon>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4" />
+  </Icon>
+);
+
+export const MoonIcon = () => (
+  <Icon>
+    <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+  </Icon>
+);
+
+export const BoltIcon = () => (
+  <Icon>
+    <path d="M13 2.5 4.5 14H11l-1 7.5L18.5 10H12z" />
+  </Icon>
+);

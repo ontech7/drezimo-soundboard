@@ -49,6 +49,10 @@ export interface Settings {
   newsSeen: string | null;
   /** The notice that only the others hear the sounds, while Voicemod's Mute for me is on, was answered */
   muteForMeNoticeSeen: boolean;
+  /** The month's Wrapped opens by itself */
+  wrapped: boolean;
+  /** The latest month whose Wrapped was shown, as YYYY-MM */
+  wrappedSeen: string | null;
   knob: KnobSettings;
   wheel: WheelSettings;
   shownPages: ShownPages;
@@ -227,7 +231,7 @@ export function useSettings(): SettingsView | null {
 export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
-  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording } = view;
+  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording, wrapped, wrappedSeen } = view;
   const settings = {
     language,
     ledBrightness,
@@ -239,6 +243,8 @@ export function saveSettings(view: Settings): void {
     macroGuideSeen,
     muteForMeNoticeSeen,
     newsSeen,
+    wrapped,
+    wrappedSeen,
     knob,
     wheel,
     shownPages,

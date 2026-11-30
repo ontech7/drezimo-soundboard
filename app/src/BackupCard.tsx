@@ -22,6 +22,8 @@ interface ImportPreview {
   pages: number | null;
   macros: number | null;
   display: boolean;
+  /** The trophies won, when the file has the Wrapped's counts */
+  stats: number | null;
   dropped: Dropped;
 }
 
@@ -30,6 +32,7 @@ interface Parts {
   pages: boolean;
   macros: boolean;
   display: boolean;
+  stats: boolean;
 }
 
 interface ImportResult {
@@ -116,7 +119,13 @@ export function BackupCard() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [parts, setParts] = useState<Parts>({ settings: false, pages: false, macros: false, display: false });
+  const [parts, setParts] = useState<Parts>({
+    settings: false,
+    pages: false,
+    macros: false,
+    display: false,
+    stats: false,
+  });
   const [canRestore, setCanRestore] = useState(false);
 
   const checkRestore = () => invoke<boolean>("has_before_import").then(setCanRestore);
@@ -163,6 +172,8 @@ export function BackupCard() {
           pages: checked.pages !== null,
           macros: checked.macros !== null,
           display: checked.display,
+          // They replace this computer's: only when asked
+          stats: false,
         });
         setPreview(checked);
         setMessage(null);
@@ -205,7 +216,9 @@ export function BackupCard() {
       <Toggle label={label} checked={parts[key]} onChange={(checked) => setParts({ ...parts, [key]: checked })} />
     </Row>
   );
-  const usable = preview && (preview.settings || preview.pages !== null || preview.macros !== null || preview.display);
+  const usable =
+    preview &&
+    (preview.settings || preview.pages !== null || preview.macros !== null || preview.display || preview.stats !== null);
   const chosen = Object.values(parts).some(Boolean);
   const dropped = preview && droppedText(texts, preview.dropped);
 
@@ -253,6 +266,7 @@ export function BackupCard() {
                 {preview.pages !== null && part("pages", backup.pages(preview.pages), backup.pagesText)}
                 {preview.macros !== null && part("macros", backup.macros(preview.macros), backup.macrosText)}
                 {preview.display && part("display", backup.display, backup.displayText)}
+                {preview.stats !== null && part("stats", backup.stats, backup.statsText(preview.stats))}
               </div>
             ) : (
               <p className="muted">{backup.nothingUsable}</p>

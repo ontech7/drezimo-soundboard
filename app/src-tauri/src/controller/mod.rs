@@ -11,12 +11,14 @@ mod replay;
 mod running;
 mod screen;
 mod screen_display;
+mod show;
 mod tasks;
 mod wheel;
 mod window;
 
 pub use pad_recording::PadRecording;
 pub use running::MacroProgress;
+pub use show::BoardShow;
 pub use window::BoardView;
 
 use crate::custom_pages::CustomPage;
@@ -32,6 +34,7 @@ use crate::press_again::{self, ByMode, Command, Outcome};
 use crate::protocol::{BoardMessage, COLUMNS, Effect, LED_COUNT, Led, PAD_COUNT, ROWS};
 use crate::settings::ScreenDisplaySettings;
 use crate::soundboard::{self, Action, Pad, Page, PlaybackMode, ShownPages, Sound, Soundboard, Voice};
+use crate::stats::Event as Stat;
 use crate::style::{Move, Shown as StyleShown, StyleMeter};
 use crate::tasks::Task;
 use crate::voicemod::{Request, VoicemodEvent, VoicemodStatus};
@@ -108,6 +111,8 @@ pub enum Output {
     PadRecording(PadRecording),
     /// Keys, a text or a program, for the program in front
     Computer(crate::computer::Command),
+    /// Something the Wrapped counts
+    Stat(crate::stats::Event),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -202,6 +207,8 @@ pub struct Controller {
     macros: Vec<Macro>,
     /// The macro running, if any
     running: Option<running::Running>,
+    /// The Macro editor's Try is starting one
+    trying: bool,
     /// The sound the Pages editor previews
     preview: Option<String>,
     /// The style meter, while turned on
@@ -228,6 +235,9 @@ pub struct Controller {
     /// The sound a random pick played last, not picked again next time when asked
     last_random: Option<String>,
     roulette: Option<tasks::Roulette>,
+    /// The Wrapped on the board, while the window shows it
+    shown: Option<show::Shown>,
+    dismissed: show::Dismissed,
     knob: Gestures,
     knob_settings: KnobSettings,
     wheel_settings: WheelSettings,
@@ -318,6 +328,7 @@ impl Default for Controller {
             custom: Vec::new(),
             macros: Vec::new(),
             running: None,
+            trying: false,
             preview: None,
             style: None,
             current_voice: None,
@@ -332,6 +343,8 @@ impl Default for Controller {
             held_keys: HashMap::new(),
             last_random: None,
             roulette: None,
+            shown: None,
+            dismissed: show::Dismissed::default(),
             knob: Gestures::default(),
             knob_settings: KnobSettings::default(),
             wheel_settings: WheelSettings::default(),
@@ -456,6 +469,16 @@ impl Controller {
     }
 
     pub fn board_message(&mut self, message: BoardMessage, now: Instant) {
+        // A key pressed takes the board back from the Wrapped
+        if matches!(
+            message,
+            BoardMessage::Pad { pressed: true, .. }
+                | BoardMessage::Button { pressed: true, .. }
+                | BoardMessage::Encoder { .. }
+                | BoardMessage::EncoderButton { pressed: true }
+        ) {
+            self.dismiss_show();
+        }
         match message {
             BoardMessage::Pad { index, pressed: true } => self.pad_pressed(index, now),
             // A pad held from the window is the window's to release
@@ -523,6 +546,14 @@ impl Controller {
                     .iter()
                     .find(|voice| voice.id == id)
                     .map(|voice| voice.name.clone());
+                // Counted when Voicemod confirms it, whoever picked it: a pad, the knob or Voicemod itself; not one the
+                // knob only went past
+                if let Some(name) = name.as_ref().filter(|_| changed && !walked_past) {
+                    self.count(Stat::Voice {
+                        id: id.clone(),
+                        name: name.clone(),
+                    });
+                }
                 if let Some(name) = name.filter(|_| changed && !asked_here) {
                     self.last = Some((name, now));
                     if self.board_connected {
@@ -617,6 +648,7 @@ impl Controller {
         self.expire_overrides(now);
         self.advance_macro(now);
         self.advance_roulette(now);
+        self.expire_show(now);
         self.restore_sounds(now);
         self.menu = self.menu.take().filter(|menu| menu.until > now);
         // A peek lasts while the knob is held, its blink only its time
@@ -665,6 +697,7 @@ impl Controller {
             .chain(self.wheel_until())
             .chain(self.macro_wake())
             .chain(self.roulette_wake(now))
+            .chain(self.show_wake())
             .chain(self.override_wake())
             .chain(self.screen_display_wake())
             .chain(self.knob_wake())
@@ -840,6 +873,7 @@ impl Controller {
             self.held.insert(pad, None);
             return;
         }
+        self.count(Stat::Pad(pad));
         self.flashes.insert(pad, now + PRESS_FLASH);
         let waiting = self
             .sound_at(pad)
@@ -951,6 +985,7 @@ impl Controller {
         self.sound_started();
         if starts {
             self.style_move(Move::Sound(sound.id.clone()), now);
+            self.count_sound(&sound);
         }
         self.last = Some((sound.name.clone(), now));
         let release = press_again::on_release(outcome.does, sound.playback_mode, self.single_stop);
@@ -1233,11 +1268,21 @@ impl Controller {
         let started_elsewhere = unpredicted && started;
         if started_elsewhere {
             // Outside the soundboards, as the Community's sounds are, a sound has no name the app knows
-            let name = sound.map_or(self.texts.community, |sound| &sound.name);
-            self.last = Some((name.to_string(), now));
+            let known = sound.map(|sound| sound.name.clone());
+            self.last = Some((known.clone().unwrap_or_else(|| self.texts.community.to_string()), now));
+            // Else the name its file gives, as for the plays read from before; the library's later, if it has one
+            let filed = match &event {
+                LogEvent::Played { name, .. } => name.clone(),
+                _ => String::new(),
+            };
             self.sound_started();
             if let Some(id) = event.sound_id() {
                 self.style_move(Move::Sound(id.to_string()), now);
+                // Without a name, the library may know it later: not one in the language of today
+                self.count(Stat::Sound {
+                    id: id.to_string(),
+                    name: known.unwrap_or(filed),
+                });
             }
         }
         started_elsewhere
@@ -1260,6 +1305,17 @@ impl Controller {
             let shown = meter.shown();
             self.outputs.push(Output::Style(shown));
         }
+    }
+
+    fn count(&mut self, event: Stat) {
+        self.outputs.push(Output::Stat(event));
+    }
+
+    fn count_sound(&mut self, sound: &Sound) {
+        self.count(Stat::Sound {
+            id: sound.id.clone(),
+            name: sound.name.clone(),
+        });
     }
 
     fn sound_started(&mut self) {
@@ -1351,6 +1407,9 @@ impl Controller {
     }
 
     fn led(&self, index: usize, now: Instant) -> Led {
+        if let Some(led) = self.shown_led(index) {
+            return led;
+        }
         let unavailable = matches!(
             self.voicemod,
             VoicemodStatus::Unreachable | VoicemodStatus::KeyRejected | VoicemodStatus::MissingKey

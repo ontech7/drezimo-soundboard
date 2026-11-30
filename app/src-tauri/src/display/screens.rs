@@ -40,6 +40,12 @@ pub enum Screen {
         /// The switches away from how they usually are, from the right
         switches: Vec<Switch>,
     },
+    /// What the window's Wrapped tells: a heading, a name in big letters and a line under it
+    Card {
+        heading: String,
+        name: String,
+        detail: String,
+    },
     /// The soundboard menu, opened by tapping the knob
     Menu {
         heading: String,
@@ -93,7 +99,9 @@ impl Screen {
     /// The name shown big, which scrolls by when too long.
     pub fn name(&self) -> Option<&str> {
         match self {
-            Self::Home { name, .. } | Self::Peek { name, .. } | Self::Wheel { name, .. } => Some(name),
+            Self::Home { name, .. } | Self::Peek { name, .. } | Self::Wheel { name, .. } | Self::Card { name, .. } => {
+                Some(name)
+            }
             Self::Level { label, .. } => Some(label),
             _ => None,
         }
@@ -180,6 +188,16 @@ pub fn draw(screen: &Screen, motion: Motion) -> (Canvas, Option<Duration>) {
                 .and_then(|progress| below_name(&mut canvas, progress, motion));
             strip(&mut canvas, voice.as_deref(), *voice_on, switches);
             soonest(scrolling, moving)
+        }
+        Screen::Card { heading, name, detail } => {
+            inverted_header(&mut canvas, heading, "");
+            let scrolling = if text_width(name, Size::Big) > LINE {
+                scroll(&mut canvas, name, 19, Size::Small, motion.name_for)
+            } else {
+                scroll(&mut canvas, name, 17, Size::Big, motion.name_for)
+            };
+            canvas.text_centered(&fit(detail, LINE, Size::Small), WIDTH / 2, 40, Size::Small, true);
+            scrolling
         }
         Screen::Menu {
             heading,

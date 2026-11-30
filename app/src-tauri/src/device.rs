@@ -88,6 +88,8 @@ enum Input {
     Test(TestInput),
     /// Shows Drezimo's display on the PC screen for a moment, from the Overlay page
     ScreenDisplayPreview,
+    /// The Wrapped on the board, renewed by the window; None gives the board back
+    Show(Option<crate::controller::BoardShow>),
     /// From the shortcut, the tray or the window: the board's own ways go through the controller
     SaveReplay,
     ReplaySaved(ReplayOutcome),
@@ -157,6 +159,12 @@ pub fn board_view(view: State<BoardViewState>) -> Option<BoardView> {
 #[tauri::command]
 pub fn display_frame(frame: State<DisplayFrame>) -> String {
     frame.0.lock().unwrap().clone()
+}
+
+/// What the window's Wrapped shows on the board, for a few seconds unless sent again
+#[tauri::command]
+pub fn show_on_board(app: AppHandle, show: Option<crate::controller::BoardShow>) {
+    send(&app, Input::Show(show));
 }
 
 /// Drezimo's display on the PC screen for a moment, to see where it sits
@@ -476,6 +484,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 _ => {}
             },
             Some(Input::ScreenDisplayPreview) => controller.preview_screen_display(now),
+            Some(Input::Show(show)) => controller.show_on_board(show, now),
             Some(Input::SaveReplay) => controller.save_replay(),
             Some(Input::ReplaySaved(outcome)) => controller.replay_saved(&outcome, now),
             Some(Input::PadRecorded(outcome)) => controller.pad_recorded(&outcome, now),
@@ -530,6 +539,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                     });
                 }
                 Output::Computer(command) => crate::computer::run(app, command),
+                Output::Stat(event) => crate::wrapped::count(app, event),
                 Output::PadRecording(PadRecording::Start) => pad::start(app),
                 Output::PadRecording(PadRecording::Cancel) => pad::cancel(app),
                 Output::PadRecording(PadRecording::Finish { place }) => {
