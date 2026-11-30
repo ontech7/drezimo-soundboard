@@ -331,3 +331,39 @@ export const ImportIcon = () => (
     <path d="M5 17v2h14v-2" />
   </Icon>
 );
+
+/** The actions with options of their own (tasks.ts) */
+export const ShortcutIcon = () => (
+  <Icon>
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+  </Icon>
+);
+
+export const OpenIcon = () => (
+  <Icon>
+    <path d="M14 4h6v6M20 4l-9 9" />
+    <path d="M18 14v6H4V6h6" />
+  </Icon>
+);
+
+export const TypeIcon = () => (
+  <Icon>
+    <path d="M4 7V5h11v2M9.5 5v14M7 19h5M17 11v8M15 11h4M15 19h4" />
+  </Icon>
+);
+
+export const DiceIcon = () => (
+  <Icon>
+    <rect x="4" y="4" width="16" height="16" rx="3" />
+    <path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
+  </Icon>
+);
+
+export const RouletteIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 3.5V9M12 15v5.5M3.5 12H9M15 12h5.5" />
+  </Icon>
+);

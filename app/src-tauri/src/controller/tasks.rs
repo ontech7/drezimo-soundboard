@@ -43,6 +43,10 @@ impl Controller {
     /// `pad`: the pad that asked, which may hold keys down until it is let go
     pub(super) fn run_task(&mut self, task: &Task, pad: Option<u8>, now: Instant) {
         let command = match task {
+            // Not filled in yet
+            Task::Shortcut { keys, .. } if keys.is_empty() => return,
+            Task::Open { target } if target.is_empty() => return,
+            Task::Type { text, enter: false } if text.is_empty() => return,
             Task::Shortcut { keys, hold } => match pad.filter(|_| *hold) {
                 Some(pad) => {
                     self.held_keys.insert(pad, keys.clone());

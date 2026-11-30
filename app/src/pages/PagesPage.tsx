@@ -35,6 +35,8 @@ import { MiniBoard } from "../MiniBoard";
 import { PadPicture } from "../PadPicture";
 import { type KindMode, type Outcomes, type PlaybackMode, typeChoice, usePressOutcomes } from "../pressAgain";
 import { PressAgainField } from "../PressAgainControls";
+import { TaskFields } from "../TaskFields";
+import { TASK_COLOURS, type TaskKind } from "../tasks";
 import { matches, SearchSelect } from "../SearchSelect";
 import type { PressAgainByMode, ShownPages } from "../settings";
 import { Dialog, Picker, type PickerStart } from "./PadPicker";
@@ -51,6 +53,7 @@ interface Look {
   picture: string | null;
   action: Action | null;
   macro?: boolean;
+  task?: TaskKind;
   colour: Rgb;
   locked: boolean;
   missing: boolean;
@@ -133,6 +136,21 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
         colour: pad.colour ?? found?.colour ?? MACRO_COLOUR,
         locked: false,
         missing: !found,
+      };
+    }
+    case "task": {
+      const own = texts.taskNames[pad.task.does];
+      return {
+        own,
+        name: shown(own),
+        sub: texts.taskTexts[pad.task.does],
+        voice: false,
+        picture: null,
+        action: null,
+        task: pad.task.does,
+        colour: pad.colour ?? TASK_COLOURS[pad.task.does],
+        locked: false,
+        missing: false,
       };
     }
     case "action": {
@@ -344,6 +362,9 @@ export function PagesPage(props: PagesProps) {
           outcomes={outcomes}
           targets={lookup.targets.filter((target) => target.id !== page.id)}
           singleStop={singleStop}
+          library={library}
+          shownPages={shownPages}
+          pages={pages}
           onChange={(pad) => {
             // Heard at once while it plays
             if (pad.kind === "sound" && props.preview.playing === pad.id && pad.volume !== selectedPad.volume) {
@@ -400,6 +421,8 @@ function pickerStart(pad: number, content: CustomPad): PickerStart {
       return { pad, tab: "actions", chosen: [`action:${content.action}`], replace: true };
     case "macro":
       return { pad, tab: "macros", chosen: [`macro:${content.id}`], replace: true };
+    case "task":
+      return { pad, tab: "actions", chosen: [`task:${content.task.does}`], replace: true };
   }
 }
 
@@ -674,6 +697,7 @@ function PadGrid(props: GridProps) {
                   picture={shown.picture}
                   action={shown.action}
                   macro={shown.macro}
+                  task={shown.task}
                   tint={shown.colour}
                 />
                 <span className="name">{shown.name}</span>
@@ -827,6 +851,10 @@ interface InspectorProps {
   targets: { id: string; name: string }[];
   /** Voicemod's bridge was found: a sound's mode can be changed */
   singleStop: boolean;
+  /** For a random sound's choices */
+  library: Library | null;
+  shownPages: ShownPages;
+  pages: CustomPage[];
   onChange: (pad: CustomPad) => void;
   onReplace: () => void;
   onClear: () => void;
@@ -840,6 +868,9 @@ function Inspector({
   outcomes,
   targets,
   singleStop,
+  library,
+  shownPages,
+  pages,
   onChange,
   onReplace,
   onClear,
@@ -853,6 +884,7 @@ function Inspector({
         picture={shown.picture}
         action={shown.action}
         macro={shown.macro}
+        task={shown.task}
         tint={shown.colour}
         large
       />
@@ -884,6 +916,16 @@ function Inspector({
             empty={texts.noPage}
           />
         </div>
+      )}
+      {pad.kind === "task" && (
+        <TaskFields
+          task={pad.task}
+          place="pad"
+          library={library}
+          shownPages={shownPages}
+          pages={pages}
+          onChange={(task) => onChange({ ...pad, task })}
+        />
       )}
       {pad.kind === "sound" && (
         <VolumeField volume={pad.volume ?? null} bridge={singleStop} onChange={(volume) => onChange({ ...pad, volume })} />

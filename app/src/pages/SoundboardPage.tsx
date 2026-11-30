@@ -239,7 +239,7 @@ function Pad({ index, pad }: { index: number; pad: PadView }) {
         if (isKey(event)) press(false);
       }}
     >
-      {pad.name && <PadPicture voice={pad.voice} picture={pad.picture} action={pad.action} macro={pad.macro} />}
+      {pad.name && <PadPicture voice={pad.voice} picture={pad.picture} action={pad.action} macro={pad.macro} task={pad.task} />}
       <span className="name">{pad.name}</span>
     </button>
   );

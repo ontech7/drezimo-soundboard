@@ -69,7 +69,12 @@ export function usesWheel(knob: KnobSettings): boolean {
 export function actionName(texts: Texts, gesture: KnobGesture, knob: KnobSettings): string {
   return gesture === "turn" || gesture === "holdTurn"
     ? texts.knobTab.turnActions[knob[gesture].action]
-    : texts.knobTab.pressActions[knob[gesture].action];
+    : pressName(texts, knob[gesture]);
+}
+
+/** A press action's name, a task's own */
+export function pressName(texts: Texts, choice: PressAction): string {
+  return choice.action === "task" ? texts.taskNames[choice.task.does] : texts.knobTab.pressActions[choice.action];
 }
 
 /** What goes through Voicemod's bridge (src-tauri/src/voicemod_bridge.rs) */

@@ -12,7 +12,8 @@ export type Scene =
   | "padPreview"
   | "ownSounds"
   | "instantReplay"
-  | "padRecording";
+  | "padRecording"
+  | "pcActions";
 
 export interface Highlight {
   scene: Scene;
@@ -540,6 +541,46 @@ const V1_4_1: Record<Shown, Changelog> = {
     words: NO_WORDS,
   },
 };
+const V1_5_0: Record<Shown, Changelog> = {
+  english: {
+    highlights: [
+      {
+        scene: "pcActions",
+        title: "Drezimo works the computer too",
+        text: (
+          <>
+            Five new actions for pads, knob gestures, the action wheel and macros: a <strong>shortcut</strong> pressed in the
+            program in front (held down too, for a push-to-talk) or a media key, a <strong>program or a link</strong> opened, a{" "}
+            <strong>ready text</strong> typed where the cursor is, a <strong>random sound</strong> and the{" "}
+            <strong>roulette</strong>, a light running over the page that plays the pad it stops on.
+          </>
+        ),
+      },
+    ],
+    fixes: [],
+    words: NO_WORDS,
+  },
+  italian: {
+    highlights: [
+      {
+        scene: "pcActions",
+        title: "Drezimo comanda anche il computer",
+        text: (
+          <>
+            Cinque nuove azioni per i pad, i gesti della manopola, la ruota delle azioni e le macro: una{" "}
+            <strong>scorciatoia</strong> premuta nel programma davanti (anche tenuta premuta, per il push-to-talk) o un tasto
+            multimediale, un <strong>programma o un link</strong> da aprire, un <strong>testo pronto</strong> scritto dove c'è
+            il cursore, un <strong>suono a caso</strong> e la <strong>roulette</strong>, una luce che corre sulla pagina e suona
+            il pad dove si ferma.
+          </>
+        ),
+      },
+    ],
+    fixes: [],
+    words: NO_WORDS,
+  },
+};
+
 /** By version, in each language the window speaks: a version without news shows only the line of its release */
 const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.2.0": V1_2_0,
@@ -547,6 +588,7 @@ const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.3.0": V1_3_0,
   "1.4.0": V1_4_0,
   "1.4.1": V1_4_1,
+  "1.5.0": V1_5_0,
 };
 
 export function hasChangelog(version: string): boolean {

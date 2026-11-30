@@ -16,6 +16,7 @@ import { type Macro, macroLength, stepsOf } from "../macros";
 import { PadPicture } from "../PadPicture";
 import { SearchSelect } from "../SearchSelect";
 import type { ShownPages } from "../settings";
+import { newTask, TASKS, type TaskKind } from "../tasks";
 import type { Lookup } from "./PagesPage";
 
 export type Tab = "sounds" | "voices" | "actions" | "macros";
@@ -30,7 +31,9 @@ export interface PickerStart {
 }
 
 function keyOf(pad: CustomPad): string {
-  return pad.kind === "action" ? `action:${pad.action}` : `${pad.kind}:${pad.id}`;
+  if (pad.kind === "action") return `action:${pad.action}`;
+  if (pad.kind === "task") return `task:${pad.task.does}`;
+  return `${pad.kind}:${pad.id}`;
 }
 
 interface Choice {
@@ -43,6 +46,7 @@ interface Choice {
   picture?: string | null;
   action?: Action;
   macro?: boolean;
+  task?: TaskKind;
   tint?: Rgb;
   locked: boolean;
 }
@@ -156,14 +160,24 @@ export function Picker(props: PickerProps) {
             locked: !voice.enabled,
           }));
       case "actions":
-        return ACTIONS.map((action) => ({
-          key: `action:${action}`,
-          id: action,
-          name: texts.actionNames[action],
-          sub: texts.actionTexts[action],
-          action,
-          locked: false,
-        }));
+        return [
+          ...ACTIONS.map((action) => ({
+            key: `action:${action}`,
+            id: action,
+            name: texts.actionNames[action],
+            sub: texts.actionTexts[action],
+            action,
+            locked: false,
+          })),
+          ...TASKS.map((task) => ({
+            key: `task:${task}`,
+            id: task,
+            name: texts.taskNames[task],
+            sub: texts.taskTexts[task],
+            task,
+            locked: false,
+          })),
+        ];
       case "macros":
         return macros.map((item) => {
           const length = macroLength(item, library) ?? 0;
@@ -198,6 +212,7 @@ export function Picker(props: PickerProps) {
     if (kind === "sound") return { kind, id, name: lookup.sound(id)?.item.name ?? "", label: "", colour: null };
     if (kind === "voice") return { kind, id, name: lookup.voice(id)?.name ?? "", label: "", colour: null };
     if (kind === "macro") return { kind, id, label: "", colour: null };
+    if (kind === "task") return { kind, task: newTask(id as TaskKind, soundboards[0]?.id ?? null), label: "", colour: null };
     const action = id as Action;
     const target = action === "goToPage" ? lookup.targets.find((other) => other.id !== page.id)?.id : undefined;
     return { kind: "action", action, page: target, label: "", colour: null };
@@ -217,6 +232,7 @@ export function Picker(props: PickerProps) {
   let currentName = "";
   if (current?.kind === "action") currentName = current.label || texts.actionNames[current.action];
   else if (current?.kind === "macro") currentName = current.label || lookup.macro(current.id)?.name || "";
+  else if (current?.kind === "task") currentName = current.label || texts.taskNames[current.task.does];
   else if (current) currentName = current.label || current.name;
   const needsVoicemod = (tab === "sounds" || tab === "voices") && !lookup.loaded;
 
@@ -294,6 +310,7 @@ export function Picker(props: PickerProps) {
                     picture={choice.picture}
                     action={choice.action}
                     macro={choice.macro}
+                    task={choice.task}
                     tint={choice.tint}
                   />
                   <span className="text">

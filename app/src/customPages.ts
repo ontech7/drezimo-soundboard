@@ -5,6 +5,7 @@ import type { Texts } from "./i18n";
 import type { PlaybackMode } from "./pressAgain";
 import { useSaved } from "./saved";
 import { type PressAgain, type ShownPages, showsSoundboard } from "./settings";
+import type { Task } from "./tasks";
 
 /** What an action pad does (src-tauri/src/soundboard.rs) */
 export type Action =
@@ -24,7 +25,8 @@ export type Content =
   | { kind: "sound"; id: string; name: string }
   | { kind: "voice"; id: string; name: string }
   | { kind: "action"; action: Action; page?: string }
-  | { kind: "macro"; id: string };
+  | { kind: "macro"; id: string }
+  | { kind: "task"; task: Task };
 
 export type Rgb = [number, number, number];
 

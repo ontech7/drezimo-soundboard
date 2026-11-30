@@ -2454,10 +2454,13 @@ input.seconds {
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
-  left: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Three columns, wider than its button, so the longer list stays in the window */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: max(100%, min(680px, calc(100vw - 300px)));
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
   gap: 4px;
   padding: 8px;
   border: 1px solid #2c2c33;
@@ -6507,4 +6510,342 @@ button.wheel-label {
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+
+/* The options of a pad, gesture, slice or step that does more than one thing (TaskFields.tsx) */
+.task-fields {
+  display: grid;
+  flex-basis: 100%;
+  order: 10;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.task-field {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 16px;
+}
+
+.task-label {
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.task-hint,
+.task-counter {
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.task-counter {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-fields .check-row.task-field {
+  display: flex;
+  margin-left: 186px;
+}
+
+.task-fields textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.task-fields input[type="text"] {
+  width: 100%;
+  height: 36px;
+}
+
+.task-fields .search-select,
+.task-fields .segmented {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.task-fields .search-select {
+  width: 280px;
+}
+
+.task-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #ffb02033;
+  border-radius: 8px;
+  background: #ffb02010;
+  color: #e9d7b0;
+  font-size: 12px;
+}
+
+.key-recorder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.key-recorder:hover {
+  border-color: var(--muted);
+}
+
+.key-recorder:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.key-recorder.listening {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px #ffb02026;
+}
+
+.key-recorder .caps {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-recorder .waiting {
+  color: var(--amber);
+}
+
+.media-keys,
+.picked-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.media-keys .chip {
+  height: 30px;
+  max-width: none;
+  font-size: 12.5px;
+}
+
+.program-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.program-pick .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.program-pick small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picked-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid #2f6bff55;
+  border-radius: 999px;
+  background: #2f6bff1f;
+  font-size: 12.5px;
+}
+
+.picked-sound button {
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.picked-sound button:hover {
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .task-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-hint,
+  .task-counter {
+    grid-column: 1;
+  }
+
+  .task-label {
+    padding-top: 0;
+  }
+
+  .task-fields .check-row.task-field {
+    margin-left: 0;
+  }
+}
+
+/* Under a knob gesture's row, the whole width */
+.row-task {
+  padding: 4px 0 16px;
+}
+
+.row-task .task-fields {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* In the narrow columns of the wheel's slice and a macro step: labels above */
+.wheel-slice-editor .task-fields,
+.step-editor .task-fields {
+  padding-top: 0;
+  border-top: none;
+}
+
+.wheel-slice-editor .task-field,
+.step-editor .task-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.wheel-slice-editor .task-hint,
+.wheel-slice-editor .task-counter,
+.step-editor .task-hint,
+.step-editor .task-counter {
+  grid-column: 1;
+}
+
+.wheel-slice-editor .task-label,
+.step-editor .task-label {
+  padding-top: 0;
+}
+
+.wheel-slice-editor .task-fields .check-row.task-field,
+.step-editor .task-fields .check-row.task-field {
+  margin-left: 0;
+}
+
+.wheel-slice-editor .task-fields .search-select,
+.step-editor .task-fields .search-select {
+  width: 100%;
+}
+
+/* The five new action pads, and the text one typing in a chat */
+.news-actions {
+  position: absolute;
+  inset: 30px 16px 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+
+.news-actions-pads {
+  display: grid;
+  grid-template-columns: repeat(5, 76px);
+  gap: 8px;
+}
+
+.news-actions-pad {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  height: 66px;
+  border: 1px solid color-mix(in srgb, var(--tint) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 12%, var(--card));
+  color: var(--tint);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.news-actions-pad span {
+  color: var(--text);
+}
+
+.news-actions-pad .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.news-actions-pad.pressed {
+  animation: news-actions-press 6s steps(1) infinite;
+}
+
+.news-actions-chat {
+  width: 300px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.news-actions-chat .typed {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  border-right: 2px solid var(--amber);
+  animation: news-actions-type 6s steps(26) infinite;
+}
+
+@keyframes news-actions-press {
+  0%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: scale(0.92);
+  }
+  14% {
+    transform: none;
+  }
+}
+
+@keyframes news-actions-type {
+  0%,
+  14% {
+    max-width: 0;
+  }
+  50%,
+  100% {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .news-actions-pad.pressed,
+  .news-actions-chat .typed {
+    animation: none;
+    max-width: 100%;
+  }
 }

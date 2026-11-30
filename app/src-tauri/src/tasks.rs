@@ -150,7 +150,8 @@ impl Task {
         }
     }
 
-    /// Within what the editor allows: known keys, short texts and ids; None when nothing usable is left.
+    /// Within what the editor allows: known keys, short texts and ids. One still being filled in is kept, and does
+    /// nothing until it is; None for what the editor never makes.
     pub fn checked(self) -> Option<Self> {
         match self {
             Self::Shortcut { keys, hold } => {
@@ -161,22 +162,18 @@ impl Task {
                     }
                 }
                 kept.truncate(MAX_KEYS);
-                // A media key goes alone, and modifiers alone press nothing
+                // A media key goes alone
                 let media = kept.iter().find(|key| MEDIA_KEYS.contains(&key.as_str())).cloned();
-                let keys = match media {
-                    Some(media) => vec![media],
-                    None if kept.iter().all(|key| MODIFIERS.contains(&key.as_str())) => return None,
-                    None => kept,
-                };
+                let keys = media.map_or(kept, |media| vec![media]);
                 Some(Self::Shortcut { keys, hold })
             }
             Self::Open { target } => {
                 let target = target.trim().to_string();
-                (!target.is_empty() && target.len() <= MAX_TARGET).then_some(Self::Open { target })
+                (target.len() <= MAX_TARGET).then_some(Self::Open { target })
             }
             Self::Type { text, enter } => {
-                let text: String = text.chars().take(MAX_TEXT).collect();
-                (!text.is_empty() || enter).then_some(Self::Type { text, enter })
+                let text = text.chars().take(MAX_TEXT).collect();
+                Some(Self::Type { text, enter })
             }
             Self::RandomSound { from, no_repeat } => {
                 let from = match from {
@@ -246,12 +243,16 @@ mod tests {
             shortcut(&["ctrl", "playPause", "A"]).checked(),
             Some(shortcut(&["playPause"]))
         );
-        assert_eq!(shortcut(&["ctrl", "shift"]).checked(), None);
-        assert_eq!(shortcut(&[]).checked(), None);
+        assert_eq!(
+            shortcut(&["alt"]).checked(),
+            Some(shortcut(&["alt"])),
+            "a push-to-talk on Alt"
+        );
+        assert_eq!(shortcut(&[]).checked(), Some(shortcut(&[])), "not recorded yet");
     }
 
     #[test]
-    fn cuts_long_texts_and_drops_empty_targets() {
+    fn cuts_long_texts_and_targets() {
         let long = Task::Type {
             text: "x".repeat(MAX_TEXT + 10),
             enter: false,
@@ -260,11 +261,13 @@ mod tests {
             panic!("kept")
         };
         assert_eq!(text.chars().count(), MAX_TEXT);
-        assert_eq!(Task::Open { target: "  ".into() }.checked(), None);
         assert_eq!(
-            Task::Type {
-                text: String::new(),
-                enter: false
+            Task::Open { target: "  ".into() }.checked(),
+            Some(Task::Open { target: String::new() })
+        );
+        assert_eq!(
+            Task::Open {
+                target: "x".repeat(MAX_TARGET + 1)
             }
             .checked(),
             None

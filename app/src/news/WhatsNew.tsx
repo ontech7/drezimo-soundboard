@@ -4,6 +4,9 @@ import { CheckIcon, ChevronLeft, ChevronRight } from "../icons";
 import { Stage } from "../tour/Tour";
 import { Sounds } from "../tour/slides";
 import { DEFAULT_REPLAY_KEYS, keyCaps } from "../ownSounds";
+import { rgb } from "../customPages";
+import { TASK_ICONS } from "../PadPicture";
+import { TASK_COLOURS, TASKS } from "../tasks";
 import type { News, Scene, SceneWords } from "./changelog";
 
 /** What is new in the version just installed, page by page as the tour, the fixes last */
@@ -132,7 +135,33 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <InstantReplay />;
     case "padRecording":
       return <PadRecording />;
+    case "pcActions":
+      return <PcActions />;
   }
+}
+
+/** The five new pads, and the text one typing its message in a chat */
+function PcActions() {
+  const texts = useTexts();
+  return (
+    <div className="news-actions" aria-hidden="true">
+      <div className="news-actions-pads">
+        {TASKS.map((task) => (
+          <div
+            key={task}
+            className={task === "type" ? "news-actions-pad pressed" : "news-actions-pad"}
+            style={{ "--tint": rgb(TASK_COLOURS[task]) } as CSSProperties}
+          >
+            {TASK_ICONS[task]}
+            <span>{texts.taskNames[task]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="news-actions-chat">
+        <span className="typed">{texts.task.textPlaceholder}</span>
+      </div>
+    </div>
+  );
 }
 
 const KEY = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";

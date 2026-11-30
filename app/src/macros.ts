@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { LedAnimation, Library, Rgb } from "./customPages";
 import { useSaved } from "./saved";
+import type { Task } from "./tasks";
 
 /** Voicemod's switches a macro can set (src-tauri/src/macros.rs) */
 export type Switch = "muteMic" | "voiceChanger" | "hearMyself" | "muteForMe" | "background";
@@ -14,7 +15,8 @@ export type Step =
   | { type: "previousVoice" }
   | { type: "switch"; switch: Switch; state: SwitchState }
   | { type: "stopSounds" }
-  | { type: "goToPage"; page: string };
+  | { type: "goToPage"; page: string }
+  | { type: "task"; task: Task };
 
 /** What a step that is no sound or wait is, on the time line */
 export type ActionStep = Exclude<Step, { type: "sound" } | { type: "wait" }>;

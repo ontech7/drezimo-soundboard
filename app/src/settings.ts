@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
+import type { Task } from "./tasks";
 
 export type Language = "system" | "english" | "italian";
 
@@ -168,7 +169,8 @@ export type PressAction =
         | "nothing";
     }
   | { action: "macro"; macroId: string }
-  | { action: "page"; page: string };
+  | { action: "page"; page: string }
+  | { action: "task"; task: Task };
 
 /** The knob's gestures, each with what it does */
 export type KnobGesture = "turn" | "holdTurn" | "tap" | "doubleTap" | "longPress";
