@@ -4,7 +4,7 @@
 
 use crate::tasks::MODIFIERS;
 use enigo::{Direction, Enigo, InputResult, Key, Keyboard, Settings};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use tauri::AppHandle;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +24,16 @@ pub enum Command {
 thread_local! {
     /// Made on the main thread at the first use: on macOS that is when the system asks for the permission
     static KEYBOARD: RefCell<Option<Enigo>> = const { RefCell::new(None) };
+    /// macOS asks for the permission once a run, not at each press while it is missing
+    static ASKED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A key by what it types, or a punctuation key by its place on the keyboard: recorded by its place, it is the key
+/// the user pressed whatever the keyboard's layout
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stroke {
+    Key(Key),
+    Raw(u16),
 }
 
 pub fn run(app: &AppHandle, command: Command) {
@@ -46,7 +56,11 @@ pub fn run(app: &AppHandle, command: Command) {
 fn with_keyboard(work: impl FnOnce(&mut Enigo) -> InputResult<()>) -> Result<(), String> {
     KEYBOARD.with_borrow_mut(|keyboard| {
         if keyboard.is_none() {
-            *keyboard = Some(Enigo::new(&Settings::default()).map_err(|error| error.to_string())?);
+            let settings = Settings {
+                open_prompt_to_get_permissions: !ASKED.replace(true),
+                ..Settings::default()
+            };
+            *keyboard = Some(Enigo::new(&settings).map_err(|error| error.to_string())?);
         }
         let keyboard = keyboard.as_mut().expect("made above");
         work(keyboard).map_err(|error| error.to_string())
@@ -74,30 +88,57 @@ fn send(keyboard: &mut Enigo, command: &Command) -> InputResult<()> {
 
 /// Modifiers first, then the other keys in their order
 fn press(keyboard: &mut Enigo, keys: &[String]) -> InputResult<()> {
-    for key in ordered(keys) {
-        keyboard.key(key, Direction::Press)?;
+    for stroke in ordered(keys) {
+        strike(keyboard, stroke, Direction::Press)?;
     }
     Ok(())
+}
+
+fn strike(keyboard: &mut Enigo, stroke: Stroke, direction: Direction) -> InputResult<()> {
+    match stroke {
+        Stroke::Key(key) => keyboard.key(key, direction),
+        Stroke::Raw(code) => keyboard.raw(code, direction),
+    }
 }
 
 /// In the opposite order, every key even when one fails
 fn release(keyboard: &mut Enigo, keys: &[String]) -> InputResult<()> {
     let mut outcome = Ok(());
-    for key in ordered(keys).into_iter().rev() {
-        let released = keyboard.key(key, Direction::Release);
+    for stroke in ordered(keys).into_iter().rev() {
+        let released = strike(keyboard, stroke, Direction::Release);
         outcome = outcome.and(released);
     }
     outcome
 }
 
-fn ordered(keys: &[String]) -> Vec<Key> {
+fn ordered(keys: &[String]) -> Vec<Stroke> {
     let (modifiers, others): (Vec<&String>, Vec<&String>) =
         keys.iter().partition(|key| MODIFIERS.contains(&key.as_str()));
     modifiers
         .into_iter()
         .chain(others)
-        .filter_map(|key| key_of(key))
+        .filter_map(|key| place_of(key).map(Stroke::Raw).or_else(|| key_of(key).map(Stroke::Key)))
         .collect()
+}
+
+/// The punctuation keys, named as on a US keyboard, by their place: Windows' scan code, a Mac's key code
+const PLACES: [(&str, u16, u16); 11] = [
+    ("`", 0x29, 50),
+    ("-", 0x0C, 27),
+    ("=", 0x0D, 24),
+    ("[", 0x1A, 33),
+    ("]", 0x1B, 30),
+    ("\\", 0x2B, 42),
+    (";", 0x27, 41),
+    ("'", 0x28, 39),
+    (",", 0x33, 43),
+    (".", 0x34, 47),
+    ("/", 0x35, 44),
+];
+
+fn place_of(name: &str) -> Option<u16> {
+    let &(_, scan, mac) = PLACES.iter().find(|(key, _, _)| *key == name)?;
+    Some(if cfg!(target_os = "macos") { mac } else { scan })
 }
 
 const FUNCTION_KEYS: [Key; 20] = [
@@ -179,14 +220,22 @@ fn open(target: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (verb, file) = (wide("open"), wide(target));
-    // SAFETY: both strings end with a nul and outlive the call
+    // A program starts in its own folder, as from a double click; a link has none
+    let path = std::path::Path::new(target);
+    let folder = path
+        .is_absolute()
+        .then(|| path.parent())
+        .flatten()
+        .map(|folder| wide(&folder.to_string_lossy()));
+    let folder_pointer = folder.as_ref().map_or(std::ptr::null(), |folder| folder.as_ptr());
+    // SAFETY: the strings end with a nul and outlive the call
     let result = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
             verb.as_ptr(),
             file.as_ptr(),
             std::ptr::null(),
-            std::ptr::null(),
+            folder_pointer,
             SW_SHOWNORMAL,
         )
     };
@@ -229,6 +278,17 @@ mod tests {
     #[test]
     fn presses_the_modifiers_first() {
         let keys = ["M", "shift", "ctrl"].map(String::from);
-        assert_eq!(ordered(&keys), vec![Key::Shift, Key::Control, Key::Unicode('m')]);
+        let strokes = [Key::Shift, Key::Control, Key::Unicode('m')].map(Stroke::Key);
+        assert_eq!(ordered(&keys), strokes);
+    }
+
+    #[test]
+    fn sends_punctuation_by_its_place() {
+        let keys = ["ctrl", "-"].map(String::from);
+        let minus = if cfg!(target_os = "macos") { 27 } else { 0x0C };
+        assert_eq!(ordered(&keys), [Stroke::Key(Key::Control), Stroke::Raw(minus)]);
+        for (key, _, _) in PLACES {
+            assert!(crate::tasks::known_key(key), "{key}");
+        }
     }
 }

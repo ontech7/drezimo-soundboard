@@ -4099,6 +4099,12 @@ fn a_random_sound_comes_from_its_pool_and_not_twice_in_a_row() {
             .collect();
         assert_eq!(started.len(), 1, "one sound per press");
         assert!(["x", "y"].contains(&started[0].as_str()), "from its soundboard");
+        let shown = controller.last.as_ref().map(|(name, _)| name.clone());
+        assert_eq!(
+            shown,
+            Some(sound(&started[0]).name),
+            "the display names the sound it picked"
+        );
         played.push(started[0].clone());
         press(&mut controller, 0, false, at);
         controller.update(at + Duration::from_secs(1));
@@ -4132,13 +4138,16 @@ fn the_roulette_runs_over_the_page_and_plays_where_it_stops() {
     assert!(requests(&outputs).is_empty(), "nothing plays while it runs");
     press(&mut controller, 0, false, now);
 
+    // Only its own wake-ups move it on, nothing else happening meanwhile
     let mut at = now;
     let mut started = Vec::new();
-    while at < now + Duration::from_secs(5) {
-        at = controller
-            .next_update()
-            .unwrap_or(at + Duration::from_millis(50))
-            .max(at + Duration::from_millis(1));
+    while started.is_empty() {
+        let next = controller.next_update().expect("woken until it plays");
+        assert!(
+            next < now + Duration::from_secs(4),
+            "a short spin plays within its time"
+        );
+        at = next.max(at + Duration::from_millis(1));
         controller.update(at);
         for request in requests(&controller.take_outputs()) {
             if let Request::PlaySound { id, key_down: true } = request {

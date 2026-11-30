@@ -117,7 +117,7 @@ impl Controller {
         let sound = sounds.swap_remove(pick(now, sounds.len()));
         self.last_random = Some(sound.id.clone());
         self.last = Some((sound.name.clone(), now));
-        self.press_sound(None, sound, now);
+        self.press_sound(None, None, sound, now);
         self.sound_started();
     }
 
@@ -142,9 +142,8 @@ impl Controller {
             self.last = Some((self.texts.no_sound.to_string(), now));
             return;
         }
-        let stop = targets[pick(now, targets.len())];
-        let first = pick(now + Duration::from_nanos(1), targets.len());
-        let steps = steps(&targets, first, stop, spin.duration(), now);
+        let stop = pick(now, targets.len());
+        let steps = steps(&targets, stop, spin.duration(), now);
         let stopped = steps.last().map_or(now, |(at, _)| *at) + BLINK;
         self.last = Some((self.texts.task_name(&Task::Roulette { voices, spin }).to_string(), now));
         self.roulette = Some(Roulette {
@@ -171,7 +170,7 @@ impl Controller {
             Some(Pad::Sound(sound)) => {
                 self.last = Some((sound.name.clone(), now));
                 self.flashes.insert(pad, now + super::PRESS_FLASH);
-                self.press_sound(None, sound, now);
+                self.press_sound(Some(pad), None, sound, now);
                 self.sound_started();
             }
             Some(Pad::Voice(voice)) => self.load_voice(voice, now),
@@ -193,7 +192,9 @@ impl Controller {
                 slot_start + BLINK
             }
         });
-        next_step.or(blink).map(|at| at.min(roulette.ends))
+        // Between the last step and the blinking, the blinking's start
+        let waiting = (now < roulette.stopped).then_some(roulette.stopped);
+        next_step.or(blink).or(waiting).map(|at| at.min(roulette.ends))
     }
 
     /// The pad lit, then blinking where it stopped; the other pads it runs over dim, the rest off.
@@ -218,20 +219,24 @@ impl Controller {
     }
 }
 
-/// Fast at first, slower towards the end as a wheel would, on until it reaches `stop` after `length`.
-fn steps(targets: &[u8], first: usize, stop: u8, length: Duration, now: Instant) -> Vec<(Instant, u8)> {
-    let mut steps = Vec::new();
-    let mut at = first % targets.len();
+/// Fast at first, slower towards the end as a wheel would, for `length`, ending on the target at `stop`: the light
+/// starts as many pads back as it takes steps.
+fn steps(targets: &[u8], stop: usize, length: Duration, now: Instant) -> Vec<(Instant, u8)> {
+    let mut times = vec![Duration::ZERO];
     let mut spent = Duration::ZERO;
-    loop {
-        steps.push((now + spent, targets[at]));
-        if spent >= length && targets[at] == stop {
-            return steps;
-        }
+    while spent < length {
         let progress = (spent.as_secs_f32() / length.as_secs_f32()).min(1.0);
         spent += FASTEST_STEP + Duration::from_millis((SLOWING * progress * progress) as u64);
-        at = (at + 1) % targets.len();
+        times.push(spent);
     }
+    let count = targets.len();
+    let back = (times.len() - 1) % count;
+    let first = (stop % count + count - back) % count;
+    times
+        .into_iter()
+        .enumerate()
+        .map(|(step, spent)| (now + spent, targets[(first + step) % count]))
+        .collect()
 }
 
 /// A number below `count`, different at each call
@@ -247,15 +252,25 @@ mod tests {
     fn slows_down_and_stops_where_it_was_meant_to() {
         let now = Instant::now();
         let targets = [2, 5, 9, 20];
-        let steps = steps(&targets, 1, 9, Duration::from_millis(2000), now);
-        assert_eq!(steps.first().map(|(_, pad)| *pad), Some(5));
+        let steps = steps(&targets, 2, Duration::from_millis(2000), now);
         assert_eq!(steps.last().map(|(_, pad)| *pad), Some(9));
         let length = steps.last().unwrap().0 - now;
         assert!(
-            length >= Duration::from_millis(2000) && length < Duration::from_millis(3500),
+            length >= Duration::from_millis(2000) && length < Duration::from_millis(2400),
             "{length:?}"
         );
         let gaps: Vec<Duration> = steps.windows(2).map(|pair| pair[1].0 - pair[0].0).collect();
         assert!(gaps.first() < gaps.last());
+    }
+
+    #[test]
+    fn lasts_as_long_on_a_full_page() {
+        let now = Instant::now();
+        let targets: Vec<u8> = (0..32).collect();
+        for stop in [0, 17, 31] {
+            let steps = steps(&targets, stop, Duration::from_millis(2000), now);
+            assert_eq!(steps.last().map(|(_, pad)| *pad), Some(targets[stop]));
+            assert!(steps.last().unwrap().0 - now < Duration::from_millis(2400));
+        }
     }
 }

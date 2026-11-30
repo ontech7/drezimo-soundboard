@@ -856,8 +856,9 @@ impl Controller {
         if let Some(Pad::Task { task, name }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
             if self.voicemod == VoicemodStatus::Connected {
-                self.run_task(&task, Some(pad), now);
+                // A random sound or the roulette then names what it plays
                 self.last = Some((name, now));
+                self.run_task(&task, Some(pad), now);
             }
             return;
         }
@@ -919,11 +920,13 @@ impl Controller {
             self.refuse(pad, &sound.name, now);
             return;
         }
-        self.press_sound(Some(pad), sound, now);
+        self.press_sound(Some(pad), Some(pad), sound, now);
     }
 
     /// A sound started by a pad, which holds it, or by a gesture, a step or the roulette, which let go at once.
-    fn press_sound(&mut self, pad: Option<u8>, sound: Sound, now: Instant) {
+    /// `pad`: whose own volume and press-again it takes; `held_by`: the pad whose key-up lets it go, else it goes by
+    /// itself, after its length for a sound that loops while held
+    fn press_sound(&mut self, pad: Option<u8>, held_by: Option<u8>, sound: Sound, now: Instant) {
         let outcome = self.outcome_at(pad, &sound);
         let active = self.playback.state(&sound.id).is_some();
         let commands = press_again::on_press(outcome.does, sound.playback_mode, active, self.single_stop);
@@ -956,13 +959,19 @@ impl Controller {
             since: now,
             release,
         });
-        match pad {
+        match held_by {
             Some(pad) => {
                 self.held.insert(pad, held_sound);
             }
             None => {
                 if let Some(held) = held_sound {
-                    self.releases.push((now + MIN_HOLD, held));
+                    let hold = match held.sound.playback_mode {
+                        PlaybackMode::PlayLoopOnPress => {
+                            self.playback.length(&held.sound.id).unwrap_or(MIN_HOLD).max(MIN_HOLD)
+                        }
+                        _ => MIN_HOLD,
+                    };
+                    self.releases.push((now + hold, held));
                 }
             }
         }

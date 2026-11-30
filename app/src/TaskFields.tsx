@@ -90,6 +90,15 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
     setDown(new Set());
   };
 
+  const finish = (keys: string[]) => {
+    const order = (key: string) => {
+      const modifier = (MODIFIERS as readonly string[]).indexOf(key);
+      return modifier >= 0 ? modifier : MODIFIERS.length + keys.indexOf(key);
+    };
+    onChange({ ...task, keys: [...keys].sort((a, b) => order(a) - order(b)) });
+    stop();
+  };
+
   const keyDown = (event: KeyboardEvent) => {
     if (!listening) {
       if (event.key === "Enter" || event.key === " ") {
@@ -109,7 +118,13 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
     const others = held.filter((key) => !(MODIFIERS as readonly string[]).includes(key));
     const added = name && !held.includes(name) && others.length < MAX_KEYS ? [name] : [];
     const modifiers = modifiersOf(event).filter((key) => !held.includes(key));
-    setHeld([...held, ...modifiers, ...added]);
+    const keys = [...held, ...modifiers, ...added];
+    // With Cmd held a Mac sends no key-up for the other keys: the shortcut is done at its first key
+    if (event.metaKey && added.length && !(MODIFIERS as readonly string[]).includes(added[0])) {
+      finish(keys);
+      return;
+    }
+    setHeld(keys);
     setDown(new Set(down).add(event.code));
   };
 
@@ -119,14 +134,7 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
     const still = new Set(down);
     still.delete(event.code);
     setDown(still);
-    if (still.size === 0 && held.length > 0) {
-      const order = (key: string) => {
-        const modifier = (MODIFIERS as readonly string[]).indexOf(key);
-        return modifier >= 0 ? modifier : MODIFIERS.length + held.indexOf(key);
-      };
-      onChange({ ...task, keys: [...held].sort((a, b) => order(a) - order(b)) });
-      stop();
-    }
+    if ((still.size === 0 || event.key === "Meta") && held.length > 0) finish(held);
   };
 
   const media = task.keys.length === 1 && isMedia(task.keys[0]) ? task.keys[0] : null;
@@ -190,6 +198,12 @@ type Open = Extract<Task, { does: "open" }>;
 function OpenFields({ task, onChange }: { task: Open; onChange: (task: Task) => void }) {
   const texts = useTexts().task;
   const [link, setLink] = useState(isLink(task.target));
+  // Another pad, step or slice picked: its own kind of target
+  const [target, setTarget] = useState(task.target);
+  if (task.target !== target) {
+    setTarget(task.target);
+    if (task.target) setLink(isLink(task.target));
+  }
 
   const choose = () => {
     const extensions = WINDOWS ? ["exe", "lnk", "bat", "cmd"] : ["app"];
@@ -262,7 +276,9 @@ function TypeFields({ task, onChange }: { task: Type; onChange: (task: Task) => 
           maxLength={MAX_TEXT}
           rows={3}
           placeholder={texts.textPlaceholder}
-          onChange={(event) => onChange({ ...task, text: event.target.value })}
+          // One line: a line break would press Enter, sending each line apart in a chat
+          onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+          onChange={(event) => onChange({ ...task, text: event.target.value.replace(/[\r\n]+/g, " ") })}
         />
         <span className="task-counter">
           {task.text.length}/{MAX_TEXT}

@@ -172,7 +172,12 @@ impl Task {
                 (target.len() <= MAX_TARGET).then_some(Self::Open { target })
             }
             Self::Type { text, enter } => {
-                let text = text.chars().take(MAX_TEXT).collect();
+                // A line break would press Enter: in a chat it sends each line apart
+                let text = text
+                    .chars()
+                    .map(|char| if char == '\n' || char == '\r' { ' ' } else { char })
+                    .take(MAX_TEXT)
+                    .collect();
                 Some(Self::Type { text, enter })
             }
             Self::RandomSound { from, no_repeat } => {
@@ -261,6 +266,18 @@ mod tests {
             panic!("kept")
         };
         assert_eq!(text.chars().count(), MAX_TEXT);
+        let lines = Task::Type {
+            text: "GG\nsee you".into(),
+            enter: false,
+        };
+        assert_eq!(
+            lines.checked(),
+            Some(Task::Type {
+                text: "GG see you".into(),
+                enter: false
+            }),
+            "on one line"
+        );
         assert_eq!(
             Task::Open { target: "  ".into() }.checked(),
             Some(Task::Open { target: String::new() })
