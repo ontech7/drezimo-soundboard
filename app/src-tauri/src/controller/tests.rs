@@ -4538,3 +4538,26 @@ fn a_worse_result_is_no_record() {
     assert!(beeps(&outputs).contains(&Beep::Over));
     assert!(!beeps(&outputs).contains(&Beep::Record));
 }
+
+#[test]
+fn a_turn_right_after_the_tap_that_opens_the_room_picks_a_game() {
+    let (mut controller, now) = ready(three_soundboards());
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            tap: PressAction::GameRoom,
+            double_tap: PressAction::StopSounds,
+            ..KnobSettings::default()
+        },
+    );
+    tap(&mut controller, now);
+    let soon = now + Duration::from_millis(100);
+    let outputs = turn(&mut controller, 1, soon);
+    assert!(requests(&outputs).is_empty());
+    assert_eq!(controller.room_view(soon).unwrap().selected, "simon");
+    assert_eq!(
+        controller.page().unwrap().number,
+        1,
+        "the turn went to the room, not to the pages"
+    );
+}

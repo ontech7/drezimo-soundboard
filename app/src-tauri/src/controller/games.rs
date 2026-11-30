@@ -62,10 +62,10 @@ impl Game {
         Game::ALL.into_iter().find(|game| game.id() == id)
     }
 
-    /// Whether `value` can be a record at all: no points and no levels are none
+    /// Whether `value` can be a record at all: no points and no levels are none, and Memory takes a move a pair
     pub fn counts(self, value: u32) -> bool {
         match self {
-            Game::Memory | Game::Reflex => true,
+            Game::Memory => value >= (CARDS / 2) as u32,
             _ => value > 0,
         }
     }
@@ -320,8 +320,12 @@ impl Controller {
         if key != STOP {
             return;
         }
-        match room.stage {
-            Stage::Playing(_) => self.end_game(None, now),
+        match &room.stage {
+            // A game already decided, in its last picture, keeps its result
+            Stage::Playing(play) => {
+                let settled = play.settled();
+                self.end_game(settled, now);
+            }
             Stage::Ended(_) => {
                 room.stage = Stage::Menu;
                 room.since = now;
@@ -593,6 +597,17 @@ impl Play {
             Play::Memory(game) => game.screen(texts, now),
             Play::Reflex(game) => game.screen(texts),
             Play::Snake(game) => game.screen(texts),
+        }
+    }
+
+    /// The result of a game lost or done, while its last picture shows
+    fn settled(&self) -> Option<u32> {
+        match self {
+            Play::Moles(_) => None,
+            Play::Simon(game) => matches!(game.phase, SimonPhase::Wrong { .. }).then(|| game.sequence.len() as u32 - 1),
+            Play::Memory(game) => game.done.map(|_| game.moves),
+            Play::Reflex(game) => (game.times.len() == REFLEX_ROUNDS).then(|| game.average().unwrap_or(0)),
+            Play::Snake(game) => game.dead.map(|_| game.score),
         }
     }
 
@@ -1236,6 +1251,25 @@ fn free_cell(body: &VecDeque<(u8, u8)>, rng: &mut Rng) -> (u8, u8) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_game_lost_or_done_keeps_its_result_until_its_end() {
+        let now = Instant::now();
+        assert_eq!(Play::Moles(Moles::new(now)).settled(), None);
+        let playing = Reflex {
+            times: vec![200; REFLEX_ROUNDS - 1],
+            phase: ReflexPhase::Wait { go: now },
+        };
+        assert_eq!(Play::Reflex(playing).settled(), None);
+        let done = Reflex {
+            times: vec![200, 300, 250, 210, 240],
+            phase: ReflexPhase::Shown {
+                until: now,
+                millis: 240,
+            },
+        };
+        assert_eq!(Play::Reflex(done).settled(), Some(240));
+    }
+
     fn rng() -> Rng {
         Rng::new(42)
     }
@@ -1246,7 +1280,8 @@ mod tests {
         assert!(Game::Memory.beats(20, 21));
         assert!(Game::Reflex.beats(199, 200));
         assert!(!Game::Snake.beats(3, 3));
-        assert!(!Game::Moles.counts(0) && Game::Reflex.counts(0));
+        assert!(!Game::Moles.counts(0) && !Game::Reflex.counts(0) && Game::Reflex.counts(140));
+        assert!(!Game::Memory.counts(11) && Game::Memory.counts(12));
     }
 
     #[test]

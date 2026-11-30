@@ -272,8 +272,11 @@ impl Stats {
         }
         self.trophies
             .retain(|id, day| TROPHIES.contains(&id.as_str()) && date_of(day).is_some());
-        self.games
-            .retain(|id, record| crate::controller::Game::from_id(id).is_some() && date_of(&record.day).is_some());
+        // A record no game can make would never be beaten
+        self.games.retain(|id, record| {
+            crate::controller::Game::from_id(id).is_some_and(|game| game.counts(record.best))
+                && date_of(&record.day).is_some()
+        });
         self.lifetime
             .games_by
             .retain(|id, _| crate::controller::Game::from_id(id).is_some());
@@ -920,5 +923,14 @@ mod tests {
         );
         assert_eq!(stats.months["2026-12"].games, 9);
         assert_eq!(stats.wrapped("2026-12").unwrap().games, 9);
+        let impossible = GameRecord {
+            best: 0,
+            day: "2026-12-03".into(),
+        };
+        stats.games.insert("memory".into(), impossible);
+        assert!(
+            !stats.sanitised().games.contains_key("memory"),
+            "no game makes it, none beats it"
+        );
     }
 }

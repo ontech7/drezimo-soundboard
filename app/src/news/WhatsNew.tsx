@@ -180,6 +180,7 @@ const MOLES = new Map<number, Rgb>([
 ]);
 
 function GamesScene() {
+  const name = useTexts().games.names.moles.toUpperCase();
   return (
     <div className="news-games" aria-hidden="true">
       <div className="news-games-pads">
@@ -190,7 +191,7 @@ function GamesScene() {
       </div>
       <div className="news-games-oled">
         <div>
-          <span>TALPE</span>
+          <span>{name}</span>
           <span>18s</span>
         </div>
         <b>12</b>

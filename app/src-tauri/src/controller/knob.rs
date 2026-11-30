@@ -129,6 +129,13 @@ impl Controller {
 
     fn gestures(&mut self, gestures: Vec<Gesture>, now: Instant) {
         for gesture in gestures {
+            // A gesture before this one opened the game room: the rest is the room's
+            if self.in_game_room() {
+                if let Gesture::Turn(step) | Gesture::HoldTurn(step) = gesture {
+                    self.room_turn(step, now);
+                }
+                continue;
+            }
             self.outputs.push(Output::Gesture(gesture));
             self.drop_wheel_preview();
             // The wheel waiting for a press takes the turns and the presses, as the menu does

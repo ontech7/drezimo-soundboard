@@ -31,11 +31,12 @@ interface RoomView {
   keys: Led[];
 }
 
+/** A game played at least once; no best while no result was worth a record (src-tauri/src/wrapped.rs) */
 interface GameRecord {
   id: GameId;
-  best: number;
+  best: number | null;
   /** As `YYYY-MM-DD` */
-  day: string;
+  day: string | null;
   played: number;
 }
 
@@ -120,12 +121,17 @@ export function GamesPage({ settings }: { settings: SettingsView }) {
               <footer>
                 <div className="game-record">
                   <span>{words.record}</span>
-                  {record ? (
+                  {record?.best != null && record.day ? (
                     <>
                       <b>{words.value[id](record.best)}</b>
                       <span>
                         {day(record.day)} · {words.played(record.played)}
                       </span>
+                    </>
+                  ) : record ? (
+                    <>
+                      <b className="muted">{words.noResult}</b>
+                      <span>{words.played(record.played)}</span>
                     </>
                   ) : (
                     <b className="muted">{words.noRecord}</b>

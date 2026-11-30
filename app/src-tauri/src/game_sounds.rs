@@ -1,18 +1,24 @@
 //! The game room's sounds: short tones made here and played on the computer's default output, never on Voicemod's
-//! microphone, so only the player hears them. The output opens with the first sound and closes after a quiet while.
+//! microphone, so only the player hears them. The output opens with the first sound, follows a change of the
+//! system's default output, and closes after a quiet while.
 
 use crate::controller::Beep;
 use crate::settings::SettingsState;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 /// Quiet this long, the output is given back to the system
 const CLOSE_AFTER: Duration = Duration::from_secs(20);
+/// An output that would not open is tried again after this
+const RETRY_AFTER: Duration = Duration::from_secs(5);
+/// Sounds at once, at most: past them the oldest stops
+const AT_ONCE: usize = 8;
 const VOLUME: f32 = 0.14;
 const ATTACK: f32 = 0.004;
 const RELEASE: f32 = 0.025;
@@ -75,6 +81,13 @@ struct Mixer {
 }
 
 impl Mixer {
+    fn add(&mut self, samples: Vec<f32>) {
+        if self.playing.len() >= AT_ONCE {
+            self.playing.remove(0);
+        }
+        self.playing.push((samples, 0));
+    }
+
     fn next(&mut self) -> f32 {
         let mut sum = 0.0;
         for (samples, at) in &mut self.playing {
@@ -90,21 +103,46 @@ struct Output {
     _stream: cpal::Stream,
     mixer: Arc<Mutex<Mixer>>,
     rate: u32,
+    /// The system's default output it opened
+    device: Option<String>,
+    /// The stream stopped by itself: the device went away
+    failed: Arc<AtomicBool>,
+}
+
+impl Output {
+    fn still_good(&self) -> bool {
+        !self.failed.load(Ordering::Relaxed) && self.device == default_device()
+    }
 }
 
 fn run(receiver: Receiver<Beep>) {
     let mut output: Option<Output> = None;
+    // An output that would not open: when to try again, and its error, logged once
+    let mut retry = Instant::now();
+    let mut logged = false;
     loop {
         match receiver.recv_timeout(CLOSE_AFTER) {
             Ok(beep) => {
-                if output.is_none() {
-                    output = open()
-                        .inspect_err(|error| crate::errors::log(format!("cannot play the games' sounds: {error}")))
-                        .ok();
+                if output.as_ref().is_some_and(|output| !output.still_good()) {
+                    output = None;
+                }
+                if output.is_none() && Instant::now() >= retry {
+                    match open() {
+                        Ok(opened) => {
+                            output = Some(opened);
+                            logged = false;
+                        }
+                        Err(error) => {
+                            retry = Instant::now() + RETRY_AFTER;
+                            if !logged {
+                                crate::errors::log(format!("cannot play the games' sounds: {error}"));
+                                logged = true;
+                            }
+                        }
+                    }
                 }
                 if let Some(output) = &output {
-                    let samples = render(beep, output.rate);
-                    output.mixer.lock().unwrap().playing.push((samples, 0));
+                    output.mixer.lock().unwrap().add(render(beep, output.rate));
                 }
             }
             Err(RecvTimeoutError::Timeout) => output = None,
@@ -113,16 +151,22 @@ fn run(receiver: Receiver<Beep>) {
     }
 }
 
+fn default_device() -> Option<String> {
+    let device = cpal::default_host().default_output_device()?;
+    device.id().ok().map(|id| id.to_string())
+}
+
 fn open() -> Result<Output, String> {
     let device = cpal::default_host().default_output_device().ok_or("no output device")?;
     let config = device.default_output_config().map_err(|error| error.to_string())?;
     let mixer = Arc::new(Mutex::new(Mixer::default()));
+    let failed = Arc::new(AtomicBool::new(false));
     let stream = match config.sample_format() {
-        SampleFormat::F32 => build::<f32>(&device, &config, &mixer),
-        SampleFormat::I16 => build::<i16>(&device, &config, &mixer),
-        SampleFormat::I32 => build::<i32>(&device, &config, &mixer),
-        SampleFormat::U16 => build::<u16>(&device, &config, &mixer),
-        SampleFormat::F64 => build::<f64>(&device, &config, &mixer),
+        SampleFormat::F32 => build::<f32>(&device, &config, &mixer, &failed),
+        SampleFormat::I16 => build::<i16>(&device, &config, &mixer, &failed),
+        SampleFormat::I32 => build::<i32>(&device, &config, &mixer, &failed),
+        SampleFormat::U16 => build::<u16>(&device, &config, &mixer, &failed),
+        SampleFormat::F64 => build::<f64>(&device, &config, &mixer, &failed),
         other => return Err(format!("unsupported sample format {other}")),
     }?;
     stream.play().map_err(|error| error.to_string())?;
@@ -130,6 +174,8 @@ fn open() -> Result<Output, String> {
         _stream: stream,
         mixer,
         rate: config.sample_rate(),
+        device: device.id().ok().map(|id| id.to_string()),
+        failed,
     })
 }
 
@@ -137,12 +183,14 @@ fn build<T>(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
     mixer: &Arc<Mutex<Mixer>>,
+    failed: &Arc<AtomicBool>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample + FromSample<f32>,
 {
     let channels = usize::from(config.channels());
     let mixing = mixer.clone();
+    let failing = failed.clone();
     device
         .build_output_stream(
             config.config(),
@@ -153,7 +201,7 @@ where
                     frame.fill(sample);
                 }
             },
-            |_| {},
+            move |_| failing.store(true, Ordering::Relaxed),
             None,
         )
         .map_err(|error| error.to_string())
@@ -199,5 +247,15 @@ mod tests {
         assert!((mixer.next() - 0.1).abs() < 1e-6);
         assert_eq!(mixer.next(), 0.0);
         assert!(mixer.playing.is_empty());
+    }
+
+    #[test]
+    fn too_many_sounds_stop_the_oldest() {
+        let mut mixer = Mixer::default();
+        for index in 0..=AT_ONCE {
+            mixer.add(vec![index as f32]);
+        }
+        assert_eq!(mixer.playing.len(), AT_ONCE);
+        assert_eq!(mixer.playing[0].0, vec![1.0]);
     }
 }

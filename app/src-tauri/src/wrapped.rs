@@ -227,9 +227,10 @@ pub fn game_bests(app: &AppHandle) -> HashMap<String, u32> {
 #[serde(rename_all = "camelCase")]
 pub struct GameBest {
     pub id: String,
-    pub best: u32,
+    /// None for a game played with no result worth a record
+    pub best: Option<u32>,
     /// The day it was made, as `YYYY-MM-DD`
-    pub day: String,
+    pub day: Option<String>,
     pub played: u32,
 }
 
@@ -238,14 +239,18 @@ pub struct GameBest {
 pub fn game_records(state: State<StatsState>) -> Vec<GameBest> {
     let keeper = state.0.lock().unwrap();
     let stats = &keeper.stats;
-    stats
-        .games
-        .iter()
-        .map(|(id, record)| GameBest {
-            id: id.clone(),
-            best: record.best,
-            day: record.day.clone(),
-            played: stats.lifetime.games_by.get(id).copied().unwrap_or(0),
+    crate::controller::Game::ALL
+        .into_iter()
+        .filter_map(|game| {
+            let id = game.id();
+            let record = stats.games.get(id);
+            let played = stats.lifetime.games_by.get(id).copied().unwrap_or(0);
+            (record.is_some() || played > 0).then(|| GameBest {
+                id: id.to_string(),
+                best: record.map(|record| record.best),
+                day: record.map(|record| record.day.clone()),
+                played,
+            })
         })
         .collect()
 }

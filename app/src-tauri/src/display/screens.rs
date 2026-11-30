@@ -98,8 +98,8 @@ pub enum Screen {
 }
 
 /// Snake's field, in cells of four pixels
-pub const SNAKE_COLUMNS: u8 = 30;
-pub const SNAKE_ROWS: u8 = 11;
+pub const SNAKE_COLUMNS: u8 = 31;
+pub const SNAKE_ROWS: u8 = 12;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum GameScreen {
@@ -390,11 +390,11 @@ fn game_screen(canvas: &mut Canvas, game: &GameScreen) {
             food,
         } => {
             inverted_header(canvas, heading, score);
-            // The field's walls, inside the margin
-            canvas.fill_rect(1, 12, WIDTH - 2, 1, true);
-            canvas.fill_rect(1, 62, WIDTH - 2, 1, true);
-            canvas.fill_rect(1, 12, 1, 51, true);
-            canvas.fill_rect(WIDTH - 2, 12, 1, 51, true);
+            // The field's walls, inside the margin and right against the outer cells
+            canvas.fill_rect(2, 13, WIDTH - 3, 1, true);
+            canvas.fill_rect(2, 61, WIDTH - 3, 1, true);
+            canvas.fill_rect(2, 13, 1, 49, true);
+            canvas.fill_rect(WIDTH - 2, 13, 1, 49, true);
             let corner = |(x, y): (u8, u8)| (3 + i32::from(x) * 4, 14 + i32::from(y) * 4);
             for &cell in cells {
                 let (x, y) = corner(cell);
