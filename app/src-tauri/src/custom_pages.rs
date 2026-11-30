@@ -164,6 +164,15 @@ struct LibraryItem {
 }
 
 impl Library {
+    /// A sound's name, from whichever soundboard has it
+    pub fn sound_name(&self, id: &str) -> Option<String> {
+        self.soundboards
+            .iter()
+            .flat_map(|soundboard| &soundboard.sounds)
+            .find(|sound| sound.id == id)
+            .map(|sound| sound.name.clone())
+    }
+
     pub fn set_soundboards(&mut self, soundboards: &[Soundboard]) {
         self.favourites = soundboards
             .iter()

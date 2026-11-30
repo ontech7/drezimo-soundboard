@@ -4184,3 +4184,104 @@ fn a_page_change_ends_the_roulette() {
         "nothing plays on the other page"
     );
 }
+
+fn stats(outputs: &[Output]) -> Vec<&crate::stats::Event> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::Stat(event) => Some(event),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_wrapped_counts_pads_sounds_and_voices() {
+    use crate::stats::Event;
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x")])]);
+    let outputs = press(&mut controller, 0, true, now);
+    assert_eq!(
+        stats(&outputs),
+        [
+            &Event::Pad(0),
+            &Event::Sound {
+                id: "x".into(),
+                name: sound("x").name
+            }
+        ]
+    );
+    press(&mut controller, 0, false, now);
+    let empty = press(&mut controller, 5, true, now);
+    assert_eq!(
+        stats(&empty),
+        [&Event::Pad(5)],
+        "an empty pad is still where the hand went"
+    );
+
+    controller.set_custom_pages(vec![own_page(
+        "mine",
+        vec![custom_pad(Content::Voice {
+            id: "v".into(),
+            name: String::new(),
+        })],
+    )]);
+    controller.voicemod_event(
+        VoicemodEvent::Voices {
+            voices: vec![voice("v")],
+            current: None,
+        },
+        now,
+    );
+    controller.go_to_page(0);
+    let outputs = press(&mut controller, 0, true, now + Duration::from_secs(1));
+    assert!(
+        stats(&outputs)
+            .iter()
+            .any(|event| matches!(event, Event::Voice { id, .. } if id == "v"))
+    );
+}
+
+#[test]
+fn the_wrapped_shows_on_the_board_for_a_while() {
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x")])]);
+    let mut leds = vec![None; PADS];
+    leds[0] = Some([255, 0, 0]);
+    let show = BoardShow {
+        leds,
+        blink: vec![0],
+        heading: "WRAPPED".into(),
+        name: "1.284".into(),
+        detail: "suoni".into(),
+    };
+    // Even with Voicemod away
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.show_on_board(Some(show.clone()), now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    assert!(
+        led(&outputs, 0).is_some_and(|value| value.starts_with("255,0,0")),
+        "{:?}",
+        led(&outputs, 0)
+    );
+    assert!(
+        led(&outputs, 1).is_none_or(|value| value.starts_with("0,0,0")),
+        "an empty pad stays off"
+    );
+    assert!(
+        led(&outputs, STOP_LED).is_none_or(|value| value.starts_with("0,0,0")),
+        "the keys dark"
+    );
+    assert!(matches!(controller.screen(now).0, Screen::Card { ref name, .. } if name == "1.284"));
+
+    // Not renewed, it ends by itself
+    let later = now + Duration::from_secs(11);
+    assert!(controller.next_update().is_some_and(|wake| wake <= later));
+    controller.update(later);
+    assert!(!matches!(controller.screen(later).0, Screen::Card { .. }));
+
+    // A key gives the board back at once
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), later);
+    controller.show_on_board(Some(show), later);
+    press(&mut controller, 3, true, later);
+    assert!(!matches!(controller.screen(later).0, Screen::Card { .. }));
+}

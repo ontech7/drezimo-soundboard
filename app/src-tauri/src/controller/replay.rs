@@ -24,6 +24,9 @@ impl Controller {
             title,
             text: text.to_string(),
         };
+        if matches!(outcome, ReplayOutcome::Saved { .. }) {
+            self.count(crate::stats::Event::Replay);
+        }
         let (shown, notice) = match outcome {
             ReplayOutcome::Saved { seconds, sent, .. } => {
                 let length = self.texts.seconds(Duration::from_secs_f32(*seconds));

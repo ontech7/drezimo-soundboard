@@ -768,6 +768,8 @@ mod tests {
             macro_guide_seen: true,
             news_seen: None,
             mute_for_me_notice_seen: true,
+            wrapped: true,
+            wrapped_seen: None,
             shown_pages: crate::soundboard::ShownPages {
                 only_mine: true,
                 ..Default::default()

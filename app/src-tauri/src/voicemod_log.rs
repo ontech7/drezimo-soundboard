@@ -106,6 +106,21 @@ pub fn follow(on_input: impl Fn(LogInput) + Send + 'static) {
     });
 }
 
+/// Every sound the log tells was pressed, in local time: Voicemod's own sounds left out.
+pub fn past_plays() -> Vec<(chrono::NaiveDateTime, String)> {
+    let Some(text) = log_path().and_then(|path| std::fs::read(path).ok()) else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&text)
+        .lines()
+        .filter_map(|line| parse_line(line, |_| None))
+        .filter_map(|line| match line.kind {
+            LineKind::Play { id, .. } => Some((chrono::DateTime::<Local>::from(line.at).naive_local(), id)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Where Voicemod keeps its log.
 fn log_path() -> Option<PathBuf> {
     let folder = if cfg!(windows) {

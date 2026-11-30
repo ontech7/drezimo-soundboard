@@ -60,14 +60,17 @@ impl Controller {
                 enter: *enter,
             },
             Task::RandomSound { from, no_repeat } => {
+                self.count(crate::stats::Event::Task(task.kind()));
                 self.random_sound(from, *no_repeat, now);
                 return;
             }
             Task::Roulette { voices, spin } => {
+                self.count(crate::stats::Event::Task(task.kind()));
                 self.spin_roulette(*voices, *spin, now);
                 return;
             }
         };
+        self.count(crate::stats::Event::Task(task.kind()));
         self.outputs.push(Output::Computer(command));
     }
 

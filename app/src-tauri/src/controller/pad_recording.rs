@@ -165,6 +165,12 @@ impl Controller {
         self.pad_saving = None;
         let words = &self.texts.pad_recording;
         let length = |seconds: f32| self.texts.seconds(Duration::from_secs_f32(seconds));
+        if matches!(
+            outcome,
+            PadOutcome::Placed { .. } | PadOutcome::Waiting { .. } | PadOutcome::Kept { .. }
+        ) {
+            self.count(crate::stats::Event::Recorded);
+        }
         let (shown, notice) = match outcome {
             PadOutcome::Placed { seconds, pad } => {
                 let title = format!("{} {} · {}", words.saved_on, pad + 1, length(*seconds));

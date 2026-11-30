@@ -222,6 +222,10 @@ impl Controller {
                 self.silence_macro(now);
                 self.finish_macro();
                 self.override_sounds(&item, now);
+                self.count(crate::stats::Event::Macro {
+                    id: item.id.clone(),
+                    name: item.name.clone(),
+                });
                 let played = item.timeline.as_ref().map(Played::of);
                 self.running = Some(Running {
                     item,
@@ -374,6 +378,7 @@ impl Controller {
                 };
                 self.command(Command::KeyDown, &sound, now);
                 self.sound_started();
+                self.count_sound(&sound);
                 // A sound that loops plays once, as the time line draws it, should its loop not be turned off in time
                 let once = (clip.cut.is_none() && (sound.looped || self.overridden_loop(&clip.id)))
                     .then(|| self.sound_length(&clip.id))
@@ -556,6 +561,7 @@ impl Controller {
                 };
                 self.command(Command::KeyDown, &sound, now);
                 self.sound_started();
+                self.count_sound(&sound);
                 if let Some(running) = self.running.as_mut() {
                     running.started.insert(sound.id.clone());
                 }
