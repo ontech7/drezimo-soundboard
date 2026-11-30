@@ -37,6 +37,8 @@ pub struct PadView {
     pub action: Option<Action>,
     #[serde(rename = "macro")]
     pub is_macro: bool,
+    /// What a pad with options of its own does, as the editor names it
+    pub task: Option<&'static str>,
     pub led: Led,
     /// Outside the licence
     pub locked: bool,
@@ -62,6 +64,10 @@ impl Controller {
                         _ => None,
                     },
                     is_macro: matches!(content, Some(Pad::Macro { .. })),
+                    task: match content {
+                        Some(Pad::Task { task, .. }) => Some(task.kind()),
+                        _ => None,
+                    },
                     led: self.led(usize::from(pad), now),
                     locked: content.is_some_and(|content| !content.enabled()),
                     records: self.records(pad),

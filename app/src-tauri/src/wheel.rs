@@ -51,10 +51,13 @@ impl WheelSettings {
         let mut slices: Vec<PressAction> = self
             .slices
             .into_iter()
-            .filter(|slice| match slice {
-                PressAction::Wheel | PressAction::Nothing => false,
-                PressAction::Macro { macro_id: id } | PressAction::Page { page: id } => id.len() <= MAX_TARGET,
-                _ => true,
+            .filter_map(|slice| match slice {
+                PressAction::Wheel | PressAction::Nothing => None,
+                PressAction::Macro { macro_id: ref id } | PressAction::Page { page: ref id } => {
+                    (id.len() <= MAX_TARGET).then_some(slice)
+                }
+                PressAction::Task { task } => task.checked().map(|task| PressAction::Task { task }),
+                slice => Some(slice),
             })
             .take(MAX_SLICES)
             .collect();

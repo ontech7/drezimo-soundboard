@@ -529,6 +529,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                         send(&app, Input::ReplaySaved(outcome));
                     });
                 }
+                Output::Computer(command) => crate::computer::run(app, command),
                 Output::PadRecording(PadRecording::Start) => pad::start(app),
                 Output::PadRecording(PadRecording::Cancel) => pad::cancel(app),
                 Output::PadRecording(PadRecording::Finish { place }) => {

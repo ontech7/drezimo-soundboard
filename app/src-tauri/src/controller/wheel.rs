@@ -1,11 +1,12 @@
 //! The action wheel: opened by a knob gesture set to it, turned through its slices, the centre between the last and
 //! the first; letting go of the knob, or a press, does the slice turned to (docs/project.md, section 3).
 
-use super::{AMBER, Controller, action_colour};
+use super::{AMBER, Controller, action_colour, task_colour};
 use crate::display::screens::Screen;
 use crate::knob::{PressAction, TurnAction};
 use crate::overlay::{Slice, SliceIcon, Wheel};
 use crate::soundboard::Action;
+use crate::tasks::Task;
 use crate::voicemod::VoicemodStatus;
 use crate::wheel::WheelSettings;
 use std::time::{Duration, Instant};
@@ -231,6 +232,11 @@ impl Controller {
             PressAction::RandomVoice => acting(Action::RandomVoice, SliceIcon::RandomVoice),
             PressAction::Overlay => acting(Action::Overlay, SliceIcon::Overlay),
             PressAction::SaveReplay => acting(Action::SaveReplay, SliceIcon::Replay),
+            PressAction::Task { task } => Slice {
+                name: texts.task_name(task).to_string(),
+                icon: task_icon(task),
+                colour: task_colour(task),
+            },
             PressAction::ResetVolumes | PressAction::Wheel | PressAction::Nothing => {
                 acting(Action::ResetVolumes, SliceIcon::ResetVolumes)
             }
@@ -244,6 +250,16 @@ impl Controller {
             PressAction::Macro { .. } => texts.macro_info,
             _ => texts.action,
         }
+    }
+}
+
+fn task_icon(task: &Task) -> SliceIcon {
+    match task {
+        Task::Shortcut { .. } => SliceIcon::Shortcut,
+        Task::Open { .. } => SliceIcon::Open,
+        Task::Type { .. } => SliceIcon::Type,
+        Task::RandomSound { .. } => SliceIcon::RandomSound,
+        Task::Roulette { .. } => SliceIcon::Roulette,
     }
 }
 

@@ -2,6 +2,7 @@
 
 use crate::press_again::PressAgain;
 use crate::soundboard::{Action, PlaybackMode};
+use crate::tasks::Task;
 use std::time::Duration;
 
 pub struct Texts {
@@ -135,9 +136,25 @@ struct Actions {
     overlay: &'static str,
     reset_volumes: &'static str,
     save_replay: &'static str,
+    shortcut: &'static str,
+    open: &'static str,
+    type_text: &'static str,
+    random_sound: &'static str,
+    roulette: &'static str,
 }
 
 impl Texts {
+    pub fn task_name(&self, task: &Task) -> &'static str {
+        let names = &self.actions;
+        match task {
+            Task::Shortcut { .. } => names.shortcut,
+            Task::Open { .. } => names.open,
+            Task::Type { .. } => names.type_text,
+            Task::RandomSound { .. } => names.random_sound,
+            Task::Roulette { .. } => names.roulette,
+        }
+    }
+
     pub fn action_name(&self, action: Action) -> &'static str {
         let names = &self.actions;
         match action {
@@ -282,6 +299,11 @@ pub const ENGLISH: Texts = Texts {
         overlay: "Overlay",
         reset_volumes: "Volumes back",
         save_replay: "Save replay",
+        shortcut: "Shortcut",
+        open: "Open",
+        type_text: "Type text",
+        random_sound: "Random sound",
+        roulette: "Roulette",
     },
 };
 
@@ -378,6 +400,11 @@ pub const ITALIAN: Texts = Texts {
         overlay: "Overlay",
         reset_volumes: "Rimetti volumi",
         save_replay: "Salva replay",
+        shortcut: "Scorciatoia",
+        open: "Apri",
+        type_text: "Scrivi testo",
+        random_sound: "Suono a caso",
+        roulette: "Roulette",
     },
 };
 

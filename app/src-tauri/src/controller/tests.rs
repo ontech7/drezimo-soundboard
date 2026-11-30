@@ -3992,3 +3992,186 @@ fn a_recording_on_a_pad_ends_at_its_longest() {
     let released = press(&mut controller, 5, false, now + crate::own_sounds::recorder::MAX_LENGTH);
     assert!(pad_recordings(&released).is_empty());
 }
+
+fn computer(outputs: &[Output]) -> Vec<&crate::computer::Command> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::Computer(command) => Some(command),
+            _ => None,
+        })
+        .collect()
+}
+
+fn task_pad(task: Task) -> Option<CustomPad> {
+    custom_pad(Content::Task { task })
+}
+
+fn keys(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|key| key.to_string()).collect()
+}
+
+#[test]
+fn a_shortcut_pad_presses_its_keys_on_the_computer() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let tap = Task::Shortcut {
+        keys: keys(&["ctrl", "M"]),
+        hold: false,
+    };
+    let hold = Task::Shortcut {
+        keys: keys(&["F13"]),
+        hold: true,
+    };
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(tap), task_pad(hold)])]);
+    controller.go_to_page(0);
+    assert_eq!(controller.board_view(now).unwrap().pads[0].name, "Shortcut");
+
+    let outputs = press(&mut controller, 0, true, now);
+    assert_eq!(computer(&outputs), [&Command::Tap(keys(&["ctrl", "M"]))]);
+    assert!(computer(&press(&mut controller, 0, false, now)).is_empty());
+
+    let outputs = press(&mut controller, 1, true, now);
+    assert_eq!(computer(&outputs), [&Command::Press(keys(&["F13"]))], "held down");
+    let outputs = press(&mut controller, 1, false, now);
+    assert_eq!(computer(&outputs), [&Command::Release(keys(&["F13"]))], "until let go");
+
+    press(&mut controller, 1, true, now);
+    controller.set_board_connected(false, now);
+    let outputs = controller.take_outputs();
+    assert_eq!(
+        computer(&outputs),
+        [&Command::Release(keys(&["F13"]))],
+        "nor stuck when the board goes"
+    );
+}
+
+#[test]
+fn open_and_type_pads_go_to_the_computer() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let open = Task::Open {
+        target: "https://example.com".into(),
+    };
+    let text = Task::Type {
+        text: "GG".into(),
+        enter: true,
+    };
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(open), task_pad(text)])]);
+    controller.go_to_page(0);
+
+    let outputs = press(&mut controller, 0, true, now);
+    assert_eq!(computer(&outputs), [&Command::Open("https://example.com".into())]);
+    let outputs = press(&mut controller, 1, true, now);
+    assert_eq!(
+        computer(&outputs),
+        [&Command::Type {
+            text: "GG".into(),
+            enter: true
+        }]
+    );
+}
+
+#[test]
+fn a_random_sound_comes_from_its_pool_and_not_twice_in_a_row() {
+    use crate::tasks::Pool;
+    let (mut controller, now) = ready(vec![
+        soundboard("b", vec![sound("x"), sound("y")]),
+        soundboard("other", vec![sound("z")]),
+    ]);
+    let random = Task::RandomSound {
+        from: Pool::Soundboard { id: "b".into() },
+        no_repeat: true,
+    };
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(random)])]);
+    controller.go_to_page(0);
+
+    let mut played = Vec::new();
+    for step in 0..6 {
+        let at = now + Duration::from_secs(step * 2);
+        let outputs = press(&mut controller, 0, true, at);
+        let started: Vec<String> = requests(&outputs)
+            .iter()
+            .filter_map(|request| match request {
+                Request::PlaySound { id, key_down: true } => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(started.len(), 1, "one sound per press");
+        assert!(["x", "y"].contains(&started[0].as_str()), "from its soundboard");
+        played.push(started[0].clone());
+        press(&mut controller, 0, false, at);
+        controller.update(at + Duration::from_secs(1));
+    }
+    assert!(played.windows(2).all(|pair| pair[0] != pair[1]), "{played:?}");
+}
+
+#[test]
+fn the_roulette_runs_over_the_page_and_plays_where_it_stops() {
+    use crate::tasks::Spin;
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x"), sound("y"), sound("z")])]);
+    let roulette = Task::Roulette {
+        voices: false,
+        spin: Spin::Short,
+    };
+    let pads = vec![
+        task_pad(roulette),
+        custom_pad(Content::Sound {
+            id: "x".into(),
+            name: String::new(),
+        }),
+        custom_pad(Content::Sound {
+            id: "y".into(),
+            name: String::new(),
+        }),
+    ];
+    controller.set_custom_pages(vec![own_page("mine", pads)]);
+    controller.go_to_page(0);
+
+    let outputs = press(&mut controller, 0, true, now);
+    assert!(requests(&outputs).is_empty(), "nothing plays while it runs");
+    press(&mut controller, 0, false, now);
+
+    let mut at = now;
+    let mut started = Vec::new();
+    while at < now + Duration::from_secs(5) {
+        at = controller
+            .next_update()
+            .unwrap_or(at + Duration::from_millis(50))
+            .max(at + Duration::from_millis(1));
+        controller.update(at);
+        for request in requests(&controller.take_outputs()) {
+            if let Request::PlaySound { id, key_down: true } = request {
+                started.push(id.clone());
+            }
+        }
+    }
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert!(["x", "y"].contains(&started[0].as_str()), "one of the page's sounds");
+}
+
+#[test]
+fn a_page_change_ends_the_roulette() {
+    use crate::tasks::Spin;
+    let (mut controller, now) = ready(three_soundboards());
+    let roulette = Task::Roulette {
+        voices: false,
+        spin: Spin::Short,
+    };
+    let x = custom_pad(Content::Sound {
+        id: "a1".into(),
+        name: String::new(),
+    });
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(roulette), x])]);
+    controller.go_to_page(0);
+    press(&mut controller, 0, true, now);
+    controller.go_to_page(1);
+    controller.update(now + Duration::from_secs(10));
+    let outputs = controller.take_outputs();
+    assert!(
+        !requests(&outputs)
+            .iter()
+            .any(|request| matches!(request, Request::PlaySound { key_down: true, .. })),
+        "nothing plays on the other page"
+    );
+}

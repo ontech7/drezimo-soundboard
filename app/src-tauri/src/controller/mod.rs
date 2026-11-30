@@ -11,6 +11,7 @@ mod replay;
 mod running;
 mod screen;
 mod screen_display;
+mod tasks;
 mod wheel;
 mod window;
 
@@ -32,6 +33,7 @@ use crate::protocol::{BoardMessage, COLUMNS, Effect, LED_COUNT, Led, PAD_COUNT, 
 use crate::settings::ScreenDisplaySettings;
 use crate::soundboard::{self, Action, Pad, Page, PlaybackMode, ShownPages, Sound, Soundboard, Voice};
 use crate::style::{Move, Shown as StyleShown, StyleMeter};
+use crate::tasks::Task;
 use crate::voicemod::{Request, VoicemodEvent, VoicemodStatus};
 use crate::voicemod_log::{self, LogEvent, LogInput, LogLine, LogTracker};
 use crate::wheel::WheelSettings;
@@ -76,6 +78,9 @@ const WHITE: [u8; 3] = [120, 120, 130];
 const AMBER: [u8; 3] = [255, 140, 0];
 const CYAN: [u8; 3] = [0, 200, 220];
 const PINK: [u8; 3] = [255, 60, 160];
+const TEAL: [u8; 3] = [24, 200, 180];
+const LIME: [u8; 3] = [123, 224, 74];
+const GOLD: [u8; 3] = [255, 176, 32];
 /// The peeked pad and the row the overview shows
 const HIGHLIGHT: [u8; 3] = [200, 200, 210];
 
@@ -101,6 +106,8 @@ pub enum Output {
     SaveReplay,
     /// An empty pad held: what it recorded comes back to `pad_recorded`
     PadRecording(PadRecording),
+    /// Keys, a text or a program, for the program in front
+    Computer(crate::computer::Command),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -216,6 +223,11 @@ pub struct Controller {
     refused: HashMap<u8, Instant>,
     /// Key-ups waiting for the minimum hold, and when they are due
     releases: Vec<(Instant, HeldSound)>,
+    /// The keys a held pad keeps down on the computer, until it is let go
+    held_keys: HashMap<u8, Vec<String>>,
+    /// The sound a random pick played last, not picked again next time when asked
+    last_random: Option<String>,
+    roulette: Option<tasks::Roulette>,
     knob: Gestures,
     knob_settings: KnobSettings,
     wheel_settings: WheelSettings,
@@ -317,6 +329,9 @@ impl Default for Controller {
             flashes: HashMap::new(),
             refused: HashMap::new(),
             releases: Vec::new(),
+            held_keys: HashMap::new(),
+            last_random: None,
+            roulette: None,
             knob: Gestures::default(),
             knob_settings: KnobSettings::default(),
             wheel_settings: WheelSettings::default(),
@@ -468,6 +483,7 @@ impl Controller {
                 }
                 self.releases.clear();
                 self.running = None;
+                self.roulette = None;
                 self.switches = Switches::default();
                 self.muted_play = None;
                 if let Some(page) = self.page_id(self.page) {
@@ -600,6 +616,7 @@ impl Controller {
         }
         self.expire_overrides(now);
         self.advance_macro(now);
+        self.advance_roulette(now);
         self.restore_sounds(now);
         self.menu = self.menu.take().filter(|menu| menu.until > now);
         // A peek lasts while the knob is held, its blink only its time
@@ -647,6 +664,7 @@ impl Controller {
             .chain(self.notice.as_ref().map(|(_, until)| *until))
             .chain(self.wheel_until())
             .chain(self.macro_wake())
+            .chain(self.roulette_wake(now))
             .chain(self.override_wake())
             .chain(self.screen_display_wake())
             .chain(self.knob_wake())
@@ -835,6 +853,15 @@ impl Controller {
             }
         }
 
+        if let Some(Pad::Task { task, name }) = self.pad_at(pad).cloned() {
+            self.held.insert(pad, None);
+            if self.voicemod == VoicemodStatus::Connected {
+                self.run_task(&task, Some(pad), now);
+                self.last = Some((name, now));
+            }
+            return;
+        }
+
         if let Some(Pad::Action { action, name, page }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
             // The only action that needs no Voicemod: it tells what it did by itself
@@ -892,7 +919,11 @@ impl Controller {
             self.refuse(pad, &sound.name, now);
             return;
         }
+        self.press_sound(Some(pad), sound, now);
+    }
 
+    /// A sound started by a pad, which holds it, or by a gesture, a step or the roulette, which let go at once.
+    fn press_sound(&mut self, pad: Option<u8>, sound: Sound, now: Instant) {
         let outcome = self.outcome_at(pad, &sound);
         let active = self.playback.state(&sound.id).is_some();
         let commands = press_again::on_press(outcome.does, sound.playback_mode, active, self.single_stop);
@@ -905,7 +936,7 @@ impl Controller {
             PlaybackMode::PlayRestart | PlaybackMode::PlayOverlap
         );
         let starts = commands.last() == Some(&Command::KeyDown) && (!active || commands.len() > 1 || restarts);
-        let own_volume = self.pages.get(self.page).and_then(|page| page.volume(pad));
+        let own_volume = pad.and_then(|pad| self.pages.get(self.page)?.volume(pad));
         if let Some(percent) = own_volume.filter(|_| self.single_stop && starts) {
             let volume = f32::from(percent) / 100.0;
             self.request(Request::SetSoundVolume {
@@ -925,12 +956,21 @@ impl Controller {
             since: now,
             release,
         });
-        self.held.insert(pad, held_sound);
+        match pad {
+            Some(pad) => {
+                self.held.insert(pad, held_sound);
+            }
+            None => {
+                if let Some(held) = held_sound {
+                    self.releases.push((now + MIN_HOLD, held));
+                }
+            }
+        }
     }
 
     /// What pressing a pad's sound again does: as picked for that pad, else as for its sound's mode.
-    fn outcome_at(&self, pad: u8, sound: &Sound) -> Outcome {
-        let picked = self.pages.get(self.page).and_then(|page| page.press_again(pad));
+    fn outcome_at(&self, pad: Option<u8>, sound: &Sound) -> Outcome {
+        let picked = pad.and_then(|pad| self.pages.get(self.page)?.press_again(pad));
         press_again::outcome(
             picked.unwrap_or(self.press_again.get(sound.playback_mode)),
             sound.playback_mode,
@@ -976,6 +1016,7 @@ impl Controller {
 
     fn pad_released(&mut self, pad: u8, now: Instant) {
         self.pad_hold_released(pad, now);
+        self.release_keys(pad);
         // Voicemod takes every request as a press: only a release that does something sends one
         if let Some(Some(held)) = self.held.remove(&pad) {
             // Stopping every sound cannot leave one stuck: waiting would only stop those started meanwhile
@@ -1017,6 +1058,7 @@ impl Controller {
     }
 
     fn stop_every_sound(&mut self, now: Instant) {
+        self.roulette = None;
         self.playback.stop_all(now);
         self.request(Request::StopAllSounds);
     }
@@ -1092,6 +1134,9 @@ impl Controller {
 
     /// A pad's flash or red blink belongs to the page it was pressed on.
     fn change_page(&mut self, page: usize) {
+        if page != self.page {
+            self.roulette = None;
+        }
         self.page = page;
         self.flashes.clear();
         self.refused.clear();
@@ -1100,6 +1145,8 @@ impl Controller {
     /// After the soundboards or the voices changed: the page shown stays, if it is still there. The first soundboards
     /// after Voicemod (re)connected bring back the page shown before, once, or the first page of sounds.
     fn rebuild_pages(&mut self, first_soundboards: bool) {
+        // Its pads may have moved
+        self.roulette = None;
         let current = if first_soundboards {
             self.resume.take()
         } else if self.soundboards_loaded {
@@ -1333,6 +1380,9 @@ impl Controller {
         if let Some(led) = self.pad_hold_led(pad, now) {
             return led;
         }
+        if let Some(led) = self.roulette_led(pad, now) {
+            return led;
+        }
         if self.refused.contains_key(&pad) {
             return Led {
                 color: RED,
@@ -1389,6 +1439,7 @@ impl Controller {
                 };
                 Led { color, effect }
             }
+            Some(Pad::Task { task, .. }) => at_rest(task_colour(task)),
             Some(Pad::Action { action, page, .. }) => {
                 let on = match action {
                     Action::StopSounds => !self.playback.is_empty(),
@@ -1429,6 +1480,16 @@ impl Controller {
             HEAR_ME => lit(self.switches.hear_myself, GREEN),
             _ => Led::OFF,
         }
+    }
+}
+
+fn task_colour(task: &Task) -> [u8; 3] {
+    match task {
+        Task::Shortcut { .. } => TEAL,
+        Task::Open { .. } => WHITE,
+        Task::Type { .. } => LIME,
+        Task::RandomSound { .. } => GOLD,
+        Task::Roulette { .. } => PINK,
     }
 }
 

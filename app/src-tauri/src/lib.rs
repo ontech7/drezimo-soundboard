@@ -1,6 +1,7 @@
 mod backup;
 mod board;
 mod board_test;
+mod computer;
 mod controller;
 mod custom_pages;
 mod device;
@@ -27,6 +28,7 @@ mod sound_overrides;
 mod soundboard;
 mod style;
 mod style_pictures;
+mod tasks;
 mod tour;
 mod tray;
 mod updates;

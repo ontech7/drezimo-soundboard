@@ -4,6 +4,7 @@
 
 use crate::custom_pages::{colour_into_range, into_range};
 use crate::protocol::Effect;
+use crate::tasks::Task;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -178,6 +179,10 @@ pub enum Step {
     GoToPage {
         page: String,
     },
+    /// One of the actions with options of their own
+    Task {
+        task: Task,
+    },
 }
 
 /// Voicemod's switches a macro can set
@@ -250,6 +255,11 @@ fn step_checked(step: &mut Step) {
         Step::Wait { millis } => *millis = (*millis).clamp(MIN_WAIT, MAX_WAIT),
         Step::Sound { name, .. } | Step::Voice { name, .. } => {
             *name = name.trim().chars().take(MAX_ITEM_NAME).collect();
+        }
+        Step::Task { task } => {
+            if let Some(kept) = task.clone().checked() {
+                *task = kept;
+            }
         }
         _ => {}
     }
@@ -332,6 +342,7 @@ fn id_kept(id: &str, ids: &mut HashSet<String>) -> bool {
 fn step_kept(step: &Step) -> bool {
     match step {
         Step::Sound { id, .. } | Step::Voice { id, .. } | Step::GoToPage { page: id } => id.len() <= MAX_ID,
+        Step::Task { task } => task.clone().checked().is_some(),
         _ => true,
     }
 }
