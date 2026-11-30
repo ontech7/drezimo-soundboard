@@ -592,6 +592,13 @@ const V1_5_0: Record<Shown, Changelog> = {
         type text, go to a page, the game room and the instant replay. The others blink red until you open it.
       </>,
       <>
+        <strong>Shortcuts</strong> press the keys you recorded on any keyboard layout, and show them as printed on your
+        keyboard; the <strong>&lt;</strong> key and the keypad can be recorded too.
+      </>,
+      <>
+        On the Mac, if an update takes away the <strong>Accessibility</strong> permission, a notice says how to give it back.
+      </>,
+      <>
         Every list to pick from can be <strong>searched</strong> by typing, and the pages and soundboards you turned off no
         longer show up in them.
       </>,
@@ -646,6 +653,14 @@ const V1_5_0: Record<Shown, Changelog> = {
         Con <strong>Voicemod chiuso</strong>, i pad delle tue pagine che non ne hanno bisogno funzionano lo stesso: scorciatoie,
         apri, scrivi testo, vai a una pagina, la sala giochi e il replay istantaneo. Gli altri lampeggiano di rosso finché non
         lo apri.
+      </>,
+      <>
+        Le <strong>scorciatoie</strong> premono i tasti che hai registrato con qualsiasi disposizione della tastiera, e li
+        mostrano come sono stampati sulla tua; si possono registrare anche il tasto <strong>&lt;</strong> e il tastierino
+        numerico.
+      </>,
+      <>
+        Sul Mac, se un aggiornamento toglie il permesso di <strong>Accessibilità</strong>, un avviso spiega come ridarlo.
       </>,
       <>
         In ogni elenco da cui scegliere si può <strong>cercare</strong> scrivendo, e le pagine e le soundboard che hai spento
