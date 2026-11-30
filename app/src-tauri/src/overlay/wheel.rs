@@ -70,6 +70,7 @@ pub enum SliceIcon {
     Type,
     RandomSound,
     Roulette,
+    GameRoom,
 }
 
 /// The wheel's size in pixels, on a screen of `scale`.
@@ -484,6 +485,25 @@ fn icon_lines(icon: SliceIcon) -> Vec<Vec<(f32, f32)>> {
             vec![(12.0, 15.0), (12.0, 20.5)],
             vec![(3.5, 12.0), (9.0, 12.0)],
             vec![(15.0, 12.0), (20.5, 12.0)],
+        ],
+        // A gamepad: its body, a cross and a button
+        SliceIcon::GameRoom => vec![
+            vec![
+                (7.0, 7.5),
+                (17.0, 7.5),
+                (20.5, 10.5),
+                (21.5, 16.5),
+                (19.0, 18.0),
+                (16.0, 15.0),
+                (8.0, 15.0),
+                (5.0, 18.0),
+                (2.5, 16.5),
+                (3.5, 10.5),
+                (7.0, 7.5),
+            ],
+            vec![(8.0, 9.5), (8.0, 13.0)],
+            vec![(6.25, 11.25), (9.75, 11.25)],
+            arc(16.0, 11.25, 1.0, 0.0, 360.0),
         ],
     }
 }

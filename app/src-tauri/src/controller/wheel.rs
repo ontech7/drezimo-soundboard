@@ -232,6 +232,7 @@ impl Controller {
             PressAction::RandomVoice => acting(Action::RandomVoice, SliceIcon::RandomVoice),
             PressAction::Overlay => acting(Action::Overlay, SliceIcon::Overlay),
             PressAction::SaveReplay => acting(Action::SaveReplay, SliceIcon::Replay),
+            PressAction::GameRoom => acting(Action::GameRoom, SliceIcon::GameRoom),
             PressAction::Task { task } => Slice {
                 name: texts.task_name(task).to_string(),
                 icon: task_icon(task),

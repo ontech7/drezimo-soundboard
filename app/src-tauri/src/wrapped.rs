@@ -6,6 +6,7 @@ use crate::settings::SettingsState;
 use crate::stats::{Event, Ranked, Stats, Wrapped};
 use chrono::Local;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -88,6 +89,7 @@ pub fn count(app: &AppHandle, event: Event) {
         return;
     };
     let mut keeper = state.0.lock().unwrap();
+    let game = matches!(event, Event::Game { .. });
     let won = keeper.stats.record(event, Local::now().naive_local());
     keeper.dirty = true;
     if keeper.saved.elapsed() >= SAVE_EVERY {
@@ -96,6 +98,9 @@ pub fn count(app: &AppHandle, event: Event) {
     drop(keeper);
     if !won.is_empty() {
         let _ = app.emit("trophies-won", won);
+    }
+    if game {
+        let _ = app.emit("game-recorded", ());
     }
 }
 
@@ -119,7 +124,14 @@ pub fn apply(app: &AppHandle, stats: Stats) -> Result<(), String> {
         saved: Instant::now(),
         writable: true,
     };
+    let bests = keeper
+        .stats
+        .games
+        .iter()
+        .map(|(id, record)| (id.clone(), record.best))
+        .collect();
     drop(keeper);
+    crate::device::set_game_records(app, bests);
     let _ = app.emit("stats-replaced", ());
     Ok(())
 }
@@ -194,6 +206,53 @@ pub fn wrapped(month: String, state: State<StatsState>, library: State<LibrarySt
     wrapped.top_sounds.retain(|sound| !sound.name.is_empty());
     wrapped.top_sounds.truncate(crate::stats::TOP);
     Some(wrapped)
+}
+
+/// Each game's best result, by id, for the board's game room
+pub fn game_bests(app: &AppHandle) -> HashMap<String, u32> {
+    app.try_state::<StatsState>()
+        .map(|state| {
+            let keeper = state.0.lock().unwrap();
+            keeper
+                .stats
+                .games
+                .iter()
+                .map(|(id, record)| (id.clone(), record.best))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameBest {
+    pub id: String,
+    /// None for a game played with no result worth a record
+    pub best: Option<u32>,
+    /// The day it was made, as `YYYY-MM-DD`
+    pub day: Option<String>,
+    pub played: u32,
+}
+
+/// Each game's record and how many times it was played to the end
+#[tauri::command]
+pub fn game_records(state: State<StatsState>) -> Vec<GameBest> {
+    let keeper = state.0.lock().unwrap();
+    let stats = &keeper.stats;
+    crate::controller::Game::ALL
+        .into_iter()
+        .filter_map(|game| {
+            let id = game.id();
+            let record = stats.games.get(id);
+            let played = stats.lifetime.games_by.get(id).copied().unwrap_or(0);
+            (record.is_some() || played > 0).then(|| GameBest {
+                id: id.to_string(),
+                best: record.map(|record| record.best),
+                day: record.map(|record| record.day.clone()),
+                played,
+            })
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

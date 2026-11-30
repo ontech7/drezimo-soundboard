@@ -3,6 +3,7 @@ import { ACTION_COLOURS, type Action, MACRO_COLOUR, type PageTarget, type Rgb, r
 import type { Texts } from "./i18n";
 import {
   BackgroundIcon,
+  GamepadIcon,
   HearMeIcon,
   MacroIcon,
   MicMuteIcon,
@@ -41,6 +42,7 @@ const ACTION_ICONS: Partial<Record<PressAction["action"], ReactNode>> = {
   overlay: <OverlayIcon />,
   resetVolumes: <ResetIcon />,
   saveReplay: <ReplayIcon />,
+  gameRoom: <GamepadIcon />,
 };
 
 /** A slice as the PC screen shows it (src-tauri/src/controller/wheel.rs) */

@@ -66,6 +66,8 @@ pub enum PressAction {
     Overlay,
     ResetVolumes,
     SaveReplay,
+    /// The games on the board
+    GameRoom,
     /// Opens the action wheel, which stays until a press picks or the time runs out
     Wheel,
     /// One of the actions with options of their own

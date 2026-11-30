@@ -16,6 +16,9 @@ const TENTH: Duration = Duration::from_millis(100);
 impl Controller {
     /// The screen for `now`, and when it changes next by itself.
     pub(super) fn screen(&self, now: Instant) -> (Screen, Option<Instant>) {
+        if let Some(screen) = self.room_screen(now) {
+            return (screen, None);
+        }
         if let Some(screen) = self.shown_screen() {
             return (screen, None);
         }

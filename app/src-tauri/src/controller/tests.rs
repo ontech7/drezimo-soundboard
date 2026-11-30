@@ -4413,3 +4413,151 @@ fn trying_a_macro_in_the_editor_counts_nothing() {
     );
     assert!(stats(&outputs).is_empty(), "{:?}", stats(&outputs));
 }
+
+fn beeps(outputs: &[Output]) -> Vec<Beep> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::Beep(beep) => Some(*beep),
+            _ => None,
+        })
+        .collect()
+}
+
+fn game_screen(controller: &Controller, now: Instant) -> screens::GameScreen {
+    let Screen::Game(screen) = controller.screen(now).0 else {
+        panic!("the game room's screen");
+    };
+    screen
+}
+
+#[test]
+fn a_game_room_pad_takes_the_board_for_the_games() {
+    let (mut controller, now) = ready(three_soundboards());
+    let room = custom_pad(Content::Action {
+        action: Action::GameRoom,
+        page: None,
+    });
+    controller.set_custom_pages(vec![own_page("mine", vec![room])]);
+    controller.go_to_page(0);
+    press(&mut controller, 0, true, now);
+    press(&mut controller, 0, false, now);
+    assert!(matches!(
+        game_screen(&controller, now),
+        screens::GameScreen::Menu { .. }
+    ));
+    let view = controller.room_view(now).expect("open");
+    assert_eq!(view.selected, "moles");
+    let lit: Vec<usize> = (0..6).filter(|key| view.keys[*key] != Led::OFF).collect();
+    assert_eq!(lit, [usize::from(STOP)], "only STOP");
+
+    // The knob picks, its press starts, and nothing reaches Voicemod or the Wrapped's pad counts
+    assert_eq!(beeps(&turn(&mut controller, 1, now)), [Beep::Move]);
+    assert_eq!(controller.room_view(now).unwrap().selected, "simon");
+    let mut outputs = knob(&mut controller, true, now);
+    outputs.extend(knob(&mut controller, false, now));
+    assert_eq!(beeps(&outputs), [Beep::Start]);
+    assert!(controller.room_view(now).unwrap().playing);
+
+    // Pressing the top left colour whenever it is the player's turn: Simon ends at the first wrong one
+    let mut at = now;
+    let mut counted = None;
+    for _ in 0..5000 {
+        at = controller
+            .next_update()
+            .unwrap_or(at)
+            .max(at + Duration::from_millis(5));
+        controller.update(at);
+        outputs.extend(controller.take_outputs());
+        let your_turn =
+            matches!(game_screen(&controller, at), screens::GameScreen::Play { big, .. } if big == "YOUR TURN");
+        if your_turn {
+            outputs.extend(press(&mut controller, 0, true, at));
+            outputs.extend(press(&mut controller, 0, false, at));
+        }
+        counted = outputs.iter().find_map(|output| match output {
+            Output::Stat(Stat::Game { game, value }) => Some((*game, *value)),
+            _ => None,
+        });
+        if counted.is_some() {
+            break;
+        }
+    }
+    let (game, level) = counted.expect("the game ended");
+    assert_eq!(game, "simon");
+    // The first result is a record, unless it is level 0
+    let expected = if level > 0 { Beep::Record } else { Beep::Over };
+    assert!(beeps(&outputs).contains(&expected), "{level}");
+    assert!(requests(&outputs).is_empty(), "nothing for Voicemod");
+    assert!(!stats(&outputs).iter().any(|event| matches!(event, Stat::Pad(_))));
+    assert!(controller.room_view(at).unwrap().ended);
+
+    // STOP goes back to the games, then gives the board back
+    button(&mut controller, STOP, at);
+    assert!(matches!(game_screen(&controller, at), screens::GameScreen::Menu { .. }));
+    button(&mut controller, STOP, at);
+    assert!(controller.room_view(at).is_none());
+    assert!(matches!(controller.screen(at).0, Screen::Home { .. }));
+}
+
+#[test]
+fn the_game_room_closes_when_left_alone() {
+    let (mut controller, now) = ready(three_soundboards());
+    controller.open_game_room(Some(Game::Memory), now);
+    controller.update(now + Duration::from_secs(60));
+    assert!(controller.room_view(now).is_some());
+    let idle = controller.next_update().unwrap();
+    assert!(idle <= now + Duration::from_secs(120));
+    controller.update(now + Duration::from_secs(120));
+    assert!(controller.room_view(now).is_none());
+}
+
+#[test]
+fn a_worse_result_is_no_record() {
+    let (mut controller, now) = ready(three_soundboards());
+    let records = HashMap::from([("simon".to_string(), 30)]);
+    controller.set_game_records(records);
+    controller.open_game_room(Some(Game::Simon), now);
+    controller.take_outputs();
+    let mut at = now;
+    let mut outputs = Vec::new();
+    for _ in 0..5000 {
+        at = controller
+            .next_update()
+            .unwrap_or(at)
+            .max(at + Duration::from_millis(5));
+        controller.update(at);
+        outputs.extend(controller.take_outputs());
+        if matches!(game_screen(&controller, at), screens::GameScreen::Play { big, .. } if big == "YOUR TURN") {
+            outputs.extend(press(&mut controller, 0, true, at));
+        }
+        if beeps(&outputs).contains(&Beep::Over) {
+            break;
+        }
+    }
+    assert!(beeps(&outputs).contains(&Beep::Over));
+    assert!(!beeps(&outputs).contains(&Beep::Record));
+}
+
+#[test]
+fn a_turn_right_after_the_tap_that_opens_the_room_picks_a_game() {
+    let (mut controller, now) = ready(three_soundboards());
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            tap: PressAction::GameRoom,
+            double_tap: PressAction::StopSounds,
+            ..KnobSettings::default()
+        },
+    );
+    tap(&mut controller, now);
+    let soon = now + Duration::from_millis(100);
+    let outputs = turn(&mut controller, 1, soon);
+    assert!(requests(&outputs).is_empty());
+    assert_eq!(controller.room_view(soon).unwrap().selected, "simon");
+    assert_eq!(
+        controller.page().unwrap().number,
+        1,
+        "the turn went to the room, not to the pages"
+    );
+}

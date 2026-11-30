@@ -8,6 +8,7 @@ mod device;
 mod display;
 mod errors;
 mod firmware;
+mod game_sounds;
 mod knob;
 mod last_page;
 mod macros;
@@ -73,6 +74,7 @@ pub fn run() {
         .manage(device::DisplayFrame::default())
         .manage(device::BoardViewState::default())
         .manage(device::BoardTestState::default())
+        .manage(device::GameRoomState::default())
         .manage(device::LastUse::default())
         .manage(custom_pages::LibraryState::default())
         .manage(updates::UpdateStateHolder::default())
@@ -157,6 +159,10 @@ pub fn run() {
             wrapped::wrapped_months,
             wrapped::wrapped,
             wrapped::trophies,
+            wrapped::game_records,
+            device::game_room,
+            device::open_game_room,
+            device::close_game_room,
             own_sounds::open_pack_file,
             own_sounds::open_pack_data,
             own_sounds::import_pack,

@@ -215,6 +215,7 @@ function slidesOf(wrapped: Wrapped, texts: Texts): Slide[] {
     [wrapped.recorded, words.ownSounds],
     [wrapped.replays, words.replays],
     [wrapped.tasks, words.tasks],
+    [wrapped.games, words.games],
   ];
   if (rest.some(([value]) => value > 0)) {
     const voice = wrapped.topVoices[0];

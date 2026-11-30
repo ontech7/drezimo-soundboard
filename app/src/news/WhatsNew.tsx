@@ -4,7 +4,7 @@ import { CheckIcon, ChevronLeft, ChevronRight } from "../icons";
 import { Stage } from "../tour/Tour";
 import { Sounds } from "../tour/slides";
 import { DEFAULT_REPLAY_KEYS, keyCaps } from "../ownSounds";
-import { rgb } from "../customPages";
+import { type Rgb, rgb } from "../customPages";
 import { TASK_ICONS } from "../PadPicture";
 import { TASK_COLOURS, TASKS } from "../tasks";
 import { heat, type TrophyId } from "../wrapped/wrapped";
@@ -141,6 +141,8 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <PcActions />;
     case "wrapped":
       return <WrappedScene />;
+    case "games":
+      return <GamesScene />;
   }
 }
 
@@ -163,6 +165,37 @@ function WrappedScene() {
         {SAMPLE_TROPHIES.map((trophy) => (
           <TrophyCard key={trophy} trophy={trophy} won fresh />
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** Moles on the pads, and the display keeping the score */
+const MOLES = new Map<number, Rgb>([
+  [3, [34, 224, 90]],
+  [8, [34, 224, 90]],
+  [16, [255, 42, 42]],
+  [21, [34, 224, 90]],
+  [31, [34, 224, 90]],
+]);
+
+function GamesScene() {
+  const name = useTexts().games.names.moles.toUpperCase();
+  return (
+    <div className="news-games" aria-hidden="true">
+      <div className="news-games-pads">
+        {Array.from({ length: 36 }, (_, index) => {
+          const colour = MOLES.get(index);
+          return <span key={index} style={colour ? ({ "--led": rgb(colour) } as CSSProperties) : undefined} />;
+        })}
+      </div>
+      <div className="news-games-oled">
+        <div>
+          <span>{name}</span>
+          <span>18s</span>
+        </div>
+        <b>12</b>
+        <i />
       </div>
     </div>
   );

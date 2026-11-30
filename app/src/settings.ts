@@ -53,6 +53,8 @@ export interface Settings {
   wrapped: boolean;
   /** The latest month whose Wrapped was shown, as YYYY-MM */
   wrappedSeen: string | null;
+  /** The game room's sounds, on the computer's own output */
+  gameSounds: boolean;
   knob: KnobSettings;
   wheel: WheelSettings;
   shownPages: ShownPages;
@@ -169,6 +171,7 @@ export type PressAction =
         | "randomVoice"
         | "resetVolumes"
         | "saveReplay"
+        | "gameRoom"
         | "wheel"
         | "nothing";
     }
@@ -232,6 +235,7 @@ export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
   const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording, wrapped, wrappedSeen } = view;
+  const { gameSounds } = view;
   const settings = {
     language,
     ledBrightness,
@@ -245,6 +249,7 @@ export function saveSettings(view: Settings): void {
     newsSeen,
     wrapped,
     wrappedSeen,
+    gameSounds,
     knob,
     wheel,
     shownPages,
