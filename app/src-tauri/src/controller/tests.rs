@@ -71,6 +71,7 @@ fn played_in_log(id: &str, at: SystemTime) -> LogLine {
 fn played_file_in_log(id: &str, at: SystemTime, length: Option<Duration>) -> LogLine {
     let kind = LineKind::Play {
         id: id.into(),
+        name: String::new(),
         mode: PlaybackMode::PlayRestart,
         repeat: false,
         paused: false,
@@ -4353,4 +4354,62 @@ fn the_wrapped_shows_on_the_board_for_a_while() {
         matches!(controller.screen(later).0, Screen::Card { .. }),
         "the next slide shows"
     );
+}
+
+#[test]
+fn the_knob_s_walk_over_voices_counts_the_one_it_stops_on() {
+    use crate::stats::Event;
+    let knob = KnobSettings {
+        turn: TurnAction::Voice,
+        ..KnobSettings::default()
+    };
+    let (mut controller, now) = walking_voices(knob);
+    let at = |millis: u64| now + Duration::from_millis(millis);
+    controller.take_outputs();
+    let mut counted = Vec::new();
+    // Three steps, from v1 to v4, with Voicemod confirming the voices gone past meanwhile
+    for (millis, step) in [(0, true), (40, true), (60, false), (80, true), (120, false)] {
+        let mut outputs = Vec::new();
+        if step {
+            outputs.extend(turn(&mut controller, 1, at(millis)));
+        } else {
+            let id = if millis == 60 { "v2" } else { "v3" };
+            controller.voicemod_event(VoicemodEvent::CurrentVoice(id.into()), at(millis));
+            outputs.extend(controller.take_outputs());
+        }
+        counted.extend(stats(&outputs).into_iter().cloned());
+    }
+    requests_at(&mut controller, at(250));
+    controller.voicemod_event(VoicemodEvent::CurrentVoice("v4".into()), at(300));
+    counted.extend(stats(&controller.take_outputs()).into_iter().cloned());
+    let voices: Vec<_> = counted
+        .iter()
+        .filter_map(|event| match event {
+            Event::Voice { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(voices, ["v4"], "only where it stopped");
+}
+
+#[test]
+fn trying_a_macro_in_the_editor_counts_nothing() {
+    let (mut controller, now) = ready(vec![soundboard("board", vec![sound("a")])]);
+    let step = Step::Sound {
+        id: "a".into(),
+        name: String::new(),
+        wait_end: false,
+    };
+    controller.set_macros(vec![macro_item("m", vec![step])]);
+    controller.take_outputs();
+    controller.try_macro("m", now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    assert!(
+        requests(&outputs)
+            .iter()
+            .any(|request| matches!(request, Request::PlaySound { .. })),
+        "it plays"
+    );
+    assert!(stats(&outputs).is_empty(), "{:?}", stats(&outputs));
 }

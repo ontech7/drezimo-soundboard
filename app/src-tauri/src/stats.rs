@@ -320,7 +320,10 @@ impl Stats {
         let last = date_of(&lifetime.last_day);
         // A clock set back a little counts the use but leaves the days alone; far back, it was a clock set too far
         // forward and put right: the days go on from today
-        let corrected = last.is_some_and(|last| (last - date).num_days() > CLOCK_PUT_RIGHT);
+        // A day before the first one counted is a clock gone wrong, not one put right
+        let first = date_of(&lifetime.first_day);
+        let corrected = last.is_some_and(|last| (last - date).num_days() > CLOCK_PUT_RIGHT)
+            && first.is_none_or(|first| date >= first);
         if last.is_some_and(|last| last >= date) && !corrected {
             return None;
         }
@@ -711,6 +714,14 @@ mod tests {
         stats.record(sound("a"), at("2026-12-13 20:00"));
         assert_eq!(stats.lifetime.streak, 2);
         assert_eq!(stats.lifetime.last_day, "2026-12-13");
+
+        // A dead clock battery, back to years before: counted, the days left alone
+        let days = stats.lifetime.days_used;
+        stats.record(sound("a"), at("2001-01-01 00:00"));
+        assert_eq!(
+            (stats.lifetime.days_used, stats.lifetime.last_day.as_str()),
+            (days, "2026-12-13")
+        );
     }
 
     #[test]

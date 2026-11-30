@@ -488,6 +488,7 @@ mod tests {
     fn played(id: &str, repeat: bool, state: State) -> LogEvent {
         LogEvent::Played {
             id: id.into(),
+            name: String::new(),
             repeat,
             from_start: !repeat,
             state,
@@ -652,6 +653,7 @@ mod tests {
 
         let restarted = LogEvent::Played {
             id: "a".into(),
+            name: String::new(),
             repeat: true,
             from_start: true,
             state: State::Playing,

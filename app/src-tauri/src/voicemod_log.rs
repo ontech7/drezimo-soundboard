@@ -38,6 +38,8 @@ pub enum LineKind {
     /// file when readable
     Play {
         id: String,
+        /// What its file is called, when Voicemod says
+        name: String,
         mode: PlaybackMode,
         repeat: bool,
         paused: bool,
@@ -116,11 +118,17 @@ pub fn past_plays() -> Vec<(chrono::NaiveDateTime, String, String)> {
         .lines()
         .filter_map(|text| {
             let line = parse_line(text, |_| None)?;
-            let LineKind::Play { id, repeat: false, .. } = line.kind else {
+            let LineKind::Play {
+                id,
+                name,
+                repeat: false,
+                ..
+            } = line.kind
+            else {
                 return None;
             };
             let at = chrono::DateTime::<Local>::from(line.at).naive_local();
-            Some((at, id, name_of_file(text)))
+            Some((at, id, name))
         })
         .collect()
 }
@@ -299,6 +307,7 @@ fn parse_line(line: &str, file_length: impl FnOnce(&Path) -> Option<Duration>) -
         let settings = &rest[settings_start..];
         LineKind::Play {
             id: id.to_string(),
+            name: name_of_file(line),
             mode: PlaybackMode::from_name(value(settings, "repMode=k")?),
             repeat,
             paused: value(settings, "soundStatus=") == Some("kPaused"),
@@ -309,6 +318,7 @@ fn parse_line(line: &str, file_length: impl FnOnce(&Path) -> Option<Duration>) -
         let id = rest.strip_suffix("` without reproduction mode logic")?;
         LineKind::Play {
             id: id.to_string(),
+            name: String::new(),
             mode: PlaybackMode::Unknown,
             repeat: false,
             paused: false,
@@ -366,6 +376,8 @@ pub enum LogEvent {
     /// length of its file, when readable
     Played {
         id: String,
+        /// What its file is called, when Voicemod says
+        name: String,
         repeat: bool,
         from_start: bool,
         state: State,
@@ -432,6 +444,7 @@ impl LogTracker {
             }
             LineKind::Play {
                 id,
+                name,
                 mode,
                 repeat,
                 paused,
@@ -480,6 +493,7 @@ impl LogTracker {
                 }
                 Some(LogEvent::Played {
                     id: id.clone(),
+                    name: name.clone(),
                     repeat: *repeat,
                     from_start,
                     state: self.active[id].state,
@@ -588,6 +602,7 @@ mod tests {
             repeat.kind,
             LineKind::Play {
                 id: "aa3c".into(),
+                name: "Honk".into(),
                 mode: PlaybackMode::PlayPause,
                 repeat: true,
                 paused: true,
@@ -627,6 +642,7 @@ mod tests {
             line.unwrap().kind,
             LineKind::Play {
                 id: "2597e302-6b20-4c7a-86bd-373438cf2ee9".into(),
+                name: String::new(),
                 mode: PlaybackMode::PlayRestart,
                 repeat: false,
                 paused: false,

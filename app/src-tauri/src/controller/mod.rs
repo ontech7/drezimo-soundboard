@@ -1270,13 +1270,18 @@ impl Controller {
             // Outside the soundboards, as the Community's sounds are, a sound has no name the app knows
             let known = sound.map(|sound| sound.name.clone());
             self.last = Some((known.clone().unwrap_or_else(|| self.texts.community.to_string()), now));
+            // Else the name its file gives, as for the plays read from before; the library's later, if it has one
+            let filed = match &event {
+                LogEvent::Played { name, .. } => name.clone(),
+                _ => String::new(),
+            };
             self.sound_started();
             if let Some(id) = event.sound_id() {
                 self.style_move(Move::Sound(id.to_string()), now);
                 // Without a name, the library may know it later: not one in the language of today
                 self.count(Stat::Sound {
                     id: id.to_string(),
-                    name: known.unwrap_or_default(),
+                    name: known.unwrap_or(filed),
                 });
             }
         }
