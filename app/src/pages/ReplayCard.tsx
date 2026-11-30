@@ -4,6 +4,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Segmented, Toggle } from "../controls";
 import { useTexts } from "../i18n";
 import { ReplayIcon } from "../icons";
+import { SearchSelect } from "../SearchSelect";
 import { type Devices, drawPeaks, keyCaps, replayMemory, useReplayState } from "../ownSounds";
 import { REPLAY_LENGTHS, type ReplaySettings, type ReplaySources, type SettingsView, saveSettings } from "../settings";
 import { Dialog } from "./PadPicker";
@@ -111,22 +112,20 @@ export function ReplayCard({ settings, onOpenBoard }: { settings: SettingsView; 
                   const chosen = kind === "microphone" ? replay.microphone : replay.output;
                   const suggested = list.find((device) => device.suggested)?.id ?? "";
                   return (
-                    <select
+                    <SearchSelect
                       key={kind}
-                      aria-label={all.sounds.recorder[kind]}
+                      label={all.sounds.recorder[kind]}
+                      options={list.map((device) => ({
+                        value: device.id,
+                        label: device.default ? all.sounds.recorder.systemDefault(device.name) : device.name,
+                      }))}
                       value={chosen ?? suggested}
-                      onChange={(event) => {
+                      onChange={(picked) => {
                         // The suggested one stays the system's choice, so it follows a change of the default
-                        const device = event.target.value === suggested ? null : event.target.value;
+                        const device = picked === suggested ? null : picked;
                         change(kind === "microphone" ? { microphone: device } : { output: device });
                       }}
-                    >
-                      {list.map((device) => (
-                        <option key={device.id} value={device.id}>
-                          {device.default ? all.sounds.recorder.systemDefault(device.name) : device.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   );
                 })}
               </div>

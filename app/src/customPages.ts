@@ -161,10 +161,13 @@ export function pageTargets(pages: CustomPage[], library: Library | null, shown:
     ...pages.map((page) => ({ id: page.id, name: page.name })),
     ...(shown.favourites && library?.favourites ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }] : []),
     ...(voices ? [{ id: VOICES_ID, name: texts.voicesPage }] : []),
-    ...(library?.soundboards ?? [])
-      .filter((soundboard) => showsSoundboard(shown, soundboard))
-      .map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
+    ...shownSoundboards(library, shown).map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
   ];
+}
+
+/** The soundboards left on in Shown pages: the ones turned off are not offered anywhere */
+export function shownSoundboards(library: Library | null, shown: ShownPages): Library["soundboards"] {
+  return (library?.soundboards ?? []).filter((soundboard) => showsSoundboard(shown, soundboard));
 }
 
 export function rgb(colour: Rgb): string {

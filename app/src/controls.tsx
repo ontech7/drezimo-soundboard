@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTexts } from "./i18n";
 import { PlayIcon } from "./icons";
+import { SearchSelect } from "./SearchSelect";
 import type { Anchor } from "./settings";
 
 export function Section({ title, text, children }: { title?: string; text?: string; children: ReactNode }) {
@@ -164,18 +165,14 @@ export function Choice(props: {
   const known = props.options.some((option) => option.value === props.value);
   const options = known ? props.options : [...props.options, { value: props.value, label: props.describe(props.value) }];
   return (
-    <select
-      aria-label={props.label}
+    <SearchSelect
+      label={props.label}
+      options={options}
       value={props.value}
       disabled={props.disabled}
-      onChange={(event) => props.onChange(Number(event.target.value))}
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      align="right"
+      onChange={props.onChange}
+    />
   );
 }
 

@@ -5,6 +5,7 @@ import { type DragEvent, useEffect, useRef, useState } from "react";
 import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
+import { SearchSelect } from "../SearchSelect";
 import { DotsIcon, EditIcon, ImportIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
 import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
 import { useSettings } from "../settings";
@@ -593,16 +594,16 @@ function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
         {page ? (
           <>
             {pages.length > 1 && (
-              <label className="placer-page">
+              <div className="placer-page">
                 {texts.page}
-                <select value={page.id} onChange={(event) => setPageId(event.target.value)} data-autofocus>
-                  {pages.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {one.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <SearchSelect
+                  label={texts.page}
+                  options={pages.map((one) => ({ value: one.id, label: one.name }))}
+                  value={page.id}
+                  autoFocus
+                  onChange={setPageId}
+                />
+              </div>
             )}
             <div className="pads placer-pads">
               {Array.from({ length: PAD_COUNT }, (_, i) => {
