@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import { Segmented, Toggle } from "../controls";
 import {
   ACTION_COLOURS,
+  type CustomPage,
   type Library,
   type LibraryItem,
   MACRO_COLOUR,
@@ -69,7 +70,9 @@ import {
   overlapsItself,
 } from "./MacroTimeline";
 import { MacroGuide } from "./MacroGuide";
-import { PadPicture } from "../PadPicture";
+import { PadPicture, TASK_ICONS } from "../PadPicture";
+import { TaskFields } from "../TaskFields";
+import { isMacroTask, MACRO_TASKS, newTask, TASK_COLOURS, taskSummary } from "../tasks";
 import { SearchSelect } from "../SearchSelect";
 import type { ShownPages } from "../settings";
 import type { Status } from "../status";
@@ -155,6 +158,13 @@ export function describe(step: Step, texts: Texts, library: Library | null, targ
         colour: ACTION_COLOURS.goToPage,
       };
     }
+    case "task":
+      return {
+        title: texts.taskNames[step.task.does],
+        detail: taskSummary(step.task, texts, library),
+        icon: TASK_ICONS[step.task.does],
+        colour: TASK_COLOURS[step.task.does],
+      };
   }
 }
 
@@ -454,6 +464,8 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
             <StepEditor
               step={selectedAction}
               library={library}
+              shownPages={shownPages}
+              pages={pages ?? []}
               targets={targets}
               onChange={(step) =>
                 setTimeline({
@@ -642,6 +654,8 @@ function MacroTabs(props: TabsProps) {
 function StepEditor(props: {
   step: Step;
   library: Library | null;
+  shownPages: ShownPages;
+  pages: CustomPage[];
   targets: PageTarget[];
   onChange: (step: Step) => void;
   onChooseSound: () => void;
@@ -775,6 +789,19 @@ function StepEditor(props: {
           </div>
         </div>
       );
+    case "task":
+      return (
+        <div className="step-editor">
+          <TaskFields
+            task={step.task}
+            place="step"
+            library={library}
+            shownPages={props.shownPages}
+            pages={props.pages}
+            onChange={(task) => onChange({ ...step, task })}
+          />
+        </div>
+      );
   }
 }
 
@@ -811,6 +838,7 @@ const STEP_KINDS: { kind: Kind; icon: ReactNode; colour: Rgb }[] = [
   ...SWITCHES.map((kind) => ({ kind, icon: SWITCH_ICONS[kind], colour: ACTION_COLOURS[kind] })),
   { kind: "stopSounds", icon: <StopIcon />, colour: ACTION_COLOURS.stopSounds },
   { kind: "goToPage", icon: <GoToIcon />, colour: ACTION_COLOURS.goToPage },
+  ...MACRO_TASKS.map((kind) => ({ kind, icon: TASK_ICONS[kind], colour: TASK_COLOURS[kind] })),
 ];
 
 /** A new step of that kind; a sound is chosen first */
@@ -820,6 +848,7 @@ function stepOf(kind: Kind, firstTarget: string): Step | null {
   if (kind === "voice") return { type: "randomVoice" };
   if (kind === "stopSounds") return { type: "stopSounds" };
   if (kind === "goToPage") return { type: "goToPage", page: firstTarget };
+  if (isMacroTask(kind)) return { type: "task", task: newTask(kind, null) };
   return { type: "switch", switch: kind, state: "on" };
 }
 

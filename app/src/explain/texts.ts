@@ -148,6 +148,7 @@ const ENGLISH: ExplainTexts = {
       wheel:
         "Opens the action wheel on the screen at its centre: turn to a slice and tap to do it. It closes by itself after 8 s.",
       nothing: "Nothing happens.",
+      task: "Does the chosen action: keys on the computer, a program or a link, a text, a random sound or the roulette.",
     },
   },
   borrowed: {
@@ -298,6 +299,7 @@ const ITALIAN: ExplainTexts = {
       wheel:
         "Apre la ruota delle azioni sullo schermo, al centro: gira fino a uno spicchio e tocca per farlo. Si chiude da sola dopo 8 s.",
       nothing: "Non succede niente.",
+      task: "Fa l'azione scelta: dei tasti sul computer, un programma o un link, un testo, un suono a caso o la roulette.",
     },
   },
   borrowed: {

@@ -2,6 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import type { Action } from "./customPages";
+import type { TaskKind } from "./tasks";
 
 export interface Led {
   color: [number, number, number];
@@ -19,6 +20,8 @@ export interface PadView {
   action: Action | null;
   /** Runs one of the user's macros */
   macro: boolean;
+  /** What a pad with options of its own does */
+  task: TaskKind | null;
   led: Led;
   /** Outside the licence */
   locked: boolean;

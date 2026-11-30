@@ -4,6 +4,7 @@ use super::{Controller, KnobSend, Level, MENU_TIME, Menu, Output, PEEK_TIME, ROW
 use crate::knob::{Gesture, KnobSettings, PressAction, TurnAction};
 use crate::mixer::{self, Channel};
 use crate::soundboard::{Action, Voice};
+use crate::tasks::Task;
 use crate::voicemod::{Request, VoicemodStatus};
 use std::time::{Duration, Instant};
 
@@ -203,7 +204,13 @@ impl Controller {
             PressAction::Overlay => self.overlay_gesture(now),
             PressAction::SaveReplay => self.save_replay(),
             PressAction::Wheel => self.open_wheel_waiting(now),
-            PressAction::Macro { .. } | PressAction::Nothing => {}
+            PressAction::Task { task } if self.voicemod == VoicemodStatus::Connected => {
+                self.run_task(&task, None, now);
+                if !matches!(task, Task::RandomSound { .. } | Task::Roulette { .. }) {
+                    self.tell(self.texts.task_name(&task), now);
+                }
+            }
+            PressAction::Macro { .. } | PressAction::Task { .. } | PressAction::Nothing => {}
         }
     }
 

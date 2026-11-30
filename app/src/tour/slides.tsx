@@ -17,7 +17,7 @@ import { MiniBoard } from "../MiniBoard";
 import { Swatches } from "../editing";
 import type { KnobGesture } from "../explain/story";
 import { useTexts } from "../i18n";
-import { MacroIcon, MuteMeIcon, PlayIcon, PlusIcon, SoundIcon, StopIcon, VoiceIcon } from "../icons";
+import { MacroIcon, MuteMeIcon, PlayIcon, PlusIcon, ShortcutIcon, SoundIcon, StopIcon, TypeIcon, VoiceIcon } from "../icons";
 import { actionName, PRESS_ACTIONS, TURN_ACTIONS } from "../knob";
 import { describe, Tinted } from "../pages/MacrosPage";
 import { MacroTimeline } from "../pages/MacroTimeline";
@@ -37,6 +37,7 @@ import {
   sampleMacro,
   SAVED_MACRO_PAD,
 } from "./sample";
+import { newTask, TASK_COLOURS } from "../tasks";
 
 export const OVERLAY_WIDTH = 372;
 
@@ -150,12 +151,14 @@ function OverlayPicture({ picture }: { picture: ImageData }) {
   );
 }
 
-// What the Pages slide puts on a pad: a sound, a voice, Mute for me or a macro
+// What the Pages slide puts on a pad: a sound, a voice, Mute for me, a macro, a shortcut or a text
 const KINDS: Record<Kind, { colour: Rgb; icon: ReactNode }> = {
   sound: { colour: SOUND_COLOUR, icon: <SoundIcon /> },
   voice: { colour: VOICE_COLOUR, icon: <VoiceIcon /> },
   action: { colour: ACTION_COLOURS.muteForMe, icon: <MuteMeIcon /> },
   macro: { colour: MACRO_COLOUR, icon: <MacroIcon /> },
+  shortcut: { colour: TASK_COLOURS.shortcut, icon: <ShortcutIcon /> },
+  type: { colour: TASK_COLOURS.type, icon: <TypeIcon /> },
 };
 
 export function Pages() {
@@ -172,6 +175,7 @@ export function Pages() {
     if (kind === "voice") return texts.tour.voiceSample;
     if (kind === "action") return texts.actionNames.muteForMe;
     if (kind === "macro") return padName(texts, SAVED_MACRO_PAD);
+    if (kind === "shortcut" || kind === "type") return texts.taskNames[kind];
     return padName(texts, pad);
   };
   const colourAt = (pad: number) => colours[pad] ?? (placed[pad] ? KINDS[placed[pad]].colour : SAMPLE_PADS[pad].rest);
@@ -409,6 +413,7 @@ const AS_IN_VOICEMOD = Object.fromEntries(MODE_ROWS.map(([, saved]) => [saved, "
 function pressChoice(action: PressAction["action"]): PressAction {
   if (action === "macro") return { action, macroId: "" };
   if (action === "page") return { action, page: "" };
+  if (action === "task") return { action, task: newTask("shortcut", null) };
   return { action };
 }
 

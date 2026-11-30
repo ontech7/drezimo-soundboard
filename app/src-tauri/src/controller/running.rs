@@ -615,6 +615,7 @@ impl Controller {
                     self.set_page(target, now);
                 }
             }
+            Step::Task { task } => self.run_task(&task, None, now),
         }
     }
 

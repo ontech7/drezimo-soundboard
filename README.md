@@ -50,6 +50,7 @@ A physical soundboard for [Voicemod](https://www.voicemod.net/): 36 pads, 6 func
 - **Record on a pad:** on your own pages, hold an empty pad, on the board or in the window, and talk: it blinks red while the display and the screen count the time, and when you let go the sound is saved, sent to Voicemod and put on that pad. A tap does nothing.
 - **Packs of sounds:** export the sounds you pick as a `.drezimo-sounds` file, with their recordings, cuts, colours and pictures, and import a friend's: the sounds already there are left out.
 - **PC overlay:** the page's sounds on top of the other windows when the page changes or the knob is held, on the screen and in the corner you choose.
+- **The computer too:** a pad, a knob gesture, a slice of the action wheel or a macro step can press a keyboard shortcut in the program in front (held down while the pad is, for a push-to-talk) or a media key, open a program or a link, type a ready message where the cursor is, play a random sound from a soundboard, a page or a list, or spin the roulette: a light runs over the page, slows down and plays the pad it stops on.
 - **Action wheel:** if you want it, a knob gesture opens a wheel of your shortcuts on the screen, pages, actions or macros around the Drezimo logo, and turning the knob picks one.
 - **Updates:** the app updates itself and the board's firmware, and says what is new.
 - **Support:** a report to copy, without personal paths, and a hardware test for a board just built.

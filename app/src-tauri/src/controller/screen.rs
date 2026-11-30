@@ -202,14 +202,14 @@ impl Controller {
         let texts = self.texts;
         let pad_index = usize::from(pad);
         let (name, about) = match self.pad_at(pad) {
-            Some(Pad::Action { name, .. }) => (name.as_str(), About::info(texts.action)),
+            Some(Pad::Action { name, .. } | Pad::Task { name, .. }) => (name.as_str(), About::info(texts.action)),
             Some(Pad::Macro { name, .. }) => (name.as_str(), About::info(texts.macro_info)),
             _ => match (self.voice_at(pad), self.sound_at(pad)) {
                 (Some(voice), _) if voice.enabled => (voice.name.as_str(), About::info(texts.voice)),
                 (Some(voice), _) => (voice.name.as_str(), About::locked(texts.locked)),
                 (None, Some(sound)) if !sound.enabled => (sound.name.as_str(), About::locked(texts.locked)),
                 (None, Some(sound)) => {
-                    let outcome = self.outcome_at(pad, sound);
+                    let outcome = self.outcome_at(Some(pad), sound);
                     let detail = if sound.looped && sound.playback_mode != PlaybackMode::PlayLoopOnPress {
                         texts.looped.to_string()
                     } else {
