@@ -1,11 +1,12 @@
 //! The action wheel: opened by a knob gesture set to it, turned through its slices, the centre between the last and
 //! the first; letting go of the knob, or a press, does the slice turned to (docs/project.md, section 3).
 
-use super::{AMBER, Controller, action_colour};
+use super::{AMBER, Controller, action_colour, task_colour};
 use crate::display::screens::Screen;
 use crate::knob::{PressAction, TurnAction};
 use crate::overlay::{Slice, SliceIcon, Wheel};
 use crate::soundboard::Action;
+use crate::tasks::Task;
 use crate::voicemod::VoicemodStatus;
 use crate::wheel::WheelSettings;
 use std::time::{Duration, Instant};
@@ -39,7 +40,7 @@ impl Controller {
 
     /// A turn the wheel takes: it opens on the first slice that way, or moves on
     pub(super) fn turn_wheel(&mut self, step: i8, held: bool, now: Instant) {
-        if self.voicemod != VoicemodStatus::Connected {
+        if !self.wheel_usable() {
             return;
         }
         let count = self.wheel_settings.slices.len();
@@ -59,9 +60,15 @@ impl Controller {
 
     /// Opens the wheel at the centre, for the turns to pick and a press to do it
     pub(super) fn open_wheel_waiting(&mut self, now: Instant) {
-        if self.voicemod == VoicemodStatus::Connected {
+        if self.wheel_usable() {
             self.open_wheel(None, false, now);
         }
+    }
+
+    /// With Voicemod, or without it at all: its slices that need none work meanwhile. Not while it connects, when the
+    /// pages it opens are about to change
+    fn wheel_usable(&self) -> bool {
+        self.voicemod == VoicemodStatus::Connected || self.voicemod_down()
     }
 
     fn open_wheel(&mut self, selected: Option<usize>, held: bool, now: Instant) {
@@ -79,7 +86,7 @@ impl Controller {
 
     /// Shows the wheel on its first slice for a moment, to see how it looks
     pub fn preview_wheel(&mut self, now: Instant) {
-        if self.voicemod == VoicemodStatus::Connected && !self.wheel_held() {
+        if self.wheel_usable() && !self.wheel_held() {
             self.open_wheel(Some(0), false, now);
             if let Some(open) = &mut self.wheel {
                 open.until = Some(now + PREVIEW_TIME);
@@ -231,6 +238,12 @@ impl Controller {
             PressAction::RandomVoice => acting(Action::RandomVoice, SliceIcon::RandomVoice),
             PressAction::Overlay => acting(Action::Overlay, SliceIcon::Overlay),
             PressAction::SaveReplay => acting(Action::SaveReplay, SliceIcon::Replay),
+            PressAction::GameRoom => acting(Action::GameRoom, SliceIcon::GameRoom),
+            PressAction::Task { task } => Slice {
+                name: texts.task_name(task).to_string(),
+                icon: task_icon(task),
+                colour: task_colour(task),
+            },
             PressAction::ResetVolumes | PressAction::Wheel | PressAction::Nothing => {
                 acting(Action::ResetVolumes, SliceIcon::ResetVolumes)
             }
@@ -244,6 +257,16 @@ impl Controller {
             PressAction::Macro { .. } => texts.macro_info,
             _ => texts.action,
         }
+    }
+}
+
+fn task_icon(task: &Task) -> SliceIcon {
+    match task {
+        Task::Shortcut { .. } => SliceIcon::Shortcut,
+        Task::Open { .. } => SliceIcon::Open,
+        Task::Type { .. } => SliceIcon::Type,
+        Task::RandomSound { .. } => SliceIcon::RandomSound,
+        Task::Roulette { .. } => SliceIcon::Roulette,
     }
 }
 

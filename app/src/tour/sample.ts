@@ -18,7 +18,7 @@ const STOP_COLOUR = ACTION_COLOURS.stopSounds;
 
 // "white", the page keys' colour, has no place in the legend: they always dim
 export type Legend = "blue" | "green" | "breathe" | "purple" | "amber" | "red" | "dimRed" | "off" | "white";
-export type Kind = "sound" | "voice" | "action" | "macro";
+export type Kind = "sound" | "voice" | "action" | "macro" | "shortcut" | "type";
 
 export interface SamplePad {
   /** The LED as the board shows it now, null while off */

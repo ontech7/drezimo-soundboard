@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::tasks::Task;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -65,8 +66,14 @@ pub enum PressAction {
     Overlay,
     ResetVolumes,
     SaveReplay,
+    /// The games on the board
+    GameRoom,
     /// Opens the action wheel, which stays until a press picks or the time runs out
     Wheel,
+    /// One of the actions with options of their own
+    Task {
+        task: Task,
+    },
     Nothing,
 }
 
@@ -89,11 +96,14 @@ const MAX_TARGET: usize = 64;
 impl KnobSettings {
     /// A page or macro id longer than any the app makes or Voicemod uses does nothing
     pub fn checked(self) -> Self {
-        let kept = |action: PressAction| match &action {
+        let kept = |action: PressAction| match action {
             PressAction::Macro { macro_id: id } | PressAction::Page { page: id } if id.len() > MAX_TARGET => {
                 PressAction::Nothing
             }
-            _ => action,
+            PressAction::Task { task } => task
+                .checked()
+                .map_or(PressAction::Nothing, |task| PressAction::Task { task }),
+            action => action,
         };
         Self {
             tap: kept(self.tap),

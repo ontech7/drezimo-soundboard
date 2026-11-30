@@ -71,6 +71,7 @@ fn played_in_log(id: &str, at: SystemTime) -> LogLine {
 fn played_file_in_log(id: &str, at: SystemTime, length: Option<Duration>) -> LogLine {
     let kind = LineKind::Play {
         id: id.into(),
+        name: String::new(),
         mode: PlaybackMode::PlayRestart,
         repeat: false,
         paused: false,
@@ -3991,4 +3992,658 @@ fn a_recording_on_a_pad_ends_at_its_longest() {
     assert!(matches!(pad_recordings(&outputs)[..], [PadRecording::Finish { .. }]));
     let released = press(&mut controller, 5, false, now + crate::own_sounds::recorder::MAX_LENGTH);
     assert!(pad_recordings(&released).is_empty());
+}
+
+fn computer(outputs: &[Output]) -> Vec<&crate::computer::Command> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::Computer(command) => Some(command),
+            _ => None,
+        })
+        .collect()
+}
+
+fn task_pad(task: Task) -> Option<CustomPad> {
+    custom_pad(Content::Task { task })
+}
+
+fn keys(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|key| key.to_string()).collect()
+}
+
+#[test]
+fn a_shortcut_pad_presses_its_keys_on_the_computer() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let tap = Task::Shortcut {
+        keys: keys(&["ctrl", "M"]),
+        hold: false,
+    };
+    let hold = Task::Shortcut {
+        keys: keys(&["F13"]),
+        hold: true,
+    };
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(tap), task_pad(hold)])]);
+    controller.go_to_page(0);
+    assert_eq!(controller.board_view(now).unwrap().pads[0].name, "Shortcut");
+
+    let outputs = press(&mut controller, 0, true, now);
+    assert_eq!(computer(&outputs), [&Command::Tap(keys(&["ctrl", "M"]))]);
+    assert!(computer(&press(&mut controller, 0, false, now)).is_empty());
+
+    let outputs = press(&mut controller, 1, true, now);
+    assert_eq!(computer(&outputs), [&Command::Press(keys(&["F13"]))], "held down");
+    let outputs = press(&mut controller, 1, false, now);
+    assert_eq!(computer(&outputs), [&Command::Release(keys(&["F13"]))], "until let go");
+
+    press(&mut controller, 1, true, now);
+    controller.set_board_connected(false, now);
+    let outputs = controller.take_outputs();
+    assert_eq!(
+        computer(&outputs),
+        [&Command::Release(keys(&["F13"]))],
+        "nor stuck when the board goes"
+    );
+}
+
+#[test]
+fn open_and_type_pads_go_to_the_computer() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let open = Task::Open {
+        target: "https://example.com".into(),
+    };
+    let text = Task::Type {
+        text: "GG".into(),
+        enter: true,
+    };
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(open), task_pad(text)])]);
+    controller.go_to_page(0);
+
+    let outputs = press(&mut controller, 0, true, now);
+    assert_eq!(computer(&outputs), [&Command::Open("https://example.com".into())]);
+    let outputs = press(&mut controller, 1, true, now);
+    assert_eq!(
+        computer(&outputs),
+        [&Command::Type {
+            text: "GG".into(),
+            enter: true
+        }]
+    );
+}
+
+#[test]
+fn a_random_sound_comes_from_its_pool_and_not_twice_in_a_row() {
+    use crate::tasks::Pool;
+    let (mut controller, now) = ready(vec![
+        soundboard("b", vec![sound("x"), sound("y")]),
+        soundboard("other", vec![sound("z")]),
+    ]);
+    let random = Task::RandomSound {
+        from: Pool::Soundboard { id: "b".into() },
+        no_repeat: true,
+    };
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(random)])]);
+    controller.go_to_page(0);
+
+    let mut played = Vec::new();
+    for step in 0..6 {
+        let at = now + Duration::from_secs(step * 2);
+        let outputs = press(&mut controller, 0, true, at);
+        let started: Vec<String> = requests(&outputs)
+            .iter()
+            .filter_map(|request| match request {
+                Request::PlaySound { id, key_down: true } => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(started.len(), 1, "one sound per press");
+        assert!(["x", "y"].contains(&started[0].as_str()), "from its soundboard");
+        let shown = controller.last.as_ref().map(|(name, _)| name.clone());
+        assert_eq!(
+            shown,
+            Some(sound(&started[0]).name),
+            "the display names the sound it picked"
+        );
+        played.push(started[0].clone());
+        press(&mut controller, 0, false, at);
+        controller.update(at + Duration::from_secs(1));
+    }
+    assert!(played.windows(2).all(|pair| pair[0] != pair[1]), "{played:?}");
+}
+
+#[test]
+fn the_roulette_runs_over_the_page_and_plays_where_it_stops() {
+    use crate::tasks::Spin;
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x"), sound("y"), sound("z")])]);
+    let roulette = Task::Roulette {
+        voices: false,
+        spin: Spin::Short,
+    };
+    let pads = vec![
+        task_pad(roulette),
+        custom_pad(Content::Sound {
+            id: "x".into(),
+            name: String::new(),
+        }),
+        custom_pad(Content::Sound {
+            id: "y".into(),
+            name: String::new(),
+        }),
+    ];
+    controller.set_custom_pages(vec![own_page("mine", pads)]);
+    controller.go_to_page(0);
+
+    let outputs = press(&mut controller, 0, true, now);
+    assert!(requests(&outputs).is_empty(), "nothing plays while it runs");
+    press(&mut controller, 0, false, now);
+
+    // Only its own wake-ups move it on, nothing else happening meanwhile
+    let mut at = now;
+    let mut started = Vec::new();
+    while started.is_empty() {
+        let next = controller.next_update().expect("woken until it plays");
+        assert!(
+            next < now + Duration::from_secs(4),
+            "a short spin plays within its time"
+        );
+        at = next.max(at + Duration::from_millis(1));
+        controller.update(at);
+        for request in requests(&controller.take_outputs()) {
+            if let Request::PlaySound { id, key_down: true } = request {
+                started.push(id.clone());
+            }
+        }
+    }
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert!(["x", "y"].contains(&started[0].as_str()), "one of the page's sounds");
+}
+
+#[test]
+fn a_roulette_spin_counts_once_and_an_empty_one_not_at_all() {
+    use crate::stats::Event;
+    use crate::tasks::Spin;
+    let spins = |outputs: &[Output]| {
+        stats(outputs)
+            .into_iter()
+            .filter(|event| matches!(event, Event::Task("roulette")))
+            .count()
+    };
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x")])]);
+    let roulette = || {
+        task_pad(Task::Roulette {
+            voices: false,
+            spin: Spin::Long,
+        })
+    };
+    let x = custom_pad(Content::Sound {
+        id: "x".into(),
+        name: String::new(),
+    });
+    controller.set_custom_pages(vec![
+        own_page("mine", vec![roulette(), x]),
+        own_page("empty", vec![roulette()]),
+    ]);
+    controller.go_to_page(0);
+    assert_eq!(spins(&press(&mut controller, 0, true, now)), 1);
+    press(&mut controller, 0, false, now);
+    // Pressed again while it runs, it only stops
+    let later = now + Duration::from_millis(300);
+    assert_eq!(spins(&press(&mut controller, 0, true, later)), 0);
+    press(&mut controller, 0, false, later);
+
+    controller.go_to_page(1);
+    let after = later + Duration::from_secs(1);
+    assert_eq!(spins(&press(&mut controller, 0, true, after)), 0, "nothing to run over");
+}
+
+#[test]
+fn a_page_change_ends_the_roulette() {
+    use crate::tasks::Spin;
+    let (mut controller, now) = ready(three_soundboards());
+    let roulette = Task::Roulette {
+        voices: false,
+        spin: Spin::Short,
+    };
+    let x = custom_pad(Content::Sound {
+        id: "a1".into(),
+        name: String::new(),
+    });
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(roulette), x])]);
+    controller.go_to_page(0);
+    press(&mut controller, 0, true, now);
+    controller.go_to_page(1);
+    controller.update(now + Duration::from_secs(10));
+    let outputs = controller.take_outputs();
+    assert!(
+        !requests(&outputs)
+            .iter()
+            .any(|request| matches!(request, Request::PlaySound { key_down: true, .. })),
+        "nothing plays on the other page"
+    );
+}
+
+fn stats(outputs: &[Output]) -> Vec<&crate::stats::Event> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::Stat(event) => Some(event),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_wrapped_counts_pads_sounds_and_voices() {
+    use crate::stats::Event;
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x")])]);
+    let outputs = press(&mut controller, 0, true, now);
+    assert_eq!(
+        stats(&outputs),
+        [
+            &Event::Pad(0),
+            &Event::Sound {
+                id: "x".into(),
+                name: sound("x").name
+            }
+        ]
+    );
+    press(&mut controller, 0, false, now);
+    let empty = press(&mut controller, 5, true, now);
+    assert_eq!(
+        stats(&empty),
+        [&Event::Pad(5)],
+        "an empty pad is still where the hand went"
+    );
+
+    controller.set_custom_pages(vec![own_page(
+        "mine",
+        vec![custom_pad(Content::Voice {
+            id: "v".into(),
+            name: String::new(),
+        })],
+    )]);
+    controller.voicemod_event(
+        VoicemodEvent::Voices {
+            voices: vec![voice("v"), voice("w")],
+            current: Some("w".into()),
+        },
+        now,
+    );
+    controller.go_to_page(0);
+    let later = now + Duration::from_secs(1);
+    press(&mut controller, 0, true, later);
+    // Counted once Voicemod confirms it, as a voice picked in Voicemod itself
+    controller.voicemod_event(VoicemodEvent::CurrentVoice("v".into()), later);
+    let outputs = controller.take_outputs();
+    assert_eq!(
+        stats(&outputs),
+        [&Event::Voice {
+            id: "v".into(),
+            name: voice("v").name
+        }]
+    );
+    controller.voicemod_event(VoicemodEvent::CurrentVoice("v".into()), later);
+    assert!(
+        stats(&controller.take_outputs()).is_empty(),
+        "the same voice told again"
+    );
+}
+
+#[test]
+fn the_wrapped_shows_on_the_board_for_a_while() {
+    let (mut controller, now) = ready(vec![soundboard("b", vec![sound("x")])]);
+    let mut leds = vec![None; PADS];
+    leds[0] = Some([255, 0, 0]);
+    let show = BoardShow {
+        leds,
+        blink: vec![0],
+        heading: "WRAPPED".into(),
+        name: "1.284".into(),
+        detail: "suoni".into(),
+    };
+    // Even with Voicemod away
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.show_on_board(Some(show.clone()), now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    assert!(
+        led(&outputs, 0).is_some_and(|value| value.starts_with("255,0,0")),
+        "{:?}",
+        led(&outputs, 0)
+    );
+    assert!(
+        led(&outputs, 1).is_none_or(|value| value.starts_with("0,0,0")),
+        "an empty pad stays off"
+    );
+    assert!(
+        led(&outputs, STOP_LED).is_none_or(|value| value.starts_with("0,0,0")),
+        "the keys dark"
+    );
+    assert!(matches!(controller.screen(now).0, Screen::Card { ref name, .. } if name == "1.284"));
+
+    // Not renewed, it ends by itself
+    let later = now + Duration::from_secs(11);
+    assert!(controller.next_update().is_some_and(|wake| wake <= later));
+    controller.update(later);
+    assert!(!matches!(controller.screen(later).0, Screen::Card { .. }));
+
+    // A key gives the board back at once, and the window renewing the same slide does not take it again
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), later);
+    controller.show_on_board(Some(show.clone()), later);
+    let woken = controller.take_outputs();
+    assert!(
+        woken
+            .iter()
+            .any(|output| matches!(output, Output::Board(line) if line == "WAKE"))
+    );
+    press(&mut controller, 3, true, later);
+    assert!(!matches!(controller.screen(later).0, Screen::Card { .. }));
+    controller.show_on_board(Some(show.clone()), later + Duration::from_secs(5));
+    assert!(
+        !matches!(controller.screen(later).0, Screen::Card { .. }),
+        "renewed, still off"
+    );
+    let next = BoardShow {
+        name: "Bruh".into(),
+        ..show
+    };
+    controller.show_on_board(Some(next), later + Duration::from_secs(6));
+    assert!(
+        matches!(controller.screen(later).0, Screen::Card { .. }),
+        "the next slide shows"
+    );
+}
+
+#[test]
+fn the_knob_s_walk_over_voices_counts_the_one_it_stops_on() {
+    use crate::stats::Event;
+    let knob = KnobSettings {
+        turn: TurnAction::Voice,
+        ..KnobSettings::default()
+    };
+    let (mut controller, now) = walking_voices(knob);
+    let at = |millis: u64| now + Duration::from_millis(millis);
+    controller.take_outputs();
+    let mut counted = Vec::new();
+    // Three steps, from v1 to v4, with Voicemod confirming the voices gone past meanwhile
+    for (millis, step) in [(0, true), (40, true), (60, false), (80, true), (120, false)] {
+        let mut outputs = Vec::new();
+        if step {
+            outputs.extend(turn(&mut controller, 1, at(millis)));
+        } else {
+            let id = if millis == 60 { "v2" } else { "v3" };
+            controller.voicemod_event(VoicemodEvent::CurrentVoice(id.into()), at(millis));
+            outputs.extend(controller.take_outputs());
+        }
+        counted.extend(stats(&outputs).into_iter().cloned());
+    }
+    requests_at(&mut controller, at(250));
+    controller.voicemod_event(VoicemodEvent::CurrentVoice("v4".into()), at(300));
+    counted.extend(stats(&controller.take_outputs()).into_iter().cloned());
+    let voices: Vec<_> = counted
+        .iter()
+        .filter_map(|event| match event {
+            Event::Voice { id, .. } => Some(id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(voices, ["v4"], "only where it stopped");
+}
+
+#[test]
+fn trying_a_macro_in_the_editor_counts_nothing() {
+    let (mut controller, now) = ready(vec![soundboard("board", vec![sound("a")])]);
+    let step = Step::Sound {
+        id: "a".into(),
+        name: String::new(),
+        wait_end: false,
+    };
+    controller.set_macros(vec![macro_item("m", vec![step])]);
+    controller.take_outputs();
+    controller.try_macro("m", now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    assert!(
+        requests(&outputs)
+            .iter()
+            .any(|request| matches!(request, Request::PlaySound { .. })),
+        "it plays"
+    );
+    assert!(stats(&outputs).is_empty(), "{:?}", stats(&outputs));
+}
+
+fn beeps(outputs: &[Output]) -> Vec<Beep> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Output::Beep(beep) => Some(*beep),
+            _ => None,
+        })
+        .collect()
+}
+
+fn game_screen(controller: &Controller, now: Instant) -> screens::GameScreen {
+    let Screen::Game(screen) = controller.screen(now).0 else {
+        panic!("the game room's screen");
+    };
+    screen
+}
+
+#[test]
+fn a_game_room_pad_takes_the_board_for_the_games() {
+    let (mut controller, now) = ready(three_soundboards());
+    let room = custom_pad(Content::Action {
+        action: Action::GameRoom,
+        page: None,
+    });
+    controller.set_custom_pages(vec![own_page("mine", vec![room])]);
+    controller.go_to_page(0);
+    press(&mut controller, 0, true, now);
+    press(&mut controller, 0, false, now);
+    assert!(matches!(
+        game_screen(&controller, now),
+        screens::GameScreen::Menu { .. }
+    ));
+    let view = controller.room_view(now).expect("open");
+    assert_eq!(view.selected, "moles");
+    let lit: Vec<usize> = (0..6).filter(|key| view.keys[*key] != Led::OFF).collect();
+    assert_eq!(lit, [usize::from(STOP)], "only STOP");
+
+    // The knob picks, its press starts, and nothing reaches Voicemod or the Wrapped's pad counts
+    assert_eq!(beeps(&turn(&mut controller, 1, now)), [Beep::Move]);
+    assert_eq!(controller.room_view(now).unwrap().selected, "simon");
+    let mut outputs = knob(&mut controller, true, now);
+    outputs.extend(knob(&mut controller, false, now));
+    assert_eq!(beeps(&outputs), [Beep::Start]);
+    assert!(controller.room_view(now).unwrap().playing);
+
+    // Pressing the top left colour whenever it is the player's turn: Simon ends at the first wrong one
+    let mut at = now;
+    let mut counted = None;
+    for _ in 0..5000 {
+        at = controller
+            .next_update()
+            .unwrap_or(at)
+            .max(at + Duration::from_millis(5));
+        controller.update(at);
+        outputs.extend(controller.take_outputs());
+        let your_turn =
+            matches!(game_screen(&controller, at), screens::GameScreen::Play { big, .. } if big == "YOUR TURN");
+        if your_turn {
+            outputs.extend(press(&mut controller, 0, true, at));
+            outputs.extend(press(&mut controller, 0, false, at));
+        }
+        counted = outputs.iter().find_map(|output| match output {
+            Output::Stat(Stat::Game { game, value }) => Some((*game, *value)),
+            _ => None,
+        });
+        if counted.is_some() {
+            break;
+        }
+    }
+    let (game, level) = counted.expect("the game ended");
+    assert_eq!(game, "simon");
+    // The first result is a record, unless it is level 0
+    let expected = if level > 0 { Beep::Record } else { Beep::Over };
+    assert!(beeps(&outputs).contains(&expected), "{level}");
+    assert!(requests(&outputs).is_empty(), "nothing for Voicemod");
+    assert!(!stats(&outputs).iter().any(|event| matches!(event, Stat::Pad(_))));
+    assert!(controller.room_view(at).unwrap().ended);
+
+    // STOP goes back to the games, then gives the board back
+    button(&mut controller, STOP, at);
+    assert!(matches!(game_screen(&controller, at), screens::GameScreen::Menu { .. }));
+    button(&mut controller, STOP, at);
+    assert!(controller.room_view(at).is_none());
+    assert!(matches!(controller.screen(at).0, Screen::Home { .. }));
+}
+
+#[test]
+fn the_game_room_closes_when_left_alone() {
+    let (mut controller, now) = ready(three_soundboards());
+    controller.open_game_room(Some(Game::Memory), now);
+    controller.update(now + Duration::from_secs(60));
+    assert!(controller.room_view(now).is_some());
+    let idle = controller.next_update().unwrap();
+    assert!(idle <= now + Duration::from_secs(120));
+    controller.update(now + Duration::from_secs(120));
+    assert!(controller.room_view(now).is_none());
+}
+
+#[test]
+fn a_worse_result_is_no_record() {
+    let (mut controller, now) = ready(three_soundboards());
+    let records = HashMap::from([("simon".to_string(), 30)]);
+    controller.set_game_records(records);
+    controller.open_game_room(Some(Game::Simon), now);
+    controller.take_outputs();
+    let mut at = now;
+    let mut outputs = Vec::new();
+    for _ in 0..5000 {
+        at = controller
+            .next_update()
+            .unwrap_or(at)
+            .max(at + Duration::from_millis(5));
+        controller.update(at);
+        outputs.extend(controller.take_outputs());
+        if matches!(game_screen(&controller, at), screens::GameScreen::Play { big, .. } if big == "YOUR TURN") {
+            outputs.extend(press(&mut controller, 0, true, at));
+        }
+        if beeps(&outputs).contains(&Beep::Over) {
+            break;
+        }
+    }
+    assert!(beeps(&outputs).contains(&Beep::Over));
+    assert!(!beeps(&outputs).contains(&Beep::Record));
+}
+
+#[test]
+fn a_turn_right_after_the_tap_that_opens_the_room_picks_a_game() {
+    let (mut controller, now) = ready(three_soundboards());
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            tap: PressAction::GameRoom,
+            double_tap: PressAction::StopSounds,
+            ..KnobSettings::default()
+        },
+    );
+    tap(&mut controller, now);
+    let soon = now + Duration::from_millis(100);
+    let outputs = turn(&mut controller, 1, soon);
+    assert!(requests(&outputs).is_empty());
+    assert_eq!(controller.room_view(soon).unwrap().selected, "simon");
+    assert_eq!(
+        controller.page().unwrap().number,
+        1,
+        "the turn went to the room, not to the pages"
+    );
+}
+
+#[test]
+fn the_game_room_ends_a_spinning_roulette() {
+    use crate::tasks::Spin;
+    let (mut controller, now) = ready(three_soundboards());
+    let roulette = Task::Roulette {
+        voices: false,
+        spin: Spin::Short,
+    };
+    let x = custom_pad(Content::Sound {
+        id: "a1".into(),
+        name: String::new(),
+    });
+    controller.set_custom_pages(vec![own_page("mine", vec![task_pad(roulette), x])]);
+    controller.go_to_page(0);
+    press(&mut controller, 0, true, now);
+    controller.open_game_room(None, now);
+    controller.update(now + Duration::from_secs(10));
+    let outputs = controller.take_outputs();
+    assert!(
+        !requests(&outputs)
+            .iter()
+            .any(|request| matches!(request, Request::PlaySound { key_down: true, .. })),
+        "nothing reaches Voicemod from the games"
+    );
+}
+
+#[test]
+fn without_voicemod_the_pads_that_need_none_still_work() {
+    let (mut controller, now) = ready(three_soundboards());
+    let shortcut = Task::Shortcut {
+        keys: keys(&["ctrl", "M"]),
+        hold: false,
+    };
+    let to_two = custom_pad(Content::Action {
+        action: Action::GoToPage,
+        page: Some("two".into()),
+    });
+    let sound = custom_pad(Content::Sound {
+        id: "a1".into(),
+        name: String::new(),
+    });
+    let one = own_page("one", vec![task_pad(shortcut), sound, to_two]);
+    let two = own_page("two", vec![custom_pad(action(Action::GameRoom))]);
+    controller.set_custom_pages(vec![one, two]);
+    controller.go_to_page(0);
+
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    assert_eq!(controller.page().unwrap().name, "ONE", "the user's own page stays");
+    assert_eq!(home_name(&controller, now), ENGLISH.voicemod_closed);
+    let Screen::Home { voice, switches, .. } = controller.screen(now).0 else {
+        panic!("the home screen");
+    };
+    assert!(voice.is_none() && switches.is_empty(), "nothing of Voicemod's shows");
+    assert!(controller.board_view(now).is_some(), "the window shows the pads too");
+    let blinking = |index| led(&outputs, index).is_some_and(|led| led.ends_with("BLINK"));
+    assert!(!blinking(0), "the shortcut lights as ever");
+    assert!(blinking(1), "a sound needs Voicemod");
+
+    let outputs = press(&mut controller, 0, true, now);
+    press(&mut controller, 0, false, now);
+    assert_eq!(computer(&outputs).len(), 1, "the keys go out");
+    assert!(requests(&press(&mut controller, 1, true, now)).is_empty());
+    press(&mut controller, 1, false, now);
+
+    press(&mut controller, 2, true, now);
+    press(&mut controller, 2, false, now);
+    assert_eq!(controller.page().unwrap().name, "TWO");
+
+    // Voicemod back: its pages too, on the page shown meanwhile
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), now);
+    controller.voicemod_event(VoicemodEvent::Soundboards(three_soundboards()), now);
+    assert_eq!(controller.page().unwrap().name, "TWO");
+    assert!(controller.pages.len() > 2);
+}
+
+#[test]
+fn without_voicemod_and_no_pages_of_ones_own_everything_blinks_red() {
+    let (mut controller, now) = ready(three_soundboards());
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.update(now);
+    assert!(controller.board_view(now).is_none());
+    assert!(matches!(controller.screen(now).0, Screen::Voicemod { .. }));
 }

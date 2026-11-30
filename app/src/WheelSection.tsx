@@ -1,7 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 import { AnchorPicker, Row, Section, Segmented, Slider, Toggle } from "./controls";
-import { type Library, type PageTarget, pageTargets, useCustomPages, useLibrary } from "./customPages";
+import {
+  type CustomPage,
+  type Library,
+  type PageTarget,
+  pageTargets,
+  shownSoundboards,
+  useCustomPages,
+  useLibrary,
+} from "./customPages";
 import { useTexts } from "./i18n";
 import { ChevronLeft, ChevronRight } from "./icons";
 import { goneTarget, MAX_SLICES, MIN_SLICES, WHEEL_ACTIONS } from "./knob";
@@ -9,6 +17,8 @@ import { type Macro, useMacros } from "./macros";
 import { SearchSelect } from "./SearchSelect";
 import { type PressAction, type SettingsView, saveSettings, type WheelSettings } from "./settings";
 import type { Status } from "./status";
+import { TaskFields } from "./TaskFields";
+import { newTask, TASKS, type TaskKind } from "./tasks";
 import { WheelPicture, wheelSlice } from "./WheelPicture";
 
 type Kind = "page" | "action" | "macro";
@@ -41,7 +51,14 @@ export function WheelTab(props: { settings: SettingsView; status: Status; onOpen
           </button>
         </div>
       </div>
-      <WheelSection settings={settings} status={props.status} targets={targets} macros={macros} library={library} />
+      <WheelSection
+        settings={settings}
+        status={props.status}
+        targets={targets}
+        macros={macros}
+        library={library}
+        pages={pages ?? []}
+      />
     </>
   );
 }
@@ -55,6 +72,7 @@ function WheelSection(props: {
   targets: PageTarget[];
   macros: Macro[] | null;
   library: Library | null;
+  pages: CustomPage[];
 }) {
   const { settings, targets, macros, library } = props;
   const texts = useTexts();
@@ -68,6 +86,7 @@ function WheelSection(props: {
   const canShow = props.status.voicemod.state === "connected";
 
   const change = (changed: Partial<WheelSettings>) => saveSettings({ ...settings, wheel: { ...wheel, ...changed } });
+  const firstShown = shownSoundboards(library, settings.shownPages)[0]?.id ?? null;
   // A new look shows on the screen for a moment, as the overlay's does
   const changeLook = (changed: Partial<WheelSettings>) => {
     change(changed);
@@ -125,14 +144,35 @@ function WheelSection(props: {
       />
     );
   } else {
-    const actions = WHEEL_ACTIONS.filter((action) => action !== "page" && action !== "macro");
+    const actions = WHEEL_ACTIONS.filter((action) => action !== "page" && action !== "macro" && action !== "task");
     value = (
-      <SearchSelect
-        label={words.whatItDoes}
-        options={actions.map((action) => ({ value: action, label: texts.knobTab.pressActions[action] }))}
-        value={slice.action}
-        onChange={(action) => setSlice({ action } as PressAction)}
-      />
+      <>
+        <SearchSelect<string>
+          label={words.whatItDoes}
+          options={[
+            ...actions.map((action) => ({ value: action, label: texts.knobTab.pressActions[action] })),
+            ...TASKS.map((task) => ({ value: `task:${task}`, label: texts.taskNames[task] })),
+          ]}
+          value={slice.action === "task" ? `task:${slice.task.does}` : slice.action}
+          onChange={(action) => {
+            if (!action.startsWith("task:")) setSlice({ action } as PressAction);
+            else {
+              const task = newTask(action.slice("task:".length) as TaskKind, firstShown);
+              setSlice({ action: "task", task });
+            }
+          }}
+        />
+        {slice.action === "task" && (
+          <TaskFields
+            task={slice.task}
+            place="gesture"
+            library={library}
+            shownPages={settings.shownPages}
+            pages={props.pages}
+            onChange={(task) => setSlice({ action: "task", task })}
+          />
+        )}
+      </>
     );
   }
   const gone = goneTarget(slice, macros, targets, library, texts);

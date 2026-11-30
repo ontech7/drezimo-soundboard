@@ -49,6 +49,10 @@ export interface ExplainTexts {
   volumesBack: string;
   /** On the PC screen's notice, and as the caption */
   replaySaved: string;
+  /** The game room open, and its heading on the display */
+  gameRoomOpen: string;
+  gameRoom: string;
+  firstGame: string;
   overlayShown: string;
   overlayHidden: string;
   /** The action wheel: the slice turned to, the one done, opened at its centre */
@@ -145,9 +149,11 @@ const ENGLISH: ExplainTexts = {
         "Hides the overlay that is always on screen, and shows it again the next time. With a duration, shows it for that long.",
       resetVolumes: "Puts the volumes changed with the knob back as they are in Voicemod.",
       saveReplay: "Saves the instant replay's last seconds as a sound, ready to cut in Sounds. The instant replay must be on.",
+      gameRoom: "Opens the game room on Drezimo: the knob picks a game, a press starts it, STOP leaves.",
       wheel:
         "Opens the action wheel on the screen at its centre: turn to a slice and tap to do it. It closes by itself after 8 s.",
       nothing: "Nothing happens.",
+      task: "Does the chosen action: keys on the computer, a program or a link, a text, a random sound or the roulette.",
     },
   },
   borrowed: {
@@ -170,6 +176,9 @@ const ENGLISH: ExplainTexts = {
   macroStopped: "Macro stopped",
   volumesBack: "Voicemod's volumes",
   replaySaved: "Replay saved",
+  gameRoomOpen: "Game room open",
+  gameRoom: "GAME ROOM",
+  firstGame: "MOLES",
   overlayShown: "Overlay shown",
   overlayHidden: "Overlay hidden",
   wheelOn: (name) => `On ${name}`,
@@ -295,9 +304,11 @@ const ITALIAN: ExplainTexts = {
       resetVolumes: "Rimette i volumi cambiati con la manopola come sono in Voicemod.",
       saveReplay:
         "Salva gli ultimi secondi del replay istantaneo come suono, pronto da tagliare in Suoni. Il replay istantaneo deve essere acceso.",
+      gameRoom: "Apre la sala giochi sul Drezimo: la manopola sceglie il gioco, la pressione lo avvia, STOP esce.",
       wheel:
         "Apre la ruota delle azioni sullo schermo, al centro: gira fino a uno spicchio e tocca per farlo. Si chiude da sola dopo 8 s.",
       nothing: "Non succede niente.",
+      task: "Fa l'azione scelta: dei tasti sul computer, un programma o un link, un testo, un suono a caso o la roulette.",
     },
   },
   borrowed: {
@@ -320,6 +331,9 @@ const ITALIAN: ExplainTexts = {
   macroStopped: "Macro fermata",
   volumesBack: "Volumi di Voicemod",
   replaySaved: "Replay salvato",
+  gameRoomOpen: "Sala giochi aperta",
+  gameRoom: "SALA GIOCHI",
+  firstGame: "TALPE",
   overlayShown: "Overlay visibile",
   overlayHidden: "Overlay nascosto",
   wheelOn: (name) => `Su ${name}`,

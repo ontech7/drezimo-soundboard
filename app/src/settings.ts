@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
+import type { Task } from "./tasks";
 
 export type Language = "system" | "english" | "italian";
 
@@ -48,6 +49,12 @@ export interface Settings {
   newsSeen: string | null;
   /** The notice that only the others hear the sounds, while Voicemod's Mute for me is on, was answered */
   muteForMeNoticeSeen: boolean;
+  /** The month's Wrapped opens by itself */
+  wrapped: boolean;
+  /** The latest month whose Wrapped was shown, as YYYY-MM */
+  wrappedSeen: string | null;
+  /** The game room's sounds, on the computer's own output */
+  gameSounds: boolean;
   knob: KnobSettings;
   wheel: WheelSettings;
   shownPages: ShownPages;
@@ -164,11 +171,13 @@ export type PressAction =
         | "randomVoice"
         | "resetVolumes"
         | "saveReplay"
+        | "gameRoom"
         | "wheel"
         | "nothing";
     }
   | { action: "macro"; macroId: string }
-  | { action: "page"; page: string };
+  | { action: "page"; page: string }
+  | { action: "task"; task: Task };
 
 /** The knob's gestures, each with what it does */
 export type KnobGesture = "turn" | "holdTurn" | "tap" | "doubleTap" | "longPress";
@@ -225,7 +234,8 @@ export function useSettings(): SettingsView | null {
 export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
-  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording } = view;
+  const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording, wrapped, wrappedSeen } = view;
+  const { gameSounds } = view;
   const settings = {
     language,
     ledBrightness,
@@ -237,6 +247,9 @@ export function saveSettings(view: Settings): void {
     macroGuideSeen,
     muteForMeNoticeSeen,
     newsSeen,
+    wrapped,
+    wrappedSeen,
+    gameSounds,
     knob,
     wheel,
     shownPages,

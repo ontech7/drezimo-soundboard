@@ -31,14 +31,12 @@ body {
   cursor: default;
 }
 
-button,
-select {
+button {
   font: inherit;
   color: inherit;
 }
 
 button:focus-visible,
-select:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 2px;
@@ -315,6 +313,19 @@ p {
 }
 
 /* Why there are no pads to play yet, beside the board as it looks meanwhile */
+/* Voicemod closed above the user's own pages: what still works */
+.offline-card {
+  margin-bottom: 12px;
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--line));
+}
+
+.offline-card .muted {
+  max-width: 72ch;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .waiting-card {
   display: flex;
   align-items: center;
@@ -682,6 +693,11 @@ output,
   flex: none;
 }
 
+/* A select keeps its width whichever option is chosen */
+.row-control > .search-select {
+  width: 220px;
+}
+
 .row-name {
   display: flex;
   align-items: center;
@@ -825,7 +841,6 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 }
 
 /* The arrow is the app's own chevron, clear of the edge */
-select,
 .select-button {
   min-width: 140px;
   height: 36px;
@@ -839,12 +854,11 @@ select,
   cursor: pointer;
 }
 
-select:hover:not(:disabled),
 .select-button:hover:not(:disabled) {
   border-color: var(--muted);
 }
 
-/* A select with a search field in its menu, for the long lists (SearchSelect.tsx) */
+/* The app's select, with a search field in its menu (SearchSelect.tsx) */
 .search-select {
   position: relative;
   min-width: 0;
@@ -870,8 +884,9 @@ select:hover:not(:disabled),
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: max(100%, 260px);
-  max-width: calc(100vw - 48px);
+  width: max-content;
+  min-width: max(100%, 260px);
+  max-width: min(420px, calc(100vw - 48px));
   padding: 6px;
   border: 1px solid #2c2c33;
   border-radius: 10px;
@@ -887,17 +902,6 @@ select:hover:not(:disabled),
 .search-menu.above {
   top: auto;
   bottom: calc(100% + 6px);
-}
-
-/* A short list without a search field, as wide as its longest option */
-.search-menu.plain {
-  width: max-content;
-  min-width: 100%;
-  max-width: min(420px, calc(100vw - 48px));
-}
-
-.search-menu ul:focus {
-  outline: none;
 }
 
 .search-menu .search {
@@ -962,8 +966,7 @@ select:hover:not(:disabled),
   font-size: 13px;
 }
 
-button:disabled,
-select:disabled {
+button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -1881,7 +1884,6 @@ select:disabled {
 }
 
 .field input,
-.field select,
 .field .select-button {
   min-width: 0;
   height: 34px;
@@ -2465,10 +2467,13 @@ input.seconds {
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
-  left: 0;
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Three columns, wider than its button, so the longer list stays in the window */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: max(100%, min(680px, calc(100vw - 300px)));
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
   gap: 4px;
   padding: 8px;
   border: 1px solid #2c2c33;
@@ -3567,6 +3572,42 @@ main:focus {
   background: #2a2a31;
 }
 
+/* macOS refused Drezimo's keys: at the top, out of the way of the other toasts, until closed */
+.permission-toast {
+  top: 24px;
+  bottom: auto;
+  align-items: flex-start;
+  max-width: 420px;
+  padding: 14px 10px 12px 16px;
+  border-color: color-mix(in srgb, var(--amber) 45%, #2c2c33);
+}
+
+.permission-toast b {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.permission-toast p {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.permission-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.permission-buttons .quiet {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.task-hint.warning {
+  color: var(--amber);
+}
+
 /* The style meter's pictures, one per rank */
 .rank-pictures {
   display: grid;
@@ -4208,9 +4249,9 @@ main:focus {
   width: 422px;
 }
 
-/* The longest list scrolls inside the stage, above the select */
+/* The longest list scrolls inside the stage, above the select, with the search field */
 .tour-drezimo-stage .search-menu ul {
-  max-height: 216px;
+  max-height: 160px;
 }
 
 /* The Settings page, a little smaller */
@@ -5341,7 +5382,7 @@ button.wheel-label {
   grid-area: label;
 }
 
-.recorder-input select {
+.recorder-input .search-select {
   grid-area: device;
 }
 
@@ -5358,7 +5399,7 @@ button.wheel-label {
   color: var(--muted);
 }
 
-.recorder-input select {
+.recorder-input .select-button {
   min-width: 0;
 }
 
@@ -5712,6 +5753,10 @@ button.wheel-label {
   height: fit-content;
 }
 
+.placer-page .search-select {
+  width: 240px;
+}
+
 .placer-page {
   display: flex;
   align-items: center;
@@ -6002,8 +6047,7 @@ button.wheel-label {
   margin-top: 8px;
 }
 
-.replay-devices select {
-  width: 100%;
+.replay-devices .select-button {
   min-width: 0;
 }
 
@@ -6515,4 +6559,960 @@ button.wheel-label {
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+
+/* The options of a pad, gesture, slice or step that does more than one thing (TaskFields.tsx) */
+.task-fields {
+  display: grid;
+  flex-basis: 100%;
+  order: 10;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.task-field {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 16px;
+}
+
+.task-label {
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.task-hint,
+.task-counter {
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.task-counter {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-fields .check-row.task-field {
+  display: flex;
+  margin-left: 186px;
+}
+
+.task-fields textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.task-fields input[type="text"] {
+  width: 100%;
+  height: 36px;
+}
+
+.task-fields .search-select,
+.task-fields .segmented {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.task-fields .search-select {
+  width: 280px;
+}
+
+.task-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #ffb02033;
+  border-radius: 8px;
+  background: #ffb02010;
+  color: #e9d7b0;
+  font-size: 12px;
+}
+
+.key-recorder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.key-recorder:hover {
+  border-color: var(--muted);
+}
+
+.key-recorder:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.key-recorder.listening {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px #ffb02026;
+}
+
+.key-recorder .caps {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-recorder .waiting {
+  color: var(--amber);
+}
+
+.media-keys,
+.picked-sounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.media-keys .chip {
+  height: 30px;
+  max-width: none;
+  font-size: 12.5px;
+}
+
+.program-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.program-pick .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.program-pick small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picked-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid #2f6bff55;
+  border-radius: 999px;
+  background: #2f6bff1f;
+  font-size: 12.5px;
+}
+
+.picked-sound button {
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.picked-sound button:hover {
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .task-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-hint,
+  .task-counter {
+    grid-column: 1;
+  }
+
+  .task-label {
+    padding-top: 0;
+  }
+
+  .task-fields .check-row.task-field {
+    margin-left: 0;
+  }
+}
+
+/* Under a knob gesture's row, the whole width */
+.row-task {
+  padding: 4px 0 16px;
+}
+
+.row-task .task-fields {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* In the narrow columns of the wheel's slice and a macro step: labels above */
+.wheel-slice-editor .task-fields,
+.step-editor .task-fields {
+  padding-top: 0;
+  border-top: none;
+}
+
+.wheel-slice-editor .task-field,
+.step-editor .task-field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.wheel-slice-editor .task-hint,
+.wheel-slice-editor .task-counter,
+.step-editor .task-hint,
+.step-editor .task-counter {
+  grid-column: 1;
+}
+
+.wheel-slice-editor .task-label,
+.step-editor .task-label {
+  padding-top: 0;
+}
+
+.wheel-slice-editor .task-fields .check-row.task-field,
+.step-editor .task-fields .check-row.task-field {
+  margin-left: 0;
+}
+
+.wheel-slice-editor .task-fields .search-select,
+.step-editor .task-fields .search-select {
+  width: 100%;
+}
+
+/* The five new action pads, and the text one typing in a chat */
+.news-actions {
+  position: absolute;
+  inset: 30px 16px 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+
+.news-actions-pads {
+  display: grid;
+  grid-template-columns: repeat(5, 76px);
+  gap: 8px;
+}
+
+.news-actions-pad {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  height: 66px;
+  border: 1px solid color-mix(in srgb, var(--tint) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 12%, var(--card));
+  color: var(--tint);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.news-actions-pad span {
+  color: var(--text);
+}
+
+.news-actions-pad .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.news-actions-pad.pressed {
+  animation: news-actions-press 6s steps(1) infinite;
+}
+
+.news-actions-chat {
+  width: 300px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.news-actions-chat .typed {
+  display: inline-block;
+  max-width: 0;
+  overflow: hidden;
+  vertical-align: bottom;
+  border-right: 2px solid var(--amber);
+  animation: news-actions-type 6s steps(26) infinite;
+}
+
+@keyframes news-actions-press {
+  0%,
+  100% {
+    transform: none;
+  }
+  8% {
+    transform: scale(0.92);
+  }
+  14% {
+    transform: none;
+  }
+}
+
+@keyframes news-actions-type {
+  0%,
+  14% {
+    max-width: 0;
+  }
+  50%,
+  100% {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .news-actions-pad.pressed,
+  .news-actions-chat .typed {
+    animation: none;
+    max-width: 100%;
+  }
+}
+
+/* The Wrapped: the news' dialog, its scenes drawn on the same 708×318 stage */
+.wrapped-dot {
+  background: var(--amber);
+}
+
+.wrapped-scene {
+  display: grid;
+  place-items: center;
+  padding: 24px 32px;
+}
+
+.wrapped-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.wrapped-big {
+  margin: 0;
+  color: var(--amber);
+  font-size: 84px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-hours .axis span {
+  flex: 1;
+  text-align: center;
+}
+
+.wrapped-big.closing {
+  margin-bottom: 26px;
+}
+
+.wrapped-caption {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.wrapped-facts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 180px;
+  gap: 10px;
+}
+
+.wrapped-facts.wide {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, 190px);
+}
+
+.wrapped-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  text-align: left;
+}
+
+.wrapped-fact b {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-fact span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wrapped-top {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 560px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wrapped-top li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 60px;
+  align-items: center;
+  gap: 10px;
+}
+
+.wrapped-top .rank {
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.wrapped-top li:first-child .rank {
+  color: var(--amber);
+}
+
+.wrapped-top .bar {
+  position: relative;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #1c1c22;
+}
+
+.wrapped-top .bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-right: 2px solid var(--tint);
+  background: color-mix(in srgb, var(--tint) 42%, transparent);
+  animation: wrapped-grow 0.7s ease-out both;
+}
+
+.wrapped-top .name {
+  position: relative;
+  display: block;
+  padding: 0 12px;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wrapped-top .count {
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes wrapped-grow {
+  from {
+    width: 0;
+  }
+}
+
+.wrapped-heat {
+  display: grid;
+  grid-template-columns: 372px 220px;
+  align-items: center;
+  gap: 28px;
+}
+
+.wrapped-heat-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.wrapped-heat-grid span {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 7px;
+  background: var(--heat, #16161b);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--heat, transparent) 35%, transparent);
+  color: rgb(0 0 0 / 72%);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-heat-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wrapped-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wrapped-scale i {
+  width: 110px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #1b3a8a, #24c8e0, #31d158, #ffd21f, #ff4d3a);
+}
+
+.wrapped-when {
+  display: grid;
+  grid-template-columns: 290px 330px;
+  align-items: center;
+  gap: 32px;
+}
+
+.wrapped-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.wrapped-calendar span {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  font-size: 11px;
+}
+
+.wrapped-calendar .weekday {
+  height: 18px;
+  color: var(--muted);
+}
+
+.wrapped-calendar .day {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--amber) var(--level), #1c1c22);
+  color: rgb(255 255 255 / 60%);
+}
+
+.wrapped-calendar .day.best {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+  color: #111;
+  font-weight: 700;
+}
+
+.wrapped-hours .bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 150px;
+}
+
+.wrapped-hours .bars i {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: #34343c;
+}
+
+.wrapped-hours .bars i.peak {
+  background: var(--amber);
+}
+
+.wrapped-hours .axis {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.wrapped-trophies {
+  display: grid;
+  grid-template-columns: repeat(3, 200px);
+  gap: 10px;
+}
+
+.wrapped-imported {
+  color: #7d7d88;
+}
+
+/* A trophy, in the Wrapped and in Settings */
+.trophy {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.trophy-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tint) 18%, transparent);
+  color: var(--tint);
+}
+
+.trophy-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.trophy-text b {
+  font-size: 13.5px;
+}
+
+.trophy-text span,
+.trophy-text small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.trophy.locked {
+  opacity: 0.5;
+}
+
+.trophy.locked .trophy-icon {
+  background: #2a2a31;
+  color: #6b6b74;
+}
+
+.trophy.fresh {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 10%, var(--raised));
+}
+
+.trophy-group + .trophy-group {
+  margin-top: 18px;
+}
+
+.trophy-group h3 {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+}
+
+.trophy-grid .trophy {
+  padding: 8px 10px;
+}
+
+.trophy-grid .trophy-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.wrapped-again {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-top .bar i {
+    animation: none;
+  }
+}
+
+/* The Wrapped's news: a sample heat map and three trophies */
+.news-wrapped {
+  position: absolute;
+  inset: 30px 24px 64px;
+  display: grid;
+  grid-template-columns: 300px 260px;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+
+.news-wrapped .wrapped-heat-grid span {
+  height: 32px;
+}
+
+.news-wrapped-trophies {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The Games page: the board while the room has it, then a card for each game */
+.page-intro {
+  max-width: 70ch;
+  margin: -4px 0 14px;
+}
+
+.game-live {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+  border-color: color-mix(in srgb, var(--amber) 55%, var(--line));
+}
+
+.game-live header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.game-live h2 {
+  margin: 0 0 2px;
+}
+
+.game-live-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.game-board {
+  flex: 1 1 260px;
+  max-width: 300px;
+}
+
+/* The display, twice its size, as the board's own picture */
+.game-screen {
+  flex: none;
+  padding: 10px;
+  border: 1px solid #3a3a42;
+  border-radius: 10px;
+  background: #050507;
+}
+
+.game-board .pad {
+  height: 44px;
+}
+
+/* On the board the LEDs light the caps: brighter than the soundboard's tint */
+.game-board .pad.lit::before {
+  background: color-mix(in srgb, var(--led) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--led),
+    0 0 12px color-mix(in srgb, var(--led) 40%, transparent);
+}
+
+.game-hint {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.game-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.game-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.game-card.playing {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgb(255 176 32 / 14%);
+}
+
+.game-card header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.game-card h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The fifth game across the whole row, rather than alone in half of it */
+.game-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.game-card > p {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+}
+
+.game-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--game) 20%, var(--raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game) 45%, transparent);
+  color: var(--game);
+}
+
+.game-tile .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.game-chip {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #141006;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.game-card footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.game-record {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.game-record span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.game-record b {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-record b.muted {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* The game room's news: moles on the pads, the score on the display */
+.news-games {
+  position: absolute;
+  inset: 30px 24px 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+}
+
+.news-games-pads {
+  display: grid;
+  grid-template-columns: repeat(6, 34px);
+  gap: 5px;
+}
+
+.news-games-pads span {
+  height: 34px;
+  border-radius: 6px;
+  background: #24242a;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 4%);
+}
+
+.news-games-pads span[style] {
+  background: color-mix(in srgb, var(--led) 70%, #24242a);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--led) 45%, transparent);
+}
+
+.news-games-oled {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 220px;
+  padding: 10px 12px 14px;
+  border: 1px solid #3a3a42;
+  border-radius: 8px;
+  background: #050507;
+  color: #e4f2ff;
+  font-family: var(--mono, ui-monospace, monospace);
+}
+
+.news-games-oled div {
+  display: flex;
+  justify-content: space-between;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #e4f2ff;
+  color: #050507;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.news-games-oled b {
+  font-size: 40px;
+  line-height: 1;
+  text-align: center;
+}
+
+/* The time left */
+.news-games-oled i {
+  height: 6px;
+  border: 1px solid #e4f2ff;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #e4f2ff 60%, transparent 60%) content-box;
+  padding: 1px;
 }

@@ -132,7 +132,16 @@ async fn update(app: &AppHandle, asked: bool) -> tauri_plugin_updater::Result<()
     let requests = app.state::<Requests>();
     until_idle_or(app, &requests.check, asked).await;
     set_state(app, UpdateState::Checking);
-    let Some(update) = app.updater()?.check().await? else {
+    // On Windows the installer ends the app without its usual exit: the Wrapped's counts are saved first
+    let saving = app.clone();
+    let updater = app
+        .updater_builder()
+        .on_before_exit(move || {
+            crate::wrapped::save_now(&saving);
+            saving.cleanup_before_exit();
+        })
+        .build()?;
+    let Some(update) = updater.check().await? else {
         set_state(app, UpdateState::UpToDate { checked_at: now() });
         return Ok(());
     };

@@ -5,6 +5,7 @@ use crate::pictures;
 use crate::press_again::PressAgain;
 use crate::protocol::{Effect, PAD_COUNT};
 use crate::soundboard::{Action, Pad, PlaybackMode, Soundboard, Voice};
+use crate::tasks::Task;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -108,6 +109,8 @@ pub enum Content {
     },
     /// One of the user's macros, by its id
     Macro { id: String },
+    /// One of the actions with options of their own
+    Task { task: Task },
 }
 
 pub struct CustomPagesState(Mutex<Vec<CustomPage>>);
@@ -161,6 +164,15 @@ struct LibraryItem {
 }
 
 impl Library {
+    /// A sound's name, from whichever soundboard has it
+    pub fn sound_name(&self, id: &str) -> Option<String> {
+        self.soundboards
+            .iter()
+            .flat_map(|soundboard| &soundboard.sounds)
+            .find(|sound| sound.id == id)
+            .map(|sound| sound.name.clone())
+    }
+
     pub fn set_soundboards(&mut self, soundboards: &[Soundboard]) {
         self.favourites = soundboards
             .iter()
@@ -235,7 +247,9 @@ fn item(pad: Pad) -> LibraryItem {
     let (id, name, mode) = match &pad {
         Pad::Sound(sound) => (sound.id.clone(), sound.name.clone(), Some(sound.playback_mode)),
         Pad::Voice(voice) => (voice.id.clone(), voice.name.clone(), None),
-        Pad::Action { name, .. } | Pad::Macro { name, .. } => (String::new(), name.clone(), None),
+        Pad::Action { name, .. } | Pad::Macro { name, .. } | Pad::Task { name, .. } => {
+            (String::new(), name.clone(), None)
+        }
     };
     LibraryItem {
         id,
@@ -271,8 +285,14 @@ pub fn checked(pages: Vec<CustomPage>) -> Vec<CustomPage> {
                 }
                 let Some(pad) = slot else { continue };
                 pad.label = shortened(&pad.label, MAX_LABEL);
-                if let Content::Sound { name, .. } | Content::Voice { name, .. } = &mut pad.content {
-                    *name = shortened(name, MAX_ITEM_NAME);
+                match &mut pad.content {
+                    Content::Sound { name, .. } | Content::Voice { name, .. } => *name = shortened(name, MAX_ITEM_NAME),
+                    Content::Task { task } => {
+                        if let Some(kept) = task.clone().checked() {
+                            *task = kept;
+                        }
+                    }
+                    Content::Action { .. } | Content::Macro { .. } => {}
                 }
                 // Only a sound plays again, and has a volume
                 if !matches!(pad.content, Content::Sound { .. }) {
@@ -352,6 +372,7 @@ fn pad_kept(pad: &CustomPad) -> bool {
     match &pad.content {
         Content::Sound { id, .. } | Content::Voice { id, .. } | Content::Macro { id } => id.len() <= MAX_ID,
         Content::Action { page, .. } => page.as_ref().is_none_or(|page| page.len() <= MAX_ID),
+        Content::Task { task } => task.clone().checked().is_some(),
     }
 }
 

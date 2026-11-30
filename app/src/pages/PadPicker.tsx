@@ -8,12 +8,15 @@ import {
   MACRO_COLOUR,
   padsFrom,
   type Rgb,
+  shownSoundboards,
 } from "../customPages";
 import { useTexts } from "../i18n";
 import { CheckIcon, CloseIcon, LockIcon, PlusIcon, SearchIcon } from "../icons";
 import { type Macro, macroLength, stepsOf } from "../macros";
 import { PadPicture } from "../PadPicture";
 import { SearchSelect } from "../SearchSelect";
+import type { ShownPages } from "../settings";
+import { newTask, TASKS, type TaskKind } from "../tasks";
 import type { Lookup } from "./PagesPage";
 
 export type Tab = "sounds" | "voices" | "actions" | "macros";
@@ -28,7 +31,9 @@ export interface PickerStart {
 }
 
 function keyOf(pad: CustomPad): string {
-  return pad.kind === "action" ? `action:${pad.action}` : `${pad.kind}:${pad.id}`;
+  if (pad.kind === "action") return `action:${pad.action}`;
+  if (pad.kind === "task") return `task:${pad.task.does}`;
+  return `${pad.kind}:${pad.id}`;
 }
 
 interface Choice {
@@ -41,6 +46,7 @@ interface Choice {
   picture?: string | null;
   action?: Action;
   macro?: boolean;
+  task?: TaskKind;
   tint?: Rgb;
   locked: boolean;
 }
@@ -100,6 +106,7 @@ interface PickerProps {
   page: CustomPage;
   start: PickerStart;
   library: Library | null;
+  shownPages: ShownPages;
   lookup: Lookup;
   macros: Macro[];
   onOpenMacros: () => void;
@@ -107,20 +114,22 @@ interface PickerProps {
   onClose: () => void;
 }
 
-export function Picker({ page, start, library, lookup, macros, onOpenMacros, onPlace, onClose }: PickerProps) {
+export function Picker(props: PickerProps) {
+  const { page, start, library, shownPages, lookup, macros, onOpenMacros, onPlace, onClose } = props;
   const texts = useTexts();
   const [tab, setTab] = useState<Tab>(start.tab);
   const [chosen, setChosen] = useState<string[]>(start.chosen);
   const [query, setQuery] = useState("");
   const [soundboard, setSoundboard] = useState("");
   const current = page.pads[start.pad];
+  const soundboards = useMemo(() => shownSoundboards(library, shownPages), [library, shownPages]);
 
   const choices = useMemo((): Choice[] => {
     const search = query.trim().toLowerCase();
     const matches = (name: string) => !search || name.toLowerCase().includes(search);
     switch (tab) {
       case "sounds": {
-        const sounds: Choice[] = (library?.soundboards ?? [])
+        const sounds: Choice[] = soundboards
           .filter((board) => !soundboard || board.id === soundboard)
           .flatMap((board) =>
             board.sounds
@@ -151,14 +160,24 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
             locked: !voice.enabled,
           }));
       case "actions":
-        return ACTIONS.map((action) => ({
-          key: `action:${action}`,
-          id: action,
-          name: texts.actionNames[action],
-          sub: texts.actionTexts[action],
-          action,
-          locked: false,
-        }));
+        return [
+          ...ACTIONS.map((action) => ({
+            key: `action:${action}`,
+            id: action,
+            name: texts.actionNames[action],
+            sub: texts.actionTexts[action],
+            action,
+            locked: false,
+          })),
+          ...TASKS.map((task) => ({
+            key: `task:${task}`,
+            id: task,
+            name: texts.taskNames[task],
+            sub: texts.taskTexts[task],
+            task,
+            locked: false,
+          })),
+        ];
       case "macros":
         return macros.map((item) => {
           const length = macroLength(item, library) ?? 0;
@@ -173,7 +192,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
           };
         });
     }
-  }, [tab, library, soundboard, query, texts, macros]);
+  }, [tab, library, soundboards, soundboard, query, texts, macros]);
 
   // As many as there are pads for: the clicked one and the free ones
   const room = start.replace ? 1 : padsFrom(page.pads, start.pad).length;
@@ -193,6 +212,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
     if (kind === "sound") return { kind, id, name: lookup.sound(id)?.item.name ?? "", label: "", colour: null };
     if (kind === "voice") return { kind, id, name: lookup.voice(id)?.name ?? "", label: "", colour: null };
     if (kind === "macro") return { kind, id, label: "", colour: null };
+    if (kind === "task") return { kind, task: newTask(id as TaskKind, soundboards[0]?.id ?? null), label: "", colour: null };
     const action = id as Action;
     const target = action === "goToPage" ? lookup.targets.find((other) => other.id !== page.id)?.id : undefined;
     return { kind: "action", action, page: target, label: "", colour: null };
@@ -212,6 +232,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
   let currentName = "";
   if (current?.kind === "action") currentName = current.label || texts.actionNames[current.action];
   else if (current?.kind === "macro") currentName = current.label || lookup.macro(current.id)?.name || "";
+  else if (current?.kind === "task") currentName = current.label || texts.taskNames[current.task.does];
   else if (current) currentName = current.label || current.name;
   const needsVoicemod = (tab === "sounds" || tab === "voices") && !lookup.loaded;
 
@@ -255,7 +276,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
             label={texts.soundboard}
             options={[
               { value: "", label: texts.allSoundboards },
-              ...(library?.soundboards ?? []).map((board) => ({ value: board.id, label: board.name })),
+              ...soundboards.map((board) => ({ value: board.id, label: board.name })),
             ]}
             value={soundboard}
             onChange={setSoundboard}
@@ -289,6 +310,7 @@ export function Picker({ page, start, library, lookup, macros, onOpenMacros, onP
                     picture={choice.picture}
                     action={choice.action}
                     macro={choice.macro}
+                    task={choice.task}
                     tint={choice.tint}
                   />
                   <span className="text">

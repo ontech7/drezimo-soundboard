@@ -65,6 +65,12 @@ pub enum SliceIcon {
     Overlay,
     ResetVolumes,
     Replay,
+    Shortcut,
+    Open,
+    Type,
+    RandomSound,
+    Roulette,
+    GameRoom,
 }
 
 /// The wheel's size in pixels, on a screen of `scale`.
@@ -340,6 +346,11 @@ fn cubic(from: (f32, f32), first: (f32, f32), second: (f32, f32), to: (f32, f32)
 }
 
 /// Two waves, as the window draws Voicemod's background effects
+/// As thick as the lines, round
+fn dot(x: f32, y: f32) -> Vec<(f32, f32)> {
+    vec![(x, y), (x + 0.01, y)]
+}
+
 fn wave(y: f32) -> Vec<(f32, f32)> {
     let mut points = cubic((3.0, y), (6.0, y), (6.0, y - 3.0), (9.0, y - 3.0));
     points.extend(cubic((9.0, y - 3.0), (12.0, y - 3.0), (12.0, y), (15.0, y)));
@@ -437,6 +448,62 @@ fn icon_lines(icon: SliceIcon) -> Vec<Vec<(f32, f32)>> {
             arc(12.0, 12.0, 9.0, 180.0, -135.0),
             vec![(3.0, 4.0), (3.0, 9.0), (8.0, 9.0)],
             arc(12.0, 12.0, 2.5, 0.0, 360.0),
+        ],
+        SliceIcon::Shortcut => vec![
+            rounded(2.0, 6.0, 22.0, 18.0, 2.0),
+            dot(6.0, 10.0),
+            dot(10.0, 10.0),
+            dot(14.0, 10.0),
+            dot(18.0, 10.0),
+            vec![(7.0, 14.0), (17.0, 14.0)],
+        ],
+        SliceIcon::Open => vec![
+            vec![(14.0, 4.0), (20.0, 4.0), (20.0, 10.0)],
+            vec![(20.0, 4.0), (11.0, 13.0)],
+            vec![(18.0, 14.0), (18.0, 20.0), (4.0, 20.0), (4.0, 6.0), (10.0, 6.0)],
+        ],
+        SliceIcon::Type => vec![
+            vec![(4.0, 7.0), (4.0, 5.0), (15.0, 5.0), (15.0, 7.0)],
+            vec![(9.5, 5.0), (9.5, 19.0)],
+            vec![(7.0, 19.0), (12.0, 19.0)],
+            vec![(17.0, 11.0), (17.0, 19.0)],
+            vec![(15.0, 11.0), (19.0, 11.0)],
+            vec![(15.0, 19.0), (19.0, 19.0)],
+        ],
+        SliceIcon::RandomSound => vec![
+            rounded(4.0, 4.0, 20.0, 20.0, 3.0),
+            dot(8.5, 8.5),
+            dot(15.5, 8.5),
+            dot(12.0, 12.0),
+            dot(8.5, 15.5),
+            dot(15.5, 15.5),
+        ],
+        SliceIcon::Roulette => vec![
+            arc(12.0, 12.0, 8.5, 0.0, 360.0),
+            arc(12.0, 12.0, 3.0, 0.0, 360.0),
+            vec![(12.0, 3.5), (12.0, 9.0)],
+            vec![(12.0, 15.0), (12.0, 20.5)],
+            vec![(3.5, 12.0), (9.0, 12.0)],
+            vec![(15.0, 12.0), (20.5, 12.0)],
+        ],
+        // A gamepad: its body, a cross and a button
+        SliceIcon::GameRoom => vec![
+            vec![
+                (7.0, 7.5),
+                (17.0, 7.5),
+                (20.5, 10.5),
+                (21.5, 16.5),
+                (19.0, 18.0),
+                (16.0, 15.0),
+                (8.0, 15.0),
+                (5.0, 18.0),
+                (2.5, 16.5),
+                (3.5, 10.5),
+                (7.0, 7.5),
+            ],
+            vec![(8.0, 9.5), (8.0, 13.0)],
+            vec![(6.25, 11.25), (9.75, 11.25)],
+            arc(16.0, 11.25, 1.0, 0.0, 360.0),
         ],
     }
 }

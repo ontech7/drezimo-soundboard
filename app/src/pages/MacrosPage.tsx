@@ -4,13 +4,15 @@ import { Segmented, Toggle } from "../controls";
 import {
   ACTION_COLOURS,
   type CustomPage,
-  FAVOURITES_ID,
   type Library,
   type LibraryItem,
   MACRO_COLOUR,
+  type PageTarget,
+  pageTargets,
   type Rgb,
   rgb,
   shortened,
+  shownSoundboards,
   SOUND_COLOUR,
   useCustomPages,
   useLibrary,
@@ -68,8 +70,11 @@ import {
   overlapsItself,
 } from "./MacroTimeline";
 import { MacroGuide } from "./MacroGuide";
-import { PadPicture } from "../PadPicture";
+import { PadPicture, TASK_ICONS } from "../PadPicture";
+import { TaskFields } from "../TaskFields";
+import { isMacroTask, MACRO_TASKS, newTask, TASK_COLOURS, taskSummary } from "../tasks";
 import { SearchSelect } from "../SearchSelect";
+import type { ShownPages } from "../settings";
 import type { Status } from "../status";
 import { Dialog } from "./PadPicker";
 
@@ -93,21 +98,6 @@ const SWITCH_ICONS: Record<Switch, ReactNode> = {
   background: <BackgroundIcon />,
 };
 
-interface Target {
-  id: string;
-  name: string;
-}
-
-/** The pages a step can open, as the board has them */
-function targetsOf(pages: CustomPage[], library: Library | null, texts: Texts): Target[] {
-  return [
-    ...pages.map((page) => ({ id: page.id, name: page.name })),
-    ...(library?.favourites ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }] : []),
-    ...(library?.voices.some((voice) => voice.enabled) ? [{ id: VOICES_ID, name: texts.voicesPage }] : []),
-    ...(library?.soundboards ?? []).map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
-  ];
-}
-
 function findSound(library: Library | null, id: string): LibraryItem | undefined {
   for (const soundboard of library?.soundboards ?? []) {
     const sound = soundboard.sounds.find((item) => item.id === id);
@@ -123,7 +113,7 @@ interface Described {
   colour: Rgb;
 }
 
-export function describe(step: Step, texts: Texts, library: Library | null, targets: Target[]): Described {
+export function describe(step: Step, texts: Texts, library: Library | null, targets: PageTarget[]): Described {
   switch (step.type) {
     case "sound": {
       const sound = findSound(library, step.id);
@@ -168,6 +158,13 @@ export function describe(step: Step, texts: Texts, library: Library | null, targ
         colour: ACTION_COLOURS.goToPage,
       };
     }
+    case "task":
+      return {
+        title: texts.taskNames[step.task.does],
+        detail: taskSummary(step.task, texts, library),
+        icon: TASK_ICONS[step.task.does],
+        colour: TASK_COLOURS[step.task.does],
+      };
   }
 }
 
@@ -180,7 +177,14 @@ export function Tinted({ colour, children }: { colour: Rgb; children: ReactNode 
 }
 
 /** `guide`: the guide to how the section works is open */
-export function MacrosPage({ status, guide, onGuideClose }: { status: Status; guide: boolean; onGuideClose: () => void }) {
+interface Props {
+  status: Status;
+  shownPages: ShownPages;
+  guide: boolean;
+  onGuideClose: () => void;
+}
+
+export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   const texts = useTexts();
   const [macros, save, saveError, flush] = useMacros();
   const [pages] = useCustomPages();
@@ -196,7 +200,7 @@ export function MacrosPage({ status, guide, onGuideClose }: { status: Status; gu
   const [choosing, setChoosing] = useState<number | "new" | null>(null);
   // The track a sound added from the right-click menu goes on, if free there
   const [newTrack, setNewTrack] = useState<number | null>(null);
-  const targets = useMemo(() => targetsOf(pages ?? [], library, texts), [pages, library, texts]);
+  const targets = useMemo(() => pageTargets(pages ?? [], library, shownPages, texts), [pages, library, shownPages, texts]);
   // Undo and redo from anywhere on the page, but in a text field, which has its own
   const undoKeys = useRef<{ undo: () => void; redo: () => void } | null>(null);
   useEffect(() => {
@@ -460,6 +464,8 @@ export function MacrosPage({ status, guide, onGuideClose }: { status: Status; gu
             <StepEditor
               step={selectedAction}
               library={library}
+              shownPages={shownPages}
+              pages={pages ?? []}
               targets={targets}
               onChange={(step) =>
                 setTimeline({
@@ -541,7 +547,9 @@ export function MacrosPage({ status, guide, onGuideClose }: { status: Status; gu
         </div>
       </section>
 
-      {choosing !== null && <SoundChooser library={library} onPick={pickSound} onClose={() => setChoosing(null)} />}
+      {choosing !== null && (
+        <SoundChooser library={library} shownPages={shownPages} onPick={pickSound} onClose={() => setChoosing(null)} />
+      )}
     </>
   );
 }
@@ -646,7 +654,9 @@ function MacroTabs(props: TabsProps) {
 function StepEditor(props: {
   step: Step;
   library: Library | null;
-  targets: Target[];
+  shownPages: ShownPages;
+  pages: CustomPage[];
+  targets: PageTarget[];
   onChange: (step: Step) => void;
   onChooseSound: () => void;
 }) {
@@ -779,6 +789,19 @@ function StepEditor(props: {
           </div>
         </div>
       );
+    case "task":
+      return (
+        <div className="step-editor">
+          <TaskFields
+            task={step.task}
+            place="step"
+            library={library}
+            shownPages={props.shownPages}
+            pages={props.pages}
+            onChange={(task) => onChange({ ...step, task })}
+          />
+        </div>
+      );
   }
 }
 
@@ -815,6 +838,7 @@ const STEP_KINDS: { kind: Kind; icon: ReactNode; colour: Rgb }[] = [
   ...SWITCHES.map((kind) => ({ kind, icon: SWITCH_ICONS[kind], colour: ACTION_COLOURS[kind] })),
   { kind: "stopSounds", icon: <StopIcon />, colour: ACTION_COLOURS.stopSounds },
   { kind: "goToPage", icon: <GoToIcon />, colour: ACTION_COLOURS.goToPage },
+  ...MACRO_TASKS.map((kind) => ({ kind, icon: TASK_ICONS[kind], colour: TASK_COLOURS[kind] })),
 ];
 
 /** A new step of that kind; a sound is chosen first */
@@ -824,6 +848,7 @@ function stepOf(kind: Kind, firstTarget: string): Step | null {
   if (kind === "voice") return { type: "randomVoice" };
   if (kind === "stopSounds") return { type: "stopSounds" };
   if (kind === "goToPage") return { type: "goToPage", page: firstTarget };
+  if (isMacroTask(kind)) return { type: "task", task: newTask(kind, null) };
   return { type: "switch", switch: kind, state: "on" };
 }
 
@@ -879,12 +904,18 @@ function AddStep(props: { disabled: boolean; firstTarget: string; actionsOnly?: 
 }
 
 /** One sound, picked with a click: the licensed ones first */
-function SoundChooser(props: { library: Library | null; onPick: (sound: LibraryItem) => void; onClose: () => void }) {
+function SoundChooser(props: {
+  library: Library | null;
+  shownPages: ShownPages;
+  onPick: (sound: LibraryItem) => void;
+  onClose: () => void;
+}) {
   const texts = useTexts();
   const [query, setQuery] = useState("");
   const [soundboard, setSoundboard] = useState("");
   const search = query.trim().toLowerCase();
-  const sounds = (props.library?.soundboards ?? [])
+  const soundboards = shownSoundboards(props.library, props.shownPages);
+  const sounds = soundboards
     .filter((board) => !soundboard || board.id === soundboard)
     .flatMap((board) =>
       board.sounds
@@ -913,7 +944,7 @@ function SoundChooser(props: { library: Library | null; onPick: (sound: LibraryI
             label={texts.soundboard}
             options={[
               { value: "", label: texts.allSoundboards },
-              ...(props.library?.soundboards ?? []).map((board) => ({ value: board.id, label: board.name })),
+              ...soundboards.map((board) => ({ value: board.id, label: board.name })),
             ]}
             value={soundboard}
             onChange={setSoundboard}

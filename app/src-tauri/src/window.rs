@@ -180,6 +180,13 @@ pub fn is_shown(app: &AppHandle) -> bool {
         .is_some_and(|window| window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false))
 }
 
+/// Whether the window has the keyboard: keys sent now would land in it.
+pub fn is_focused(app: &AppHandle) -> bool {
+    let label = window_state(app).label();
+    app.get_webview_window(&label)
+        .is_some_and(|window| window.is_focused().unwrap_or(false))
+}
+
 fn window_state(app: &AppHandle) -> MutexGuard<'_, State> {
     app.state::<WindowState>().inner().0.lock().unwrap()
 }

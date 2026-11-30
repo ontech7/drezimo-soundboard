@@ -7,6 +7,11 @@ import { type Language, type SettingsView, saveSettings } from "../settings";
 import { newsOfLine } from "../news/changelog";
 import type { Status } from "../status";
 import { type UpdateState, useUpdateState } from "../updates";
+import { Tabs } from "../Tabs";
+import { TrophiesTab, WrappedTab } from "../wrapped/WrappedSettings";
+
+export type SettingsTab = "general" | "advanced" | "trophies";
+const TABS: SettingsTab[] = ["general", "advanced", "trophies"];
 
 interface About {
   version: string;
@@ -89,13 +94,18 @@ interface Props {
   onNews: (version: string) => void;
   /** The style meter was just found */
   onStyleFound: () => void;
+  /** A month's Wrapped, again */
+  onWrapped: (month: string) => void;
+  /** Kept by the window, so the page opens again on it */
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
 }
 
 /** Clicks on the version, close together, that find the style meter */
 const FIND_CLICKS = 7;
 const FIND_GAP = 800;
 
-export function SettingsPage({ settings, status, onTour, onNews, onStyleFound }: Props) {
+export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, onWrapped, tab, onTab }: Props) {
   const texts = useTexts();
   const clicks = useRef<number[]>([]);
   const clickVersion = () => {
@@ -126,38 +136,40 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound }:
   };
 
   return (
-    <>
-      <Section>
-        <Row label={texts.language}>
-          <Segmented
-            label={texts.language}
-            options={languages(texts)}
-            value={settings.language}
-            onChange={(language) => saveSettings({ ...settings, language })}
-          />
-        </Row>
-        {startAtLogin !== undefined && (
-          <Row
-            label={texts.startAtLogin}
-            text={startAtLogin === null ? texts.onlyInstalled : texts.startAtLoginText}
-            disabled={startAtLogin === null}
-          >
-            <Toggle
-              label={texts.startAtLogin}
-              checked={startAtLogin === true}
-              disabled={startAtLogin === null}
-              onChange={changeStartAtLogin}
+    <Tabs label={texts.nav.settings} tabs={TABS} names={texts.settingsTabs} tab={tab} onTab={onTab}>
+      {tab === "general" && (
+        <Section>
+          <Row label={texts.language}>
+            <Segmented
+              label={texts.language}
+              options={languages(texts)}
+              value={settings.language}
+              onChange={(language) => saveSettings({ ...settings, language })}
             />
           </Row>
-        )}
-        <Row label={texts.tour.label} text={texts.tour.settingText}>
-          <button type="button" className="button secondary" onClick={onTour}>
-            {texts.tour.watch}
-          </button>
-        </Row>
-      </Section>
+          {startAtLogin !== undefined && (
+            <Row
+              label={texts.startAtLogin}
+              text={startAtLogin === null ? texts.onlyInstalled : texts.startAtLoginText}
+              disabled={startAtLogin === null}
+            >
+              <Toggle
+                label={texts.startAtLogin}
+                checked={startAtLogin === true}
+                disabled={startAtLogin === null}
+                onChange={changeStartAtLogin}
+              />
+            </Row>
+          )}
+          <Row label={texts.tour.label} text={texts.tour.settingText}>
+            <button type="button" className="button secondary" onClick={onTour}>
+              {texts.tour.watch}
+            </button>
+          </Row>
+        </Section>
+      )}
 
-      {about && (
+      {tab === "general" && about && (
         <Section title={texts.about}>
           <Row label={texts.version}>
             {/* Clicked seven times, it finds the style meter */}
@@ -181,18 +193,21 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound }:
           {update && update.state !== "local" && <UpdateRow update={update} />}
         </Section>
       )}
+      {tab === "advanced" && <WrappedTab settings={settings} onOpen={onWrapped} />}
+      {tab === "advanced" && <BackupCard />}
+      {tab === "advanced" && (
+        <Section>
+          <Row label={texts.showDiagnostics} text={texts.diagnosticsText}>
+            <Toggle
+              label={texts.showDiagnostics}
+              checked={settings.diagnostics}
+              onChange={(diagnostics) => saveSettings({ ...settings, diagnostics })}
+            />
+          </Row>
+        </Section>
+      )}
 
-      <BackupCard />
-
-      <Section>
-        <Row label={texts.showDiagnostics} text={texts.diagnosticsText}>
-          <Toggle
-            label={texts.showDiagnostics}
-            checked={settings.diagnostics}
-            onChange={(diagnostics) => saveSettings({ ...settings, diagnostics })}
-          />
-        </Row>
-      </Section>
-    </>
+      {tab === "trophies" && <TrophiesTab />}
+    </Tabs>
   );
 }

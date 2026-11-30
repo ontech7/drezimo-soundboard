@@ -19,13 +19,14 @@ import {
   type Rgb,
   rgb,
   shortened,
+  shownSoundboards,
   SOUND_COLOUR,
   useCustomPages,
   useLibrary,
   VOICE_COLOUR,
 } from "../customPages";
 import { type Texts, useTexts } from "../i18n";
-import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, StopIcon, TrashIcon } from "../icons";
+import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, SearchIcon, StopIcon, TrashIcon } from "../icons";
 import { useDismiss } from "../dismiss";
 import { Slider } from "../controls";
 import { ColourPicker, RenameField } from "../editing";
@@ -34,7 +35,9 @@ import { MiniBoard } from "../MiniBoard";
 import { PadPicture } from "../PadPicture";
 import { type KindMode, type Outcomes, type PlaybackMode, typeChoice, usePressOutcomes } from "../pressAgain";
 import { PressAgainField } from "../PressAgainControls";
-import { SearchSelect } from "../SearchSelect";
+import { TaskFields } from "../TaskFields";
+import { TASK_COLOURS, type TaskKind } from "../tasks";
+import { matches, SearchSelect } from "../SearchSelect";
 import type { PressAgainByMode, ShownPages } from "../settings";
 import { Dialog, Picker, type PickerStart } from "./PadPicker";
 
@@ -50,6 +53,7 @@ interface Look {
   picture: string | null;
   action: Action | null;
   macro?: boolean;
+  task?: TaskKind;
   colour: Rgb;
   locked: boolean;
   missing: boolean;
@@ -134,6 +138,24 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
         missing: !found,
       };
     }
+    case "task": {
+      const own = texts.taskNames[pad.task.does];
+      // A random sound from a page deleted since
+      const pool = pad.task.does === "randomSound" ? pad.task.from : null;
+      const gone = pool?.kind === "page" && !lookup.targets.some((page) => page.id === pool.id);
+      return {
+        own,
+        name: shown(own),
+        sub: gone ? texts.missing : texts.taskTexts[pad.task.does],
+        voice: false,
+        picture: null,
+        action: null,
+        task: pad.task.does,
+        colour: pad.colour ?? TASK_COLOURS[pad.task.does],
+        locked: false,
+        missing: gone,
+      };
+    }
     case "action": {
       const target = pad.action === "goToPage" ? lookup.targets.find((page) => page.id === pad.page) : undefined;
       const own = target ? texts.goTo(target.name) : texts.actionNames[pad.action];
@@ -199,6 +221,7 @@ export function PagesPage(props: PagesProps) {
   const chooser = startingFrom && (
     <SoundboardChooser
       library={library}
+      shownPages={shownPages}
       onPick={(page) => {
         setStartingFrom(false);
         add(page);
@@ -342,6 +365,9 @@ export function PagesPage(props: PagesProps) {
           outcomes={outcomes}
           targets={lookup.targets.filter((target) => target.id !== page.id)}
           singleStop={singleStop}
+          library={library}
+          shownPages={shownPages}
+          pages={pages}
           onChange={(pad) => {
             // Heard at once while it plays
             if (pad.kind === "sound" && props.preview.playing === pad.id && pad.volume !== selectedPad.volume) {
@@ -361,6 +387,7 @@ export function PagesPage(props: PagesProps) {
           page={page}
           start={picking}
           library={library}
+          shownPages={shownPages}
           lookup={lookup}
           macros={macros ?? []}
           onOpenMacros={onOpenMacros}
@@ -397,6 +424,8 @@ function pickerStart(pad: number, content: CustomPad): PickerStart {
       return { pad, tab: "actions", chosen: [`action:${content.action}`], replace: true };
     case "macro":
       return { pad, tab: "macros", chosen: [`macro:${content.id}`], replace: true };
+    case "task":
+      return { pad, tab: "actions", chosen: [`task:${content.task.does}`], replace: true };
   }
 }
 
@@ -671,6 +700,7 @@ function PadGrid(props: GridProps) {
                   picture={shown.picture}
                   action={shown.action}
                   macro={shown.macro}
+                  task={shown.task}
                   tint={shown.colour}
                 />
                 <span className="name">{shown.name}</span>
@@ -824,6 +854,10 @@ interface InspectorProps {
   targets: { id: string; name: string }[];
   /** Voicemod's bridge was found: a sound's mode can be changed */
   singleStop: boolean;
+  /** For a random sound's choices */
+  library: Library | null;
+  shownPages: ShownPages;
+  pages: CustomPage[];
   onChange: (pad: CustomPad) => void;
   onReplace: () => void;
   onClear: () => void;
@@ -837,6 +871,9 @@ function Inspector({
   outcomes,
   targets,
   singleStop,
+  library,
+  shownPages,
+  pages,
   onChange,
   onReplace,
   onClear,
@@ -850,6 +887,7 @@ function Inspector({
         picture={shown.picture}
         action={shown.action}
         macro={shown.macro}
+        task={shown.task}
         tint={shown.colour}
         large
       />
@@ -881,6 +919,16 @@ function Inspector({
             empty={texts.noPage}
           />
         </div>
+      )}
+      {pad.kind === "task" && (
+        <TaskFields
+          task={pad.task}
+          place="pad"
+          library={library}
+          shownPages={shownPages}
+          pages={pages}
+          onChange={(task) => onChange({ ...pad, task })}
+        />
       )}
       {pad.kind === "sound" && (
         <VolumeField volume={pad.volume ?? null} bridge={singleStop} onChange={(volume) => onChange({ ...pad, volume })} />
@@ -986,9 +1034,16 @@ function ModeField({ sound, mode, bridge }: { sound: string; mode: KindMode; bri
   );
 }
 
-function SoundboardChooser(props: { library: Library | null; onPick: (page: CustomPage) => void; onClose: () => void }) {
+function SoundboardChooser(props: {
+  library: Library | null;
+  shownPages: ShownPages;
+  onPick: (page: CustomPage) => void;
+  onClose: () => void;
+}) {
   const texts = useTexts();
-  const soundboards = props.library?.soundboards.filter((soundboard) => soundboard.sounds.length > 0) ?? [];
+  const [query, setQuery] = useState("");
+  const filled = shownSoundboards(props.library, props.shownPages).filter((soundboard) => soundboard.sounds.length > 0);
+  const soundboards = filled.filter((soundboard) => matches(query, soundboard.name));
   // A soundboard longer than a page comes in parts of 36, as the board shows it: one of them makes the page
   const partsOf = (soundboard: Library["soundboards"][number]) => Math.ceil(soundboard.sounds.length / PAD_COUNT);
   const pick = (soundboard: Library["soundboards"][number], part: number) => {
@@ -1000,9 +1055,14 @@ function SoundboardChooser(props: { library: Library | null; onPick: (page: Cust
     const name = parts > 1 ? `${soundboard.name} ${part + 1}/${parts}` : soundboard.name;
     props.onPick({ id: newId(), name: shortened(name, MAX_PAGE_NAME), pads });
   };
+  const loaded = props.library?.soundboards.some((soundboard) => soundboard.sounds.length > 0) ?? false;
   let list: ReactNode;
-  if (soundboards.length === 0) {
+  if (!loaded) {
     list = <p className="muted nothing">{texts.voicemodNeeded}</p>;
+  } else if (filled.length === 0) {
+    list = <p className="muted nothing">{texts.allSoundboardsOff}</p>;
+  } else if (soundboards.length === 0) {
+    list = <p className="muted nothing">{texts.noResults}</p>;
   } else {
     list = (
       <div className="choices">
@@ -1056,6 +1116,21 @@ function SoundboardChooser(props: { library: Library | null; onPick: (page: Cust
       subtitle={texts.fromSoundboardText}
       onClose={props.onClose}
     >
+      {filled.length > 0 && (
+        <div className="picker-filters">
+          <label className="search">
+            <SearchIcon />
+            <input
+              type="search"
+              aria-label={texts.searchSoundboard}
+              placeholder={texts.searchSoundboard}
+              value={query}
+              data-autofocus
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        </div>
+      )}
       <div className="dialog-body">{list}</div>
     </Dialog>
   );

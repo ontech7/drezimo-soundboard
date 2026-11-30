@@ -5,6 +5,7 @@ use crate::display::texts::Texts;
 use crate::macros::Macro;
 use crate::press_again::PressAgain;
 use crate::protocol::{Effect, PAD_COUNT};
+use crate::tasks::Task;
 use serde::de::{IntoDeserializer, value};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -167,6 +168,8 @@ pub enum Action {
     ResetVolumes,
     /// Saves the instant replay's last seconds as a sound
     SaveReplay,
+    /// The games on the board
+    GameRoom,
 }
 
 /// What a pad does
@@ -186,6 +189,10 @@ pub enum Pad {
         id: String,
         name: String,
     },
+    Task {
+        task: Task,
+        name: String,
+    },
 }
 
 impl Pad {
@@ -193,7 +200,7 @@ impl Pad {
         match self {
             Self::Sound(sound) => &sound.name,
             Self::Voice(voice) => &voice.name,
-            Self::Action { name, .. } | Self::Macro { name, .. } => name,
+            Self::Action { name, .. } | Self::Macro { name, .. } | Self::Task { name, .. } => name,
         }
     }
 
@@ -202,7 +209,7 @@ impl Pad {
         match self {
             Self::Sound(sound) => sound.enabled,
             Self::Voice(voice) => voice.enabled,
-            Self::Action { .. } | Self::Macro { .. } => true,
+            Self::Action { .. } | Self::Macro { .. } | Self::Task { .. } => true,
         }
     }
 
@@ -210,7 +217,7 @@ impl Pad {
         match self {
             Self::Sound(sound) => &sound.image_url,
             Self::Voice(voice) => &voice.image_url,
-            Self::Action { .. } | Self::Macro { .. } => "",
+            Self::Action { .. } | Self::Macro { .. } | Self::Task { .. } => "",
         }
     }
 }
@@ -378,6 +385,10 @@ fn custom_page(
                 page: page.clone(),
             })
         }
+        Content::Task { task } => Some(Pad::Task {
+            task: task.clone(),
+            name: named(texts.task_name(task), &pad.label),
+        }),
         Content::Macro { id } => {
             let item = macros.iter().find(|item| item.id == *id)?;
             Some(Pad::Macro {

@@ -2,6 +2,7 @@
 
 use crate::press_again::PressAgain;
 use crate::soundboard::{Action, PlaybackMode};
+use crate::tasks::Task;
 use std::time::Duration;
 
 pub struct Texts {
@@ -16,6 +17,8 @@ pub struct Texts {
     pub voice: &'static str,
     /// Voicemod is not running
     pub open_voicemod: &'static str,
+    /// Under a page of the user's own, its pads that need no Voicemod working meanwhile
+    pub voicemod_closed: &'static str,
     pub connecting: &'static str,
     /// Voicemod refused the app's key: a newer app has a valid one
     pub update_app: &'static str,
@@ -57,6 +60,7 @@ pub struct Texts {
     pub wheel: Wheel,
     pub replay: Replay,
     pub pad_recording: PadRecording,
+    pub games: Games,
     decimal_separator: char,
     modes: Modes,
     actions: Actions,
@@ -111,6 +115,29 @@ pub struct PadRecording {
     pub failed_text: &'static str,
 }
 
+/// The game room's words, on the display
+pub struct Games {
+    pub room: &'static str,
+    /// In the order of `games::Game::ALL`
+    pub names: [&'static str; 5],
+    pub record: &'static str,
+    pub no_record: &'static str,
+    pub watch: &'static str,
+    pub your_turn: &'static str,
+    pub wrong: &'static str,
+    pub wait: &'static str,
+    pub go: &'static str,
+    pub too_soon: &'static str,
+    pub step: &'static str,
+    pub average: &'static str,
+    pub end: &'static str,
+    pub new_record: &'static str,
+    pub closed: &'static str,
+    pub points: &'static str,
+    pub level: &'static str,
+    pub moves: &'static str,
+}
+
 /// The playback modes' names
 struct Modes {
     restart: &'static str,
@@ -135,9 +162,26 @@ struct Actions {
     overlay: &'static str,
     reset_volumes: &'static str,
     save_replay: &'static str,
+    game_room: &'static str,
+    shortcut: &'static str,
+    open: &'static str,
+    type_text: &'static str,
+    random_sound: &'static str,
+    roulette: &'static str,
 }
 
 impl Texts {
+    pub fn task_name(&self, task: &Task) -> &'static str {
+        let names = &self.actions;
+        match task {
+            Task::Shortcut { .. } => names.shortcut,
+            Task::Open { .. } => names.open,
+            Task::Type { .. } => names.type_text,
+            Task::RandomSound { .. } => names.random_sound,
+            Task::Roulette { .. } => names.roulette,
+        }
+    }
+
     pub fn action_name(&self, action: Action) -> &'static str {
         let names = &self.actions;
         match action {
@@ -152,6 +196,7 @@ impl Texts {
             Action::Overlay => names.overlay,
             Action::ResetVolumes => names.reset_volumes,
             Action::SaveReplay => names.save_replay,
+            Action::GameRoom => names.game_room,
         }
     }
 
@@ -198,6 +243,7 @@ pub const ENGLISH: Texts = Texts {
     voices: "Voices",
     voice: "VOICE",
     open_voicemod: "OPEN IT ON THE COMPUTER",
+    voicemod_closed: "VOICEMOD IS CLOSED",
     connecting: "CONNECTING",
     update_app: "UPDATE THE APP",
     looped: "LOOP",
@@ -261,6 +307,26 @@ pub const ENGLISH: Texts = Texts {
         failed: "Not saved",
         failed_text: "Diagnostics says why",
     },
+    games: Games {
+        room: "GAME ROOM",
+        names: ["MOLES", "SIMON", "MEMORY", "REFLEX", "SNAKE"],
+        record: "record",
+        no_record: "no record yet",
+        watch: "WATCH",
+        your_turn: "YOUR TURN",
+        wrong: "WRONG",
+        wait: "WAIT",
+        go: "NOW!",
+        too_soon: "TOO SOON",
+        step: "step",
+        average: "average",
+        end: "END",
+        new_record: "NEW RECORD!",
+        closed: "GAME CLOSED",
+        points: "POINTS",
+        level: "LEVEL",
+        moves: "MOVES",
+    },
     decimal_separator: '.',
     modes: Modes {
         restart: "ONE-SHOT",
@@ -282,6 +348,12 @@ pub const ENGLISH: Texts = Texts {
         overlay: "Overlay",
         reset_volumes: "Volumes back",
         save_replay: "Save replay",
+        game_room: "Game room",
+        shortcut: "Shortcut",
+        open: "Open",
+        type_text: "Type text",
+        random_sound: "Random sound",
+        roulette: "Roulette",
     },
 };
 
@@ -294,6 +366,7 @@ pub const ITALIAN: Texts = Texts {
     voices: "Voci",
     voice: "VOCE",
     open_voicemod: "APRILO SUL COMPUTER",
+    voicemod_closed: "VOICEMOD È CHIUSO",
     connecting: "CONNESSIONE",
     update_app: "AGGIORNA L'APP",
     looped: "LOOP",
@@ -357,6 +430,26 @@ pub const ITALIAN: Texts = Texts {
         failed: "Non salvato",
         failed_text: "Diagnostica dice perché",
     },
+    games: Games {
+        room: "SALA GIOCHI",
+        names: ["TALPE", "SIMON", "MEMORY", "RIFLESSI", "SNAKE"],
+        record: "record",
+        no_record: "nessun record",
+        watch: "GUARDA",
+        your_turn: "TOCCA A TE",
+        wrong: "SBAGLIATO",
+        wait: "ASPETTA",
+        go: "ORA!",
+        too_soon: "TROPPO PRESTO",
+        step: "passo",
+        average: "media",
+        end: "FINE",
+        new_record: "NUOVO RECORD!",
+        closed: "PARTITA CHIUSA",
+        points: "PUNTI",
+        level: "LIVELLO",
+        moves: "MOSSE",
+    },
     decimal_separator: ',',
     modes: Modes {
         restart: "SINGOLO",
@@ -378,6 +471,12 @@ pub const ITALIAN: Texts = Texts {
         overlay: "Overlay",
         reset_volumes: "Rimetti volumi",
         save_replay: "Salva replay",
+        game_room: "Sala giochi",
+        shortcut: "Scorciatoia",
+        open: "Apri",
+        type_text: "Scrivi testo",
+        random_sound: "Suono a caso",
+        roulette: "Roulette",
     },
 };
 

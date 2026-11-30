@@ -88,10 +88,16 @@ enum Input {
     Test(TestInput),
     /// Shows Drezimo's display on the PC screen for a moment, from the Overlay page
     ScreenDisplayPreview,
+    /// The Wrapped on the board, renewed by the window; None gives the board back
+    Show(Option<crate::controller::BoardShow>),
     /// From the shortcut, the tray or the window: the board's own ways go through the controller
     SaveReplay,
     ReplaySaved(ReplayOutcome),
     PadRecorded(PadOutcome),
+    /// The game room, on a game if given; None closes it
+    GameRoom(Option<Option<crate::controller::Game>>),
+    /// The best of each game, as counted
+    GameRecords(std::collections::HashMap<String, u32>),
 }
 
 enum TestInput {
@@ -157,6 +163,38 @@ pub fn board_view(view: State<BoardViewState>) -> Option<BoardView> {
 #[tauri::command]
 pub fn display_frame(frame: State<DisplayFrame>) -> String {
     frame.0.lock().unwrap().clone()
+}
+
+/// The game room as the window shows it, while it is open
+#[derive(Default)]
+pub struct GameRoomState(Mutex<Option<crate::controller::RoomView>>);
+
+#[tauri::command]
+pub fn game_room(room: State<GameRoomState>) -> Option<crate::controller::RoomView> {
+    room.0.lock().unwrap().clone()
+}
+
+/// Opens the game room on the board, on `game` if given
+#[tauri::command]
+pub fn open_game_room(app: AppHandle, game: Option<String>) {
+    let game = game.as_deref().and_then(crate::controller::Game::from_id);
+    send(&app, Input::GameRoom(Some(game)));
+}
+
+#[tauri::command]
+pub fn close_game_room(app: AppHandle) {
+    send(&app, Input::GameRoom(None));
+}
+
+/// The games' records changed outside the board's games, as by a backup
+pub fn set_game_records(app: &AppHandle, records: std::collections::HashMap<String, u32>) {
+    send(app, Input::GameRecords(records));
+}
+
+/// What the window's Wrapped shows on the board, for a few seconds unless sent again
+#[tauri::command]
+pub fn show_on_board(app: AppHandle, show: Option<crate::controller::BoardShow>) {
+    send(&app, Input::Show(show));
 }
 
 /// Drezimo's display on the PC screen for a moment, to see where it sits
@@ -255,6 +293,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
     controller.set_shown_pages(settings.shown_pages.clone());
     controller.set_custom_pages(app.state::<CustomPagesState>().get());
     controller.set_macros(app.state::<MacrosState>().get());
+    controller.set_game_records(crate::wrapped::game_bests(app));
     controller.left_overrides(crate::sound_overrides::load(app));
     let mut kept_page = last_page::load(app);
     if let Some(page) = kept_page.clone() {
@@ -271,6 +310,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
     // SETTINGS sent and not answered yet: only the answer to the last one is current
     let mut settings_reads = 0;
     let mut shown_view = None;
+    let mut shown_room = None;
     // While a test runs, the controller's display waits here
     let mut screen = String::new();
     let mut tester: Option<Tester> = None;
@@ -460,8 +500,9 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
             Some(Input::ReadSoundLengths) => controller.read_sound_lengths(now),
             Some(Input::Test(input)) => match (input, &mut tester) {
                 (TestInput::Start, None) => {
-                    // Nothing plays meanwhile, a macro tried on the Macros page included
+                    // Nothing plays meanwhile, a macro tried on the Macros page included, and the games stop
                     controller.stop_macro(now);
+                    controller.close_game_room();
                     board.send(brightness_message(led_brightness(&settings, true)));
                     tester = Some(Tester::default());
                 }
@@ -476,6 +517,10 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 _ => {}
             },
             Some(Input::ScreenDisplayPreview) => controller.preview_screen_display(now),
+            Some(Input::Show(show)) => controller.show_on_board(show, now),
+            Some(Input::GameRoom(Some(game))) => controller.open_game_room(game, now),
+            Some(Input::GameRoom(None)) => controller.close_game_room(),
+            Some(Input::GameRecords(records)) => controller.set_game_records(records),
             Some(Input::SaveReplay) => controller.save_replay(),
             Some(Input::ReplaySaved(outcome)) => controller.replay_saved(&outcome, now),
             Some(Input::PadRecorded(outcome)) => controller.pad_recorded(&outcome, now),
@@ -529,6 +574,9 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                         send(&app, Input::ReplaySaved(outcome));
                     });
                 }
+                Output::Computer(command) => crate::computer::run(app, command),
+                Output::Stat(event) => crate::wrapped::count(app, event),
+                Output::Beep(beep) => crate::game_sounds::play(app, beep),
                 Output::PadRecording(PadRecording::Start) => pad::start(app),
                 Output::PadRecording(PadRecording::Cancel) => pad::cancel(app),
                 Output::PadRecording(PadRecording::Finish { place }) => {
@@ -565,6 +613,12 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
             // Stored before it is announced, as the status is
             app.state::<BoardTestState>().0.lock().unwrap().clone_from(&shown_test);
             let _ = app.emit("board-test", &shown_test);
+        }
+        let room = controller.room_view(now);
+        if room != shown_room {
+            app.state::<GameRoomState>().0.lock().unwrap().clone_from(&room);
+            let _ = app.emit("game-room", &room);
+            shown_room = room;
         }
         let view = controller.board_view(now);
         if view != shown_view {

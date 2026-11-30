@@ -331,3 +331,107 @@ export const ImportIcon = () => (
     <path d="M5 17v2h14v-2" />
   </Icon>
 );
+
+/** The actions with options of their own (tasks.ts) */
+export const ShortcutIcon = () => (
+  <Icon>
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+  </Icon>
+);
+
+export const OpenIcon = () => (
+  <Icon>
+    <path d="M14 4h6v6M20 4l-9 9" />
+    <path d="M18 14v6H4V6h6" />
+  </Icon>
+);
+
+export const TypeIcon = () => (
+  <Icon>
+    <path d="M4 7V5h11v2M9.5 5v14M7 19h5M17 11v8M15 11h4M15 19h4" />
+  </Icon>
+);
+
+export const DiceIcon = () => (
+  <Icon>
+    <rect x="4" y="4" width="16" height="16" rx="3" />
+    <path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
+  </Icon>
+);
+
+export const RouletteIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 3.5V9M12 15v5.5M3.5 12H9M15 12h5.5" />
+  </Icon>
+);
+
+/** The game room: a gamepad */
+export const GamepadIcon = () => (
+  <Icon>
+    <path d="M7 7.5h10l3.5 3 1 6-2.5 1.5-3-3H8l-3 3-2.5-1.5 1-6z" />
+    <path d="M8 9.5V13M6.25 11.25h3.5" />
+    <circle cx="16" cy="11.25" r="0.9" />
+  </Icon>
+);
+
+/** The games: a mole out of its hole, four squares, two cards, a snake */
+export const MoleIcon = () => (
+  <Icon>
+    <path d="M4 20h16M7 20v-6a5 5 0 0 1 10 0v6" />
+    <path d="M10 13h.01M14 13h.01" />
+  </Icon>
+);
+
+export const SimonIcon = () => (
+  <Icon>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+  </Icon>
+);
+
+export const MemoryIcon = () => (
+  <Icon>
+    <rect x="3" y="5" width="7.5" height="14" rx="1.5" />
+    <rect x="13.5" y="5" width="7.5" height="14" rx="1.5" />
+    <path d="M6.75 10v4M17.25 10v4" />
+  </Icon>
+);
+
+export const SnakeIcon = () => (
+  <Icon>
+    <path d="M4 18h6v-6h6V6h4" />
+    <path d="M20 6h.01" />
+  </Icon>
+);
+
+/** The Wrapped's trophies */
+export const TrophyIcon = () => (
+  <Icon>
+    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
+    <path d="M7 6H4.5a2.5 2.5 0 0 0 2.5 4M17 6h2.5a2.5 2.5 0 0 1-2.5 4" />
+  </Icon>
+);
+
+export const CalendarIcon = () => (
+  <Icon>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4" />
+  </Icon>
+);
+
+export const MoonIcon = () => (
+  <Icon>
+    <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
+  </Icon>
+);
+
+export const BoltIcon = () => (
+  <Icon>
+    <path d="M13 2.5 4.5 14H11l-1 7.5L18.5 10H12z" />
+  </Icon>
+);

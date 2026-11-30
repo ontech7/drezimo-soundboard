@@ -37,6 +37,8 @@ pub struct PadView {
     pub action: Option<Action>,
     #[serde(rename = "macro")]
     pub is_macro: bool,
+    /// What a pad with options of its own does, as the editor names it
+    pub task: Option<&'static str>,
     pub led: Led,
     /// Outside the licence
     pub locked: bool,
@@ -45,9 +47,10 @@ pub struct PadView {
 }
 
 impl Controller {
-    /// None while there is nothing to play: Voicemod away, or no soundboards.
+    /// None while there is nothing to play: Voicemod connecting, or no pages. With Voicemod closed, the user's own pages.
     pub fn board_view(&self, now: Instant) -> Option<BoardView> {
-        if self.voicemod != VoicemodStatus::Connected || self.pages.is_empty() {
+        let usable = self.voicemod == VoicemodStatus::Connected || self.voicemod_down();
+        if !usable || self.pages.is_empty() {
             return None;
         }
         let pads = (0..PADS as u8)
@@ -62,6 +65,10 @@ impl Controller {
                         _ => None,
                     },
                     is_macro: matches!(content, Some(Pad::Macro { .. })),
+                    task: match content {
+                        Some(Pad::Task { task, .. }) => Some(task.kind()),
+                        _ => None,
+                    },
                     led: self.led(usize::from(pad), now),
                     locked: content.is_some_and(|content| !content.enabled()),
                     records: self.records(pad),

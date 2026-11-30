@@ -146,6 +146,17 @@ function waiting(texts: Texts, status: Status): Waiting {
   }
 }
 
+/** Voicemod away, with pages of the user's own: what still works */
+function Offline() {
+  const texts = useTexts();
+  return (
+    <section className="card offline-card">
+      <p className="status-title">{texts.offlineTitle}</p>
+      <p className="muted">{texts.offlineText}</p>
+    </section>
+  );
+}
+
 function Waiting({ status, onMakePage }: { status: Status; onMakePage: () => void }) {
   const texts = useTexts();
   const shown = waiting(texts, status);
@@ -239,7 +250,7 @@ function Pad({ index, pad }: { index: number; pad: PadView }) {
         if (isKey(event)) press(false);
       }}
     >
-      {pad.name && <PadPicture voice={pad.voice} picture={pad.picture} action={pad.action} macro={pad.macro} />}
+      {pad.name && <PadPicture voice={pad.voice} picture={pad.picture} action={pad.action} macro={pad.macro} task={pad.task} />}
       <span className="name">{pad.name}</span>
     </button>
   );
@@ -346,6 +357,7 @@ export function SoundboardPage({ status, settings, view, onMakePage, onEditPage 
     <>
       <WhatIsNew />
       {status.mutedPlay && <MutedForMe settings={settings} cause={status.mutedPlay} />}
+      {view && status.voicemod.state !== "connected" && <Offline />}
       {view ? <Pads view={view} onEditPage={onEditPage} /> : !settling && <Waiting status={status} onMakePage={onMakePage} />}
     </>
   );

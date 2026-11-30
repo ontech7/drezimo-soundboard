@@ -38,6 +38,8 @@ pub enum LineKind {
     /// file when readable
     Play {
         id: String,
+        /// What its file is called, when Voicemod says
+        name: String,
         mode: PlaybackMode,
         repeat: bool,
         paused: bool,
@@ -104,6 +106,67 @@ pub fn follow(on_input: impl Fn(LogInput) + Send + 'static) {
             thread::sleep(POLL_INTERVAL);
         }
     });
+}
+
+/// Every sound the log tells was started, in local time, with the name its file gives: Voicemod's own sounds left
+/// out, and a press on a sound already playing only when it starts it again, as Drezimo counts it. None when there is
+/// no log to read, or it cannot be read now.
+pub fn past_plays() -> Option<Vec<(chrono::NaiveDateTime, String, String)>> {
+    let text = read_tail(&log_path()?, PAST_LIMIT).ok()?;
+    Some(plays_in(&String::from_utf8_lossy(&text)))
+}
+
+fn plays_in(text: &str) -> Vec<(chrono::NaiveDateTime, String, String)> {
+    text.lines()
+        .filter_map(|text| {
+            let line = parse_line(text, |_| None)?;
+            let LineKind::Play {
+                id, name, mode, repeat, ..
+            } = line.kind
+            else {
+                return None;
+            };
+            let again = matches!(mode, PlaybackMode::PlayRestart | PlaybackMode::PlayOverlap);
+            if repeat && !again {
+                return None;
+            }
+            let at = chrono::DateTime::<Local>::from(line.at).naive_local();
+            Some((at, id, name))
+        })
+        .collect()
+}
+
+/// The most of an old log read for the past months: a year and more of an everyday user
+const PAST_LIMIT: u64 = 32 * 1024 * 1024;
+
+/// The file's last `limit` bytes, from the start of a line
+fn read_tail(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let length = file.metadata()?.len();
+    let start = length.saturating_sub(limit);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    if start > 0 {
+        let first_line = bytes
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .map_or(bytes.len(), |end| end + 1);
+        bytes.drain(..first_line);
+    }
+    Ok(bytes)
+}
+
+/// Voicemod's sounds are files named "Pack - 03 - Honk.ogg": "Honk". The user's own have an id for a name: none.
+fn name_of_file(line: &str) -> String {
+    let Some(path) = after(line, ", path=").and_then(|rest| rest.rfind(", repMode=k").map(|end| &rest[..end])) else {
+        return String::new();
+    };
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    let name = stem.rsplit(" - ").next().unwrap_or(stem).trim();
+    let id_like = name.len() == 36 && name.chars().all(|char| char.is_ascii_hexdigit() || char == '-');
+    if id_like { String::new() } else { name.to_string() }
 }
 
 /// Where Voicemod keeps its log.
@@ -268,6 +331,7 @@ fn parse_line(line: &str, file_length: impl FnOnce(&Path) -> Option<Duration>) -
         let settings = &rest[settings_start..];
         LineKind::Play {
             id: id.to_string(),
+            name: name_of_file(line),
             mode: PlaybackMode::from_name(value(settings, "repMode=k")?),
             repeat,
             paused: value(settings, "soundStatus=") == Some("kPaused"),
@@ -278,6 +342,7 @@ fn parse_line(line: &str, file_length: impl FnOnce(&Path) -> Option<Duration>) -
         let id = rest.strip_suffix("` without reproduction mode logic")?;
         LineKind::Play {
             id: id.to_string(),
+            name: String::new(),
             mode: PlaybackMode::Unknown,
             repeat: false,
             paused: false,
@@ -335,6 +400,8 @@ pub enum LogEvent {
     /// length of its file, when readable
     Played {
         id: String,
+        /// What its file is called, when Voicemod says
+        name: String,
         repeat: bool,
         from_start: bool,
         state: State,
@@ -401,6 +468,7 @@ impl LogTracker {
             }
             LineKind::Play {
                 id,
+                name,
                 mode,
                 repeat,
                 paused,
@@ -449,6 +517,7 @@ impl LogTracker {
                 }
                 Some(LogEvent::Played {
                     id: id.clone(),
+                    name: name.clone(),
                     repeat: *repeat,
                     from_start,
                     state: self.active[id].state,
@@ -557,6 +626,7 @@ mod tests {
             repeat.kind,
             LineKind::Play {
                 id: "aa3c".into(),
+                name: "Honk".into(),
                 mode: PlaybackMode::PlayPause,
                 repeat: true,
                 paused: true,
@@ -596,6 +666,7 @@ mod tests {
             line.unwrap().kind,
             LineKind::Play {
                 id: "2597e302-6b20-4c7a-86bd-373438cf2ee9".into(),
+                name: String::new(),
                 mode: PlaybackMode::PlayRestart,
                 repeat: false,
                 paused: false,
@@ -832,6 +903,50 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn the_past_counts_a_press_again_only_when_it_starts_the_sound_again() {
+        let press = |id: &str, mode: &str, repeat: bool| {
+            let press = if repeat {
+                "playSound (processRepMode)"
+            } else {
+                "playSound"
+            };
+            text(
+                "10:00:00.000",
+                &format!("{press} id={id}, path=/x/cache/P - 01 - Honk.ogg, repMode=k{mode}, stopOthers=false"),
+            )
+        };
+        let log = [
+            press("a", "PlayRestart", false),
+            press("a", "PlayRestart", true),
+            press("b", "PlayOverlap", true),
+            press("c", "PlayPause", true),
+            press("d", "PlayStop", true),
+        ]
+        .join("\n");
+        let ids: Vec<String> = plays_in(&log).into_iter().map(|(_, id, _)| id).collect();
+        assert_eq!(ids, ["a", "a", "b"]);
+    }
+
+    #[test]
+    fn a_long_log_is_read_from_a_whole_line_near_its_end() {
+        let path = std::env::temp_dir().join(format!("drezimo-tail-test-{}.log", std::process::id()));
+        std::fs::write(&path, "first line\nsecond line\nthird\n").unwrap();
+        assert_eq!(read_tail(&path, 100).unwrap(), b"first line\nsecond line\nthird\n");
+        assert_eq!(read_tail(&path, 10).unwrap(), b"third\n");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn names_a_sound_by_its_file() {
+        let line = "[2026-10-29 10:46:54.677] [AudioAgent] [info] [SoundboardController] playSound id=a, \
+                    path=/x/cache/Prankster - 03 - Honk.ogg, repMode=kPlayRestart, stopOthers=false";
+        assert_eq!(name_of_file(line), "Honk");
+        let own = "[2026-11-02 19:07:10.229] [AudioAgent] [info] [SoundboardController] playSound id=b, \
+                   path=C:/x/tuna/2597e302-6b20-4c7a-86bd-373438cf2ee9.ogg, repMode=kPlayOverlap, stopOthers=false";
+        assert_eq!(name_of_file(own), "");
     }
 
     #[test]

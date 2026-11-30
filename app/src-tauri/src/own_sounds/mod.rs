@@ -606,6 +606,7 @@ pub async fn save_own_sound(app: AppHandle, edit: Edit) -> Result<String, String
                 picture: None,
             };
             change(&app, |sounds| sounds.insert(0, sound))?;
+            crate::wrapped::count(&app, crate::stats::Event::Recorded);
             id
         }
     };

@@ -102,6 +102,8 @@ export function ActionHalf(props: Props) {
       return half(acted ? words.volumesBack : null, <ResetVolumes words={words} back={acted} />);
     case "saveReplay":
       return half(acted ? words.replaySaved : null, <ReplayOnScreen words={words} saved={acted} />);
+    case "gameRoom":
+      return half(acted ? words.gameRoomOpen : null, <GameRoomScene words={words} open={acted} />);
     case "wheel":
       return half(acted ? words.wheelOpen : null, <WheelScene slices={props.wheel} selected={null} open={acted} />);
     case "overlay": {
@@ -391,6 +393,20 @@ function ReplayOnScreen({ words, saved }: { words: ExplainTexts; saved: boolean 
       <div className={saved ? "explain-notice shown" : "explain-notice"}>
         <i />
         {words.replaySaved}
+      </div>
+    </div>
+  );
+}
+
+/** Drezimo's display, on the game room once open */
+function GameRoomScene({ words, open }: { words: ExplainTexts; open: boolean }) {
+  return (
+    <div className={open ? "explain-oled flash" : "explain-oled"}>
+      <small>{open ? `${words.gameRoom} 1/5` : words.pageCounter(1, 3)}</small>
+      <div className="explain-oled-names">
+        <div className="explain-oled-strip">
+          <span>{open ? words.firstGame : words.sample.pages[0]}</span>
+        </div>
       </div>
     </div>
   );

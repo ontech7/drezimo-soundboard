@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { useBoardActivity } from "./board";
@@ -5,7 +6,8 @@ import { useBoardView } from "./boardView";
 import { TEXTS, TextsContext } from "./i18n";
 import { BoardPage, type BoardTab } from "./pages/BoardPage";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { GamesPage } from "./pages/GamesPage";
+import { SettingsPage, type SettingsTab } from "./pages/SettingsPage";
 import { MacrosPage } from "./pages/MacrosPage";
 import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
@@ -23,8 +25,12 @@ import { WhatsNew } from "./news/WhatsNew";
 import { Tour } from "./tour/Tour";
 import { useNews } from "./updates";
 import { windowReady } from "./window";
+import { loadWrapped, type TrophyId, type Wrapped } from "./wrapped/wrapped";
+import { WrappedDialog } from "./wrapped/WrappedDialog";
 
 const HINT_TIME = 8000;
+// How often an open window asks whether a month's Wrapped is due
+const WRAPPED_CHECK_EVERY = 10 * 60 * 1000;
 
 export default function App() {
   const status = useStatus();
@@ -35,6 +41,7 @@ export default function App() {
   const view = useBoardView();
   const [page, setPage] = useState<PageId>("soundboard");
   const [boardTab, setBoardTab] = useState<BoardTab>("pad");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
   const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
   // The style meter just found: a toast leads to it for a while
@@ -50,6 +57,12 @@ export default function App() {
   // The news of the version just installed, once; or again from Settings
   const [news, dismissNews] = useNews();
   const [newsAgain, setNewsAgain] = useState<string | null>(null);
+  // A month's Wrapped: the one just ended opens by itself once, a past one from Settings
+  const [wrapped, setWrapped] = useState<{ month: Wrapped; due: boolean } | null>(null);
+  // Trophies just won: a toast tells them for a while
+  const [won, setWon] = useState<TrophyId[]>([]);
+  // macOS refused the keys of a shortcut or a text: stays until closed
+  const [keysRefused, setKeysRefused] = useState(false);
   const ready = status !== null && settings !== null && news !== undefined;
   const language = settings?.shownLanguage ?? "english";
 
@@ -73,6 +86,52 @@ export default function App() {
 
   // The hint waits for the news to close, so it is seen
   const hintShown = hint && !newsShown;
+
+  // After the tour and the news, the month just ended; checked again whenever the window comes back
+  const wrappedWaits = !ready || tourShown || Boolean(newsShown) || wrapped !== null || !settings?.wrapped;
+  const wrappedSeen = settings?.wrappedSeen;
+  useEffect(() => {
+    if (wrappedWaits) return;
+    // A month opened from Settings meanwhile is not replaced by the one due
+    let gone = false;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      invoke<string | null>("wrapped_due")
+        .then((month) => (month ? loadWrapped(month) : null))
+        .then((month) => month && !gone && setWrapped({ month, due: true }))
+        .catch((error) => console.error("cannot read the Wrapped", error));
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    // A window left open into the 1st
+    const timer = setInterval(check, WRAPPED_CHECK_EVERY);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [wrappedWaits, wrappedSeen]);
+
+  useEffect(() => {
+    const stop = listen<TrophyId[]>("trophies-won", (event) => setWon((before) => [...before, ...event.payload]));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  useEffect(() => {
+    const stop = listen("keys-need-permission", () => setKeysRefused(true));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  // While the style meter's toast shows, the trophies wait their turn
+  useEffect(() => {
+    if (won.length === 0 || styleFound) return;
+    const timer = setTimeout(() => setWon([]), HINT_TIME);
+    return () => clearTimeout(timer);
+  }, [won, styleFound]);
   useEffect(() => {
     if (!hintShown) return;
     const timer = setTimeout(() => setHint(false), HINT_TIME);
@@ -91,13 +150,25 @@ export default function App() {
     };
   }, [settings, tourShown]);
 
+  // So does closing it on the Wrapped: the board is given back, and the month does not open again
+  useEffect(() => {
+    if (!settings || !wrapped) return;
+    const unlisten = listen("window-closed", () => {
+      if (wrapped.due) saveSettings({ ...settings, wrappedSeen: wrapped.month.month });
+      setWrapped(null);
+    });
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, [settings, wrapped]);
+
   useEffect(() => {
     document.documentElement.lang = language === "italian" ? "it" : "en";
   }, [language]);
 
   if (!status || !settings) return null;
   const texts = TEXTS[language];
-  const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay"];
+  const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay", "games"];
   if (settings.diagnostics) pages.push("diagnostics");
   // Diagnostics turned off while shown
   const shown = page === "settings" || pages.includes(page) ? page : "soundboard";
@@ -125,7 +196,7 @@ export default function App() {
           {shown !== "sounds" && (
             <header className="page-header">
               {shown === "soundboard" ? <SoundboardTitle status={status} playable={!!view} /> : <h1>{texts.nav[shown]}</h1>}
-              {shown === "soundboard" && (
+              {(shown === "soundboard" || shown === "games") && (
                 <div className="page-tools">
                   <DisplayButton />
                   <VirtualKnob />
@@ -168,6 +239,7 @@ export default function App() {
           {shown === "macros" && (
             <MacrosPage
               status={status}
+              shownPages={settings.shownPages}
               guide={macroGuideShown}
               onGuideClose={() => {
                 setMacroGuide(false);
@@ -185,6 +257,7 @@ export default function App() {
             />
           )}
           {shown === "overlay" && <OverlayPage settings={settings} status={status} tab={overlayTab} onTab={setOverlayTab} />}
+          {shown === "games" && <GamesPage settings={settings} />}
           {shown === "diagnostics" && <DiagnosticsPage status={status} activity={activity} />}
           {shown === "settings" && (
             <SettingsPage
@@ -193,6 +266,13 @@ export default function App() {
               onTour={() => setTour(true)}
               onNews={setNewsAgain}
               onStyleFound={() => setStyleFound(true)}
+              tab={settingsTab}
+              onTab={setSettingsTab}
+              onWrapped={(month) =>
+                loadWrapped(month)
+                  .then((shown) => shown && setWrapped({ month: shown, due: false }))
+                  .catch((error) => console.error("cannot read the Wrapped", error))
+              }
             />
           )}
         </main>
@@ -218,6 +298,51 @@ export default function App() {
             setNewsAgain(null);
           }}
         />
+      )}
+      {wrapped && (
+        <WrappedDialog
+          wrapped={wrapped.month}
+          onClose={() => {
+            if (wrapped.due) saveSettings({ ...settings, wrappedSeen: wrapped.month.month });
+            setWrapped(null);
+          }}
+        />
+      )}
+      {keysRefused && (
+        <div className="toast permission-toast" role="alert">
+          <div>
+            <b>{texts.keysPermission.title}</b>
+            <p>{texts.keysPermission.text}</p>
+          </div>
+          <div className="permission-buttons">
+            <button
+              type="button"
+              onClick={() =>
+                invoke("open_accessibility_settings").catch((error) => console.error("cannot open System Settings", error))
+              }
+            >
+              {texts.keysPermission.open}
+            </button>
+            <button type="button" className="quiet" onClick={() => setKeysRefused(false)}>
+              {texts.keysPermission.close}
+            </button>
+          </div>
+        </div>
+      )}
+      {won.length > 0 && !styleFound && (
+        <div className="toast" role="status">
+          {texts.wrapped.won(won.map((trophy) => texts.wrapped.names[trophy][0]).join(", "))}
+          <button
+            type="button"
+            onClick={() => {
+              setWon([]);
+              setSettingsTab("trophies");
+              open("settings");
+            }}
+          >
+            {texts.wrapped.see}
+          </button>
+        </div>
       )}
       {styleFound && (
         <div className="toast style-found" role="status">

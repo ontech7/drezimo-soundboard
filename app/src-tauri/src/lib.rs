@@ -1,12 +1,14 @@
 mod backup;
 mod board;
 mod board_test;
+mod computer;
 mod controller;
 mod custom_pages;
 mod device;
 mod display;
 mod errors;
 mod firmware;
+mod game_sounds;
 mod knob;
 mod last_page;
 mod macros;
@@ -25,8 +27,10 @@ mod settings;
 mod shortcut;
 mod sound_overrides;
 mod soundboard;
+mod stats;
 mod style;
 mod style_pictures;
+mod tasks;
 mod tour;
 mod tray;
 mod updates;
@@ -35,6 +39,7 @@ mod voicemod_bridge;
 mod voicemod_log;
 mod wheel;
 mod window;
+mod wrapped;
 
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent};
@@ -69,6 +74,7 @@ pub fn run() {
         .manage(device::DisplayFrame::default())
         .manage(device::BoardViewState::default())
         .manage(device::BoardTestState::default())
+        .manage(device::GameRoomState::default())
         .manage(device::LastUse::default())
         .manage(custom_pages::LibraryState::default())
         .manage(updates::UpdateStateHolder::default())
@@ -148,6 +154,16 @@ pub fn run() {
             own_sounds::set_own_sound_colour,
             own_sounds::set_own_sound_picture,
             own_sounds::export_pack,
+            wrapped::wrapped_due,
+            device::show_on_board,
+            wrapped::wrapped_months,
+            wrapped::wrapped,
+            wrapped::trophies,
+            wrapped::game_records,
+            computer::open_accessibility_settings,
+            device::game_room,
+            device::open_game_room,
+            device::close_game_room,
             own_sounds::open_pack_file,
             own_sounds::open_pack_data,
             own_sounds::import_pack,
@@ -183,6 +199,8 @@ pub fn run() {
             app.manage(macros::load(app.handle()));
             app.manage(news::load(app.handle()));
             app.manage(own_sounds::load(app.handle()));
+            app.manage(wrapped::load(app.handle()));
+            wrapped::keep_saving(app.handle());
             tray::create(app.handle())?;
             device::start(app.handle().clone());
             let replay = app.state::<settings::SettingsState>().get().replay;
@@ -210,6 +228,7 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         // The app lives on with no window; Quit in the tray menu exits with a code
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => wrapped::save_now(app),
         // Opened again from Finder while running
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::open(app),

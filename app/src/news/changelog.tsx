@@ -12,7 +12,10 @@ export type Scene =
   | "padPreview"
   | "ownSounds"
   | "instantReplay"
-  | "padRecording";
+  | "padRecording"
+  | "pcActions"
+  | "wrapped"
+  | "games";
 
 export interface Highlight {
   scene: Scene;
@@ -540,6 +543,134 @@ const V1_4_1: Record<Shown, Changelog> = {
     words: NO_WORDS,
   },
 };
+const V1_5_0: Record<Shown, Changelog> = {
+  english: {
+    highlights: [
+      {
+        scene: "pcActions",
+        title: "Drezimo works the computer too",
+        text: (
+          <>
+            Five new actions for pads, knob gestures, the action wheel and macros: a <strong>shortcut</strong> pressed in the
+            program in front (held down too, for a push-to-talk) or a media key, a <strong>program or a link</strong> opened, a{" "}
+            <strong>ready text</strong> typed where the cursor is, a <strong>random sound</strong> and the{" "}
+            <strong>roulette</strong>, a light running over the page that plays the pad it stops on.
+          </>
+        ),
+      },
+      {
+        scene: "wrapped",
+        title: "Drezimo Wrapped",
+        text: (
+          <>
+            On the 1st of each month, the month just ended: how many sounds, your <strong>top five</strong>, the days and hours,
+            and a <strong>heat map</strong> of the pads that lights up on Drezimo itself. Plus <strong>53 trophies</strong> to
+            win over the years. It counts on this computer only and sends nothing anywhere; Settings stops it opening by itself
+            and opens past months.
+          </>
+        ),
+      },
+      {
+        scene: "games",
+        title: "A game room on Drezimo",
+        text: (
+          <>
+            Five games on the pads, the knob and the display: <strong>Moles</strong>, <strong>Simon</strong>,{" "}
+            <strong>Memory</strong>, <strong>Reflex</strong> and <strong>Snake</strong>, with records and ten more trophies, 63
+            in all. Nothing reaches Voicemod: the short sounds play only on the computer. Open it from the new{" "}
+            <strong>Games</strong> page, or put the Game room action on a pad, a knob gesture or the wheel.
+          </>
+        ),
+      },
+    ],
+    fixes: [
+      <>
+        <strong>Settings</strong> are split into three tabs: General, Advanced and Trophies.
+      </>,
+      <>
+        With <strong>Voicemod closed</strong>, the pads of your own pages that need no Voicemod still work: shortcuts, open,
+        type text, go to a page, the game room and the instant replay. The others blink red until you open it.
+      </>,
+      <>
+        <strong>Shortcuts</strong> press the keys you recorded on any keyboard layout, and show them as printed on your
+        keyboard; the <strong>&lt;</strong> key and the keypad can be recorded too.
+      </>,
+      <>
+        On the Mac, if an update takes away the <strong>Accessibility</strong> permission, a notice says how to give it back.
+      </>,
+      <>
+        Every list to pick from can be <strong>searched</strong> by typing, and the pages and soundboards you turned off no
+        longer show up in them.
+      </>,
+    ],
+    words: NO_WORDS,
+  },
+  italian: {
+    highlights: [
+      {
+        scene: "pcActions",
+        title: "Drezimo comanda anche il computer",
+        text: (
+          <>
+            Cinque nuove azioni per i pad, i gesti della manopola, la ruota delle azioni e le macro: una{" "}
+            <strong>scorciatoia</strong> premuta nel programma davanti (anche tenuta premuta, per il push-to-talk) o un tasto
+            multimediale, un <strong>programma o un link</strong> da aprire, un <strong>testo pronto</strong> scritto dove c'è
+            il cursore, un <strong>suono a caso</strong> e la <strong>roulette</strong>, una luce che corre sulla pagina e suona
+            il pad dove si ferma.
+          </>
+        ),
+      },
+      {
+        scene: "wrapped",
+        title: "Drezimo Wrapped",
+        text: (
+          <>
+            Il primo di ogni mese, il mese appena finito: quanti suoni, i tuoi <strong>cinque preferiti</strong>, i giorni e le
+            ore, e una <strong>mappa di calore</strong> dei pad che si accende sul Drezimo stesso. In più{" "}
+            <strong>53 trofei</strong> da prendere negli anni. Conta solo su questo computer e non manda niente a nessuno; dalle
+            Impostazioni smetti di farlo aprire da solo o rivedi i mesi passati.
+          </>
+        ),
+      },
+      {
+        scene: "games",
+        title: "Una sala giochi sul Drezimo",
+        text: (
+          <>
+            Cinque giochi su pad, manopola e display: <strong>Talpe</strong>, <strong>Simon</strong>, <strong>Memory</strong>,{" "}
+            <strong>Riflessi</strong> e <strong>Snake</strong>, con i record e dieci trofei in più, 63 in tutto. A Voicemod non
+            arriva niente: i brevi suoni si sentono solo dal computer. Si apre dalla nuova pagina <strong>Giochi</strong>, o con
+            l'azione Sala giochi su un pad, un gesto della manopola o la ruota.
+          </>
+        ),
+      },
+    ],
+    fixes: [
+      <>
+        Le <strong>Impostazioni</strong> sono divise in tre tab: Generali, Avanzate e Trofei.
+      </>,
+      <>
+        Con <strong>Voicemod chiuso</strong>, i pad delle tue pagine che non ne hanno bisogno funzionano lo stesso: scorciatoie,
+        apri, scrivi testo, vai a una pagina, la sala giochi e il replay istantaneo. Gli altri lampeggiano di rosso finché non
+        lo apri.
+      </>,
+      <>
+        Le <strong>scorciatoie</strong> premono i tasti che hai registrato con qualsiasi disposizione della tastiera, e li
+        mostrano come sono stampati sulla tua; si possono registrare anche il tasto <strong>&lt;</strong> e il tastierino
+        numerico.
+      </>,
+      <>
+        Sul Mac, se un aggiornamento toglie il permesso di <strong>Accessibilità</strong>, un avviso spiega come ridarlo.
+      </>,
+      <>
+        In ogni elenco da cui scegliere si può <strong>cercare</strong> scrivendo, e le pagine e le soundboard che hai spento
+        non compaiono più.
+      </>,
+    ],
+    words: NO_WORDS,
+  },
+};
+
 /** By version, in each language the window speaks: a version without news shows only the line of its release */
 const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.2.0": V1_2_0,
@@ -547,6 +678,7 @@ const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.3.0": V1_3_0,
   "1.4.0": V1_4_0,
   "1.4.1": V1_4_1,
+  "1.5.0": V1_5_0,
 };
 
 export function hasChangelog(version: string): boolean {

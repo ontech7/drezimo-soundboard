@@ -1,11 +1,13 @@
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useState } from "react";
 import { Row, Section, Slider } from "./controls";
-import { pageTargets, useCustomPages, useLibrary } from "./customPages";
+import { pageTargets, shownSoundboards, useCustomPages, useLibrary } from "./customPages";
 import { useTexts } from "./i18n";
 import { BRIDGE_ACTIONS, goneTarget, PRESS_ACTIONS, TURN_ACTIONS, usesWheel } from "./knob";
 import { useMacros } from "./macros";
 import { SearchSelect } from "./SearchSelect";
 import { type KnobSettings, type PressAction, type SettingsView, saveSettings } from "./settings";
+import { TaskFields } from "./TaskFields";
+import { newTask, TASKS, type TaskKind } from "./tasks";
 import type { Status } from "./status";
 import type { KnobGesture } from "./explain/story";
 
@@ -55,10 +57,13 @@ export function KnobTab({ settings, status }: { settings: SettingsView; status: 
 
   const pressControl = (gesture: PressGesture, inDialog: boolean): { control: ReactNode; gone?: string } => {
     const choice = knob[gesture];
-    const pick = (action: PressAction["action"]) => {
-      if (action === "macro") save(gesture, { action, macroId: macros?.[0]?.id ?? "" });
+    const pick = (action: string) => {
+      if (action.startsWith("task:")) {
+        const kind = action.slice("task:".length) as TaskKind;
+        save(gesture, { action: "task", task: newTask(kind, shownSoundboards(library, settings.shownPages)[0]?.id ?? null) });
+      } else if (action === "macro") save(gesture, { action, macroId: macros?.[0]?.id ?? "" });
       else if (action === "page") save(gesture, { action, page: targets[0]?.id ?? "" });
-      else save(gesture, { action });
+      else save(gesture, { action } as PressAction);
     };
     // A target deleted since: the select shows none, and the row says why
     const gone = goneTarget(choice, macros, targets, library, texts);
@@ -92,13 +97,16 @@ export function KnobTab({ settings, status }: { settings: SettingsView; status: 
     }
     const control = (
       <div className={selectClass(choice.action)}>
-        <SearchSelect
+        <SearchSelect<string>
           label={knobTexts.gestures[gesture]}
-          options={PRESS_ACTIONS.map((action) => ({
-            value: action,
-            label: label(action, knobTexts.pressActions[action], choice.action),
-          }))}
-          value={choice.action}
+          options={[
+            ...PRESS_ACTIONS.map((action) => ({
+              value: action,
+              label: label(action, knobTexts.pressActions[action], choice.action),
+            })),
+            ...TASKS.map((task) => ({ value: `task:${task}`, label: texts.taskNames[task] })),
+          ]}
+          value={choice.action === "task" ? `task:${choice.task.does}` : choice.action}
           onChange={pick}
           {...placed(inDialog)}
         />
@@ -120,15 +128,29 @@ export function KnobTab({ settings, status }: { settings: SettingsView; status: 
 
   const pressRow = (gesture: PressGesture, hint?: string) => {
     const { control, gone } = pressControl(gesture, false);
+    const choice = knob[gesture];
     return (
-      <Row
-        key={gesture}
-        label={knobTexts.gestures[gesture]}
-        text={gone ?? wheelHint(gesture) ?? hint}
-        onExplain={() => setExplained(gesture)}
-      >
-        {control}
-      </Row>
+      <Fragment key={gesture}>
+        <Row
+          label={knobTexts.gestures[gesture]}
+          text={gone ?? wheelHint(gesture) ?? hint}
+          onExplain={() => setExplained(gesture)}
+        >
+          {control}
+        </Row>
+        {choice.action === "task" && (
+          <div className="row-task">
+            <TaskFields
+              task={choice.task}
+              place="gesture"
+              library={library}
+              shownPages={settings.shownPages}
+              pages={pages ?? []}
+              onChange={(task) => save(gesture, { action: "task", task })}
+            />
+          </div>
+        )}
+      </Fragment>
     );
   };
 

@@ -4,6 +4,11 @@ import { CheckIcon, ChevronLeft, ChevronRight } from "../icons";
 import { Stage } from "../tour/Tour";
 import { Sounds } from "../tour/slides";
 import { DEFAULT_REPLAY_KEYS, keyCaps } from "../ownSounds";
+import { type Rgb, rgb } from "../customPages";
+import { TASK_ICONS } from "../PadPicture";
+import { TASK_COLOURS, TASKS } from "../tasks";
+import { heat, type TrophyId } from "../wrapped/wrapped";
+import { TrophyCard } from "../wrapped/WrappedDialog";
 import type { News, Scene, SceneWords } from "./changelog";
 
 /** What is new in the version just installed, page by page as the tour, the fixes last */
@@ -132,7 +137,92 @@ function SceneOf({ scene, words }: { scene: Scene; words: SceneWords }) {
       return <InstantReplay />;
     case "padRecording":
       return <PadRecording />;
+    case "pcActions":
+      return <PcActions />;
+    case "wrapped":
+      return <WrappedScene />;
+    case "games":
+      return <GamesScene />;
   }
+}
+
+/** Where the hand goes on a sample month, and three trophies */
+const SAMPLE_HEAT = [
+  9, 21, 16, 7, 4, 2, 13, 12, 9, 5, 3, 1, 6, 7, 5, 3, 1, 0, 3, 2, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+];
+const SAMPLE_TROPHIES: TrophyId[] = ["nightOwl", "rapidFire", "streak7"];
+
+function WrappedScene() {
+  return (
+    <div className="news-wrapped" aria-hidden="true">
+      <div className="wrapped-heat-grid">
+        {SAMPLE_HEAT.map((presses, index) => {
+          const colour = heat(presses, 21);
+          return <span key={index} style={colour ? ({ "--heat": rgb(colour) } as CSSProperties) : undefined} />;
+        })}
+      </div>
+      <div className="news-wrapped-trophies">
+        {SAMPLE_TROPHIES.map((trophy) => (
+          <TrophyCard key={trophy} trophy={trophy} won fresh />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Moles on the pads, and the display keeping the score */
+const MOLES = new Map<number, Rgb>([
+  [3, [34, 224, 90]],
+  [8, [34, 224, 90]],
+  [16, [255, 42, 42]],
+  [21, [34, 224, 90]],
+  [31, [34, 224, 90]],
+]);
+
+function GamesScene() {
+  const name = useTexts().games.names.moles.toUpperCase();
+  return (
+    <div className="news-games" aria-hidden="true">
+      <div className="news-games-pads">
+        {Array.from({ length: 36 }, (_, index) => {
+          const colour = MOLES.get(index);
+          return <span key={index} style={colour ? ({ "--led": rgb(colour) } as CSSProperties) : undefined} />;
+        })}
+      </div>
+      <div className="news-games-oled">
+        <div>
+          <span>{name}</span>
+          <span>18s</span>
+        </div>
+        <b>12</b>
+        <i />
+      </div>
+    </div>
+  );
+}
+
+/** The five new pads, and the text one typing its message in a chat */
+function PcActions() {
+  const texts = useTexts();
+  return (
+    <div className="news-actions" aria-hidden="true">
+      <div className="news-actions-pads">
+        {TASKS.map((task) => (
+          <div
+            key={task}
+            className={task === "type" ? "news-actions-pad pressed" : "news-actions-pad"}
+            style={{ "--tint": rgb(TASK_COLOURS[task]) } as CSSProperties}
+          >
+            {TASK_ICONS[task]}
+            <span>{texts.taskNames[task]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="news-actions-chat">
+        <span className="typed">{texts.task.textPlaceholder}</span>
+      </div>
+    </div>
+  );
 }
 
 const KEY = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl+";

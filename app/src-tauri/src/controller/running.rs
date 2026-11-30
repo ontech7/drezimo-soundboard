@@ -41,6 +41,8 @@ pub(super) struct Running {
     played: Option<Played>,
     /// The sounds it started, to stop with it
     started: HashSet<String>,
+    /// From the editor's Try: the Wrapped does not count it
+    tried: bool,
 }
 
 /// A round of a macro on its time line
@@ -132,7 +134,7 @@ impl Controller {
             self.finish_macro();
         }
         self.macros = macros;
-        if self.has_lists() {
+        if self.pages_wanted() {
             self.rebuild_pages(false);
         }
     }
@@ -140,7 +142,16 @@ impl Controller {
     /// The editor's Try, as a press on a pad of the macro.
     pub fn try_macro(&mut self, id: &str, now: Instant) {
         if self.voicemod == VoicemodStatus::Connected {
+            self.trying = true;
             self.press_macro(id, now);
+            self.trying = false;
+        }
+    }
+
+    /// A step's sound, unless the editor is only trying the macro
+    fn count_step_sound(&mut self, sound: &crate::soundboard::Sound) {
+        if !self.running.as_ref().is_some_and(|running| running.tried) {
+            self.count_sound(sound);
         }
     }
 
@@ -222,6 +233,12 @@ impl Controller {
                 self.silence_macro(now);
                 self.finish_macro();
                 self.override_sounds(&item, now);
+                if !self.trying {
+                    self.count(crate::stats::Event::Macro {
+                        id: item.id.clone(),
+                        name: item.name.clone(),
+                    });
+                }
                 let played = item.timeline.as_ref().map(Played::of);
                 self.running = Some(Running {
                     item,
@@ -236,6 +253,7 @@ impl Controller {
                     round_wall: SystemTime::now(),
                     played,
                     started: HashSet::new(),
+                    tried: self.trying,
                 });
             }
         }
@@ -374,6 +392,7 @@ impl Controller {
                 };
                 self.command(Command::KeyDown, &sound, now);
                 self.sound_started();
+                self.count_step_sound(&sound);
                 // A sound that loops plays once, as the time line draws it, should its loop not be turned off in time
                 let once = (clip.cut.is_none() && (sound.looped || self.overridden_loop(&clip.id)))
                     .then(|| self.sound_length(&clip.id))
@@ -556,6 +575,7 @@ impl Controller {
                 };
                 self.command(Command::KeyDown, &sound, now);
                 self.sound_started();
+                self.count_step_sound(&sound);
                 if let Some(running) = self.running.as_mut() {
                     running.started.insert(sound.id.clone());
                 }
@@ -615,6 +635,7 @@ impl Controller {
                     self.set_page(target, now);
                 }
             }
+            Step::Task { task } => self.run_task(&task, None, now),
         }
     }
 

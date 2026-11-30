@@ -3,6 +3,7 @@ import { ACTION_COLOURS, type Action, MACRO_COLOUR, type PageTarget, type Rgb, r
 import type { Texts } from "./i18n";
 import {
   BackgroundIcon,
+  GamepadIcon,
   HearMeIcon,
   MacroIcon,
   MicMuteIcon,
@@ -17,7 +18,9 @@ import {
   VoiceChangerIcon,
 } from "./icons";
 import type { Macro } from "./macros";
+import { TASK_ICONS } from "./PadPicture";
 import type { PressAction } from "./settings";
+import { TASK_COLOURS } from "./tasks";
 
 export interface WheelSlice {
   name: string;
@@ -39,6 +42,7 @@ const ACTION_ICONS: Partial<Record<PressAction["action"], ReactNode>> = {
   overlay: <OverlayIcon />,
   resetVolumes: <ResetIcon />,
   saveReplay: <ReplayIcon />,
+  gameRoom: <GamepadIcon />,
 };
 
 /** A slice as the PC screen shows it (src-tauri/src/controller/wheel.rs) */
@@ -57,6 +61,12 @@ export function wheelSlice(action: PressAction, texts: Texts, targets: PageTarge
     }
     case "menu":
       return { name: texts.knobTab.wheel.menu, icon: <SoundboardIcon />, colour: PAGE_COLOUR };
+    case "task":
+      return {
+        name: texts.taskNames[action.task.does],
+        icon: TASK_ICONS[action.task.does],
+        colour: TASK_COLOURS[action.task.does],
+      };
     case "wheel":
     case "nothing":
       return { name: "", icon: null, colour: PAGE_COLOUR };

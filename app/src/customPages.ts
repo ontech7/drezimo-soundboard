@@ -5,6 +5,7 @@ import type { Texts } from "./i18n";
 import type { PlaybackMode } from "./pressAgain";
 import { useSaved } from "./saved";
 import { type PressAgain, type ShownPages, showsSoundboard } from "./settings";
+import type { Task } from "./tasks";
 
 /** What an action pad does (src-tauri/src/soundboard.rs) */
 export type Action =
@@ -18,13 +19,15 @@ export type Action =
   | "goToPage"
   | "overlay"
   | "resetVolumes"
-  | "saveReplay";
+  | "saveReplay"
+  | "gameRoom";
 
 export type Content =
   | { kind: "sound"; id: string; name: string }
   | { kind: "voice"; id: string; name: string }
   | { kind: "action"; action: Action; page?: string }
-  | { kind: "macro"; id: string };
+  | { kind: "macro"; id: string }
+  | { kind: "task"; task: Task };
 
 export type Rgb = [number, number, number];
 
@@ -101,6 +104,7 @@ export const ACTION_COLOURS: Record<Action, Rgb> = {
   overlay: [255, 60, 160],
   resetVolumes: [120, 120, 130],
   saveReplay: [255, 42, 42],
+  gameRoom: [200, 60, 255],
 };
 
 export const MACRO_COLOUR: Rgb = [255, 140, 0];
@@ -143,6 +147,7 @@ export const ACTIONS: Action[] = [
   "overlay",
   "resetVolumes",
   "saveReplay",
+  "gameRoom",
 ];
 
 // The Favourites and Voices pages' ids (src-tauri/src/soundboard.rs)
@@ -161,10 +166,13 @@ export function pageTargets(pages: CustomPage[], library: Library | null, shown:
     ...pages.map((page) => ({ id: page.id, name: page.name })),
     ...(shown.favourites && library?.favourites ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }] : []),
     ...(voices ? [{ id: VOICES_ID, name: texts.voicesPage }] : []),
-    ...(library?.soundboards ?? [])
-      .filter((soundboard) => showsSoundboard(shown, soundboard))
-      .map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
+    ...shownSoundboards(library, shown).map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
   ];
+}
+
+/** The soundboards left on in Shown pages: the ones turned off are not offered anywhere */
+export function shownSoundboards(library: Library | null, shown: ShownPages): Library["soundboards"] {
+  return (library?.soundboards ?? []).filter((soundboard) => showsSoundboard(shown, soundboard));
 }
 
 export function rgb(colour: Rgb): string {

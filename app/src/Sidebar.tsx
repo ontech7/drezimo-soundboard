@@ -5,6 +5,7 @@ import { type Texts, useTexts } from "./i18n";
 import {
   BoardIcon,
   DiagnosticsIcon,
+  GamepadIcon,
   MacroIcon,
   MicrophoneIcon,
   OverlayIcon,
@@ -14,7 +15,7 @@ import {
 } from "./icons";
 import type { Status } from "./status";
 
-export type PageId = "soundboard" | "sounds" | "pages" | "macros" | "board" | "overlay" | "diagnostics" | "settings";
+export type PageId = "soundboard" | "sounds" | "pages" | "macros" | "board" | "overlay" | "games" | "diagnostics" | "settings";
 
 const ICONS: Record<PageId, ReactNode> = {
   soundboard: <SoundboardIcon />,
@@ -23,6 +24,7 @@ const ICONS: Record<PageId, ReactNode> = {
   macros: <MacroIcon />,
   board: <BoardIcon />,
   overlay: <OverlayIcon />,
+  games: <GamepadIcon />,
   diagnostics: <DiagnosticsIcon />,
   settings: <SettingsIcon />,
 };

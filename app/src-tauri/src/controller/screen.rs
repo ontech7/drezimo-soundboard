@@ -16,8 +16,16 @@ const TENTH: Duration = Duration::from_millis(100);
 impl Controller {
     /// The screen for `now`, and when it changes next by itself.
     pub(super) fn screen(&self, now: Instant) -> (Screen, Option<Instant>) {
+        if let Some(screen) = self.room_screen(now) {
+            return (screen, None);
+        }
+        if let Some(screen) = self.shown_screen() {
+            return (screen, None);
+        }
         let texts = self.texts;
-        if self.voicemod != VoicemodStatus::Connected {
+        // Without Voicemod but with pages of the user's own, they show as ever, saying Voicemod is away
+        let offline = self.voicemod_down() && !self.pages.is_empty();
+        if self.voicemod != VoicemodStatus::Connected && !offline {
             let (message, waiting) = match self.voicemod {
                 VoicemodStatus::Connecting => (texts.connecting, true),
                 VoicemodStatus::KeyRejected | VoicemodStatus::MissingKey => (texts.update_app, false),
@@ -71,11 +79,19 @@ impl Controller {
             (None, Some((name, at)), _) => (name.clone(), Some(*at + LAST_SOUND_TIME)),
             // A sound still playing keeps its name above its bar
             (None, None, Some(latest)) => (self.sound_name(latest.id).to_string(), None),
+            (None, None, None) if offline => {
+                let away = match self.voicemod {
+                    VoicemodStatus::Unreachable => texts.voicemod_closed,
+                    _ => texts.update_app,
+                };
+                (away.to_string(), None)
+            }
             (None, None, None) if page.is_some() => (texts.ready.to_string(), None),
             (None, None, None) => (texts.no_sound.to_string(), None),
         };
         let (progress, changes) = self.progress(now);
-        let (voice, voice_on) = self.voice_shown();
+        // Voicemod's voice and switches are not known without it
+        let (voice, voice_on) = if offline { (None, false) } else { self.voice_shown() };
         let screen = Screen::Home {
             title: page.map_or("—".to_string(), |page| self.page_title(page)),
             counter,
@@ -83,7 +99,7 @@ impl Controller {
             progress,
             voice,
             voice_on,
-            switches: self.switches_shown(),
+            switches: if offline { Vec::new() } else { self.switches_shown() },
         };
         let progress_changes = changes.map(|after| now + after);
         (screen, name_until.into_iter().chain(progress_changes).min())
@@ -202,14 +218,14 @@ impl Controller {
         let texts = self.texts;
         let pad_index = usize::from(pad);
         let (name, about) = match self.pad_at(pad) {
-            Some(Pad::Action { name, .. }) => (name.as_str(), About::info(texts.action)),
+            Some(Pad::Action { name, .. } | Pad::Task { name, .. }) => (name.as_str(), About::info(texts.action)),
             Some(Pad::Macro { name, .. }) => (name.as_str(), About::info(texts.macro_info)),
             _ => match (self.voice_at(pad), self.sound_at(pad)) {
                 (Some(voice), _) if voice.enabled => (voice.name.as_str(), About::info(texts.voice)),
                 (Some(voice), _) => (voice.name.as_str(), About::locked(texts.locked)),
                 (None, Some(sound)) if !sound.enabled => (sound.name.as_str(), About::locked(texts.locked)),
                 (None, Some(sound)) => {
-                    let outcome = self.outcome_at(pad, sound);
+                    let outcome = self.outcome_at(Some(pad), sound);
                     let detail = if sound.looped && sound.playback_mode != PlaybackMode::PlayLoopOnPress {
                         texts.looped.to_string()
                     } else {
