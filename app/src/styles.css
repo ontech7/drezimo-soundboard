@@ -313,6 +313,19 @@ p {
 }
 
 /* Why there are no pads to play yet, beside the board as it looks meanwhile */
+/* Voicemod closed above the user's own pages: what still works */
+.offline-card {
+  margin-bottom: 12px;
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--line));
+}
+
+.offline-card .muted {
+  max-width: 72ch;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .waiting-card {
   display: flex;
   align-items: center;

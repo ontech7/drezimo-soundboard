@@ -49,7 +49,10 @@ const ENGLISH = {
   voicemodRefused: "Voicemod refused the app",
   connectingText: "A moment: the app connects by itself.",
   openVoicemod: "Open Voicemod",
-  openVoicemodText: "While Voicemod is closed, all of Drezimo's keys blink red. Open it and the app connects by itself.",
+  openVoicemodText: "While Voicemod is closed, Drezimo's keys blink red. Open it and the app connects by itself.",
+  offlineTitle: "Voicemod is closed",
+  offlineText:
+    "On your own pages, the pads that need no Voicemod still work: shortcuts, open, type text, go to a page, the game room and the instant replay. The others blink red until you open it.",
   loadingText: "The pages show here as soon as Voicemod sends them.",
   nothingToPlay: "No pages to play",
   nothingToPlayText: "Make a soundboard in Voicemod or a page of your own: it shows here and on Drezimo.",
@@ -1502,8 +1505,10 @@ const ITALIAN: Texts = {
   voicemodRefused: "Voicemod rifiuta l'app",
   connectingText: "Un attimo: l'app si collega da sola.",
   openVoicemod: "Apri Voicemod",
-  openVoicemodText:
-    "Finché Voicemod è chiuso, tutti i tasti di Drezimo lampeggiano di rosso. Aprilo e l'app si collega da sola.",
+  openVoicemodText: "Finché Voicemod è chiuso, i tasti di Drezimo lampeggiano di rosso. Aprilo e l'app si collega da sola.",
+  offlineTitle: "Voicemod è chiuso",
+  offlineText:
+    "Sulle tue pagine i pad che non hanno bisogno di Voicemod funzionano lo stesso: scorciatoie, apri, scrivi testo, vai a una pagina, la sala giochi e il replay istantaneo. Gli altri lampeggiano di rosso finché non lo apri.",
   loadingText: "Le pagine compaiono qui appena Voicemod le manda.",
   nothingToPlay: "Nessuna pagina da suonare",
   nothingToPlayText: "Crea una soundboard in Voicemod o una pagina tua: compare qui e su Drezimo.",

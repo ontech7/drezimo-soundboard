@@ -20,7 +20,7 @@ impl Controller {
         {
             return Some(Content::Notice(notice.clone()));
         }
-        if self.voicemod == VoicemodStatus::Connected
+        if (self.voicemod == VoicemodStatus::Connected || self.voicemod_down())
             && let Some(wheel) = self.wheel_content()
         {
             return Some(Content::Wheel(wheel));

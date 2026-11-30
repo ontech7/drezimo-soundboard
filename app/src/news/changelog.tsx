@@ -588,6 +588,10 @@ const V1_5_0: Record<Shown, Changelog> = {
         <strong>Settings</strong> are split into three tabs: General, Advanced and Trophies.
       </>,
       <>
+        With <strong>Voicemod closed</strong>, the pads of your own pages that need no Voicemod still work: shortcuts, open,
+        type text, go to a page, the game room and the instant replay. The others blink red until you open it.
+      </>,
+      <>
         Every list to pick from can be <strong>searched</strong> by typing, and the pages and soundboards you turned off no
         longer show up in them.
       </>,
@@ -637,6 +641,11 @@ const V1_5_0: Record<Shown, Changelog> = {
     fixes: [
       <>
         Le <strong>Impostazioni</strong> sono divise in tre tab: Generali, Avanzate e Trofei.
+      </>,
+      <>
+        Con <strong>Voicemod chiuso</strong>, i pad delle tue pagine che non ne hanno bisogno funzionano lo stesso: scorciatoie,
+        apri, scrivi testo, vai a una pagina, la sala giochi e il replay istantaneo. Gli altri lampeggiano di rosso finché non
+        lo apri.
       </>,
       <>
         In ogni elenco da cui scegliere si può <strong>cercare</strong> scrivendo, e le pagine e le soundboard che hai spento

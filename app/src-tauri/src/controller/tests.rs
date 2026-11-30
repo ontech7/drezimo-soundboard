@@ -4587,3 +4587,63 @@ fn the_game_room_ends_a_spinning_roulette() {
         "nothing reaches Voicemod from the games"
     );
 }
+
+#[test]
+fn without_voicemod_the_pads_that_need_none_still_work() {
+    let (mut controller, now) = ready(three_soundboards());
+    let shortcut = Task::Shortcut {
+        keys: keys(&["ctrl", "M"]),
+        hold: false,
+    };
+    let to_two = custom_pad(Content::Action {
+        action: Action::GoToPage,
+        page: Some("two".into()),
+    });
+    let sound = custom_pad(Content::Sound {
+        id: "a1".into(),
+        name: String::new(),
+    });
+    let one = own_page("one", vec![task_pad(shortcut), sound, to_two]);
+    let two = own_page("two", vec![custom_pad(action(Action::GameRoom))]);
+    controller.set_custom_pages(vec![one, two]);
+    controller.go_to_page(0);
+
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    assert_eq!(controller.page().unwrap().name, "ONE", "the user's own page stays");
+    assert_eq!(home_name(&controller, now), ENGLISH.voicemod_closed);
+    let Screen::Home { voice, switches, .. } = controller.screen(now).0 else {
+        panic!("the home screen");
+    };
+    assert!(voice.is_none() && switches.is_empty(), "nothing of Voicemod's shows");
+    assert!(controller.board_view(now).is_some(), "the window shows the pads too");
+    let blinking = |index| led(&outputs, index).is_some_and(|led| led.ends_with("BLINK"));
+    assert!(!blinking(0), "the shortcut lights as ever");
+    assert!(blinking(1), "a sound needs Voicemod");
+
+    let outputs = press(&mut controller, 0, true, now);
+    press(&mut controller, 0, false, now);
+    assert_eq!(computer(&outputs).len(), 1, "the keys go out");
+    assert!(requests(&press(&mut controller, 1, true, now)).is_empty());
+    press(&mut controller, 1, false, now);
+
+    press(&mut controller, 2, true, now);
+    press(&mut controller, 2, false, now);
+    assert_eq!(controller.page().unwrap().name, "TWO");
+
+    // Voicemod back: its pages too, on the page shown meanwhile
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), now);
+    controller.voicemod_event(VoicemodEvent::Soundboards(three_soundboards()), now);
+    assert_eq!(controller.page().unwrap().name, "TWO");
+    assert!(controller.pages.len() > 2);
+}
+
+#[test]
+fn without_voicemod_and_no_pages_of_ones_own_everything_blinks_red() {
+    let (mut controller, now) = ready(three_soundboards());
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.update(now);
+    assert!(controller.board_view(now).is_none());
+    assert!(matches!(controller.screen(now).0, Screen::Voicemod { .. }));
+}

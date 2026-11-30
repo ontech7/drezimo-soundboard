@@ -139,6 +139,11 @@ pub fn known_key(name: &str) -> bool {
 }
 
 impl Task {
+    /// A random sound and the roulette play Voicemod's sounds; the others work with Voicemod closed
+    pub fn needs_voicemod(&self) -> bool {
+        matches!(self, Self::RandomSound { .. } | Self::Roulette { .. })
+    }
+
     /// As the editor names it, for the window's icons
     pub fn kind(&self) -> &'static str {
         match self {
