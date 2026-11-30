@@ -20,7 +20,7 @@ impl Controller {
         {
             return Some(Content::Notice(notice.clone()));
         }
-        if self.voicemod == VoicemodStatus::Connected
+        if (self.voicemod == VoicemodStatus::Connected || self.voicemod_down())
             && let Some(wheel) = self.wheel_content()
         {
             return Some(Content::Wheel(wheel));
@@ -54,7 +54,8 @@ impl Controller {
         let asked =
             always || self.overlay_until.is_some_and(|until| until > now) || self.knob.is_down() || self.menu.is_some();
         let wanted = asked && self.overlay_time.is_some();
-        let usable = self.board_connected && self.voicemod == VoicemodStatus::Connected;
+        // The game room has the board: the soundboard's pages are not what it shows
+        let usable = self.board_connected && self.voicemod == VoicemodStatus::Connected && self.room.is_none();
         wanted && usable && !self.pages.is_empty()
     }
 

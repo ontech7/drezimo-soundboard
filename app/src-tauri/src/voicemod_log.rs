@@ -109,28 +109,52 @@ pub fn follow(on_input: impl Fn(LogInput) + Send + 'static) {
 }
 
 /// Every sound the log tells was started, in local time, with the name its file gives: Voicemod's own sounds left
-/// out, and the presses on a sound already playing, which Voicemod logs as a second line.
-pub fn past_plays() -> Vec<(chrono::NaiveDateTime, String, String)> {
-    let Some(text) = log_path().and_then(|path| std::fs::read(path).ok()) else {
-        return Vec::new();
-    };
-    String::from_utf8_lossy(&text)
-        .lines()
+/// out, and a press on a sound already playing only when it starts it again, as Drezimo counts it. None when there is
+/// no log to read, or it cannot be read now.
+pub fn past_plays() -> Option<Vec<(chrono::NaiveDateTime, String, String)>> {
+    let text = read_tail(&log_path()?, PAST_LIMIT).ok()?;
+    Some(plays_in(&String::from_utf8_lossy(&text)))
+}
+
+fn plays_in(text: &str) -> Vec<(chrono::NaiveDateTime, String, String)> {
+    text.lines()
         .filter_map(|text| {
             let line = parse_line(text, |_| None)?;
             let LineKind::Play {
-                id,
-                name,
-                repeat: false,
-                ..
+                id, name, mode, repeat, ..
             } = line.kind
             else {
                 return None;
             };
+            let again = matches!(mode, PlaybackMode::PlayRestart | PlaybackMode::PlayOverlap);
+            if repeat && !again {
+                return None;
+            }
             let at = chrono::DateTime::<Local>::from(line.at).naive_local();
             Some((at, id, name))
         })
         .collect()
+}
+
+/// The most of an old log read for the past months: a year and more of an everyday user
+const PAST_LIMIT: u64 = 32 * 1024 * 1024;
+
+/// The file's last `limit` bytes, from the start of a line
+fn read_tail(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let length = file.metadata()?.len();
+    let start = length.saturating_sub(limit);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    if start > 0 {
+        let first_line = bytes
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .map_or(bytes.len(), |end| end + 1);
+        bytes.drain(..first_line);
+    }
+    Ok(bytes)
 }
 
 /// Voicemod's sounds are files named "Pack - 03 - Honk.ogg": "Honk". The user's own have an id for a name: none.
@@ -879,6 +903,40 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn the_past_counts_a_press_again_only_when_it_starts_the_sound_again() {
+        let press = |id: &str, mode: &str, repeat: bool| {
+            let press = if repeat {
+                "playSound (processRepMode)"
+            } else {
+                "playSound"
+            };
+            text(
+                "10:00:00.000",
+                &format!("{press} id={id}, path=/x/cache/P - 01 - Honk.ogg, repMode=k{mode}, stopOthers=false"),
+            )
+        };
+        let log = [
+            press("a", "PlayRestart", false),
+            press("a", "PlayRestart", true),
+            press("b", "PlayOverlap", true),
+            press("c", "PlayPause", true),
+            press("d", "PlayStop", true),
+        ]
+        .join("\n");
+        let ids: Vec<String> = plays_in(&log).into_iter().map(|(_, id, _)| id).collect();
+        assert_eq!(ids, ["a", "a", "b"]);
+    }
+
+    #[test]
+    fn a_long_log_is_read_from_a_whole_line_near_its_end() {
+        let path = std::env::temp_dir().join(format!("drezimo-tail-test-{}.log", std::process::id()));
+        std::fs::write(&path, "first line\nsecond line\nthird\n").unwrap();
+        assert_eq!(read_tail(&path, 100).unwrap(), b"first line\nsecond line\nthird\n");
+        assert_eq!(read_tail(&path, 10).unwrap(), b"third\n");
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

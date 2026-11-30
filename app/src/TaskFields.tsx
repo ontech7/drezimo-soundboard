@@ -1,14 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Segmented } from "./controls";
 import { type CustomPage, type Library, shownSoundboards } from "./customPages";
 import { useTexts } from "./i18n";
+import { useKeyboardLayout } from "./keyboardLayout";
 import { SearchSelect } from "./SearchSelect";
 import type { ShownPages } from "./settings";
 import {
   isLink,
   isMedia,
+  isModifierCode,
   keyCap,
   keyOf,
   MAX_KEYS,
@@ -58,10 +60,11 @@ export function TaskFields(props: Props) {
 /** The keys as printed on them */
 export function KeyCaps({ keys }: { keys: string[] }) {
   const texts = useTexts().task;
+  const layout = useKeyboardLayout();
   return (
     <span className="key-caps">
       {keys.map((key) => (
-        <kbd key={key}>{isMedia(key) ? texts.media[key] : keyCap(key, MAC, texts.keyNames)}</kbd>
+        <kbd key={key}>{isMedia(key) ? texts.media[key] : keyCap(key, MAC, texts.keyNames, layout)}</kbd>
       ))}
     </span>
   );
@@ -74,6 +77,8 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
   const [listening, setListening] = useState(false);
   const [held, setHeld] = useState<string[]>([]);
   const [down, setDown] = useState<Set<string>>(new Set());
+  // A key Drezimo cannot press was pressed: nothing is saved, rather than its modifiers alone
+  const [refused, setRefused] = useState(false);
 
   // The replay's keys would save a replay instead of being recorded here
   useEffect(() => {
@@ -99,11 +104,16 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
     stop();
   };
 
+  const listen = () => {
+    setRefused(false);
+    setListening(true);
+  };
+
   const keyDown = (event: KeyboardEvent) => {
     if (!listening) {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        setListening(true);
+        listen();
       }
       return;
     }
@@ -115,6 +125,11 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
       return;
     }
     const name = keyOf(event.code);
+    if (!name && !isModifierCode(event.code)) {
+      setRefused(true);
+      stop();
+      return;
+    }
     const others = held.filter((key) => !(MODIFIERS as readonly string[]).includes(key));
     const added = name && !held.includes(name) && others.length < MAX_KEYS ? [name] : [];
     const modifiers = modifiersOf(event).filter((key) => !held.includes(key));
@@ -152,7 +167,7 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
           tabIndex={0}
           role="button"
           aria-label={texts.recordKeys}
-          onClick={() => !listening && setListening(true)}
+          onClick={() => !listening && listen()}
           onKeyDown={keyDown}
           onKeyUp={keyUp}
           onBlur={stop}
@@ -160,6 +175,11 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
           <span className="caps">{shown}</span>
           <span className="link">{listening ? texts.cancel : texts.change}</span>
         </div>
+        {refused && (
+          <p className="task-hint warning" role="alert">
+            {texts.unknownKey}
+          </p>
+        )}
         <p className="task-hint">{texts.keysHint(MAC)}</p>
       </div>
       <div className="task-field">
@@ -193,17 +213,41 @@ function ShortcutFields({ task, hold, onChange }: { task: Shortcut; hold: boolea
   );
 }
 
+/**
+ * What is typed shows at once, while the saved value comes back later (on the knob and the wheel, through the
+ * settings): the values sent coming back leave it alone, another one (another pad picked) replaces it
+ */
+function useDraft(saved: string, replaced?: (value: string) => void): [string, (value: string) => void] {
+  const [draft, setDraft] = useState(saved);
+  const sent = useRef<string[]>([]);
+  useEffect(() => {
+    const index = sent.current.indexOf(saved);
+    if (index >= 0) {
+      sent.current = sent.current.slice(index + 1);
+    } else {
+      sent.current = [];
+      setDraft(saved);
+      replaced?.(saved);
+    }
+  }, [saved]);
+  const type = (value: string) => {
+    sent.current.push(value);
+    setDraft(value);
+  };
+  return [draft, type];
+}
+
 type Open = Extract<Task, { does: "open" }>;
 
 function OpenFields({ task, onChange }: { task: Open; onChange: (task: Task) => void }) {
   const texts = useTexts().task;
   const [link, setLink] = useState(isLink(task.target));
   // Another pad, step or slice picked: its own kind of target
-  const [target, setTarget] = useState(task.target);
-  if (task.target !== target) {
-    setTarget(task.target);
-    if (task.target) setLink(isLink(task.target));
-  }
+  const [address, setAddress] = useDraft(task.target, (target) => target && setLink(isLink(target)));
+  const typeAddress = (target: string) => {
+    setAddress(target);
+    onChange({ ...task, target });
+  };
 
   const choose = () => {
     const extensions = WINDOWS ? ["exe", "lnk", "bat", "cmd"] : ["app"];
@@ -236,11 +280,16 @@ function OpenFields({ task, onChange }: { task: Open; onChange: (task: Task) => 
           <span className="task-label">{texts.address}</span>
           <input
             type="text"
-            value={task.target}
+            value={address}
             placeholder="https://"
             spellCheck={false}
             maxLength={2048}
-            onChange={(event) => onChange({ ...task, target: event.target.value })}
+            onChange={(event) => typeAddress(event.target.value)}
+            // "www.example.com" alone opens nothing: a web address is meant
+            onBlur={() => {
+              const trimmed = address.trim();
+              if (trimmed && !isLink(trimmed)) typeAddress(`https://${trimmed}`);
+            }}
           />
           <p className="task-hint">{texts.linkHint}</p>
         </label>
@@ -267,21 +316,26 @@ type Type = Extract<Task, { does: "type" }>;
 
 function TypeFields({ task, onChange }: { task: Type; onChange: (task: Task) => void }) {
   const texts = useTexts().task;
+  const [text, setText] = useDraft(task.text);
   return (
     <div className="task-fields">
       <label className="task-field">
         <span className="task-label">{texts.text}</span>
         <textarea
-          value={task.text}
+          value={text}
           maxLength={MAX_TEXT}
           rows={3}
           placeholder={texts.textPlaceholder}
           // One line: a line break would press Enter, sending each line apart in a chat
           onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-          onChange={(event) => onChange({ ...task, text: event.target.value.replace(/[\r\n]+/g, " ") })}
+          onChange={(event) => {
+            const typed = event.target.value.replace(/[\r\n]+/g, " ");
+            setText(typed);
+            onChange({ ...task, text: typed });
+          }}
         />
         <span className="task-counter">
-          {task.text.length}/{MAX_TEXT}
+          {text.length}/{MAX_TEXT}
         </span>
         <p className="task-hint">{texts.textHint}</p>
       </label>

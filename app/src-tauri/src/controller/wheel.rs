@@ -40,7 +40,7 @@ impl Controller {
 
     /// A turn the wheel takes: it opens on the first slice that way, or moves on
     pub(super) fn turn_wheel(&mut self, step: i8, held: bool, now: Instant) {
-        if self.voicemod != VoicemodStatus::Connected {
+        if !self.wheel_usable() {
             return;
         }
         let count = self.wheel_settings.slices.len();
@@ -60,9 +60,15 @@ impl Controller {
 
     /// Opens the wheel at the centre, for the turns to pick and a press to do it
     pub(super) fn open_wheel_waiting(&mut self, now: Instant) {
-        if self.voicemod == VoicemodStatus::Connected {
+        if self.wheel_usable() {
             self.open_wheel(None, false, now);
         }
+    }
+
+    /// With Voicemod, or without it at all: its slices that need none work meanwhile. Not while it connects, when the
+    /// pages it opens are about to change
+    fn wheel_usable(&self) -> bool {
+        self.voicemod == VoicemodStatus::Connected || self.voicemod_down()
     }
 
     fn open_wheel(&mut self, selected: Option<usize>, held: bool, now: Instant) {
@@ -80,7 +86,7 @@ impl Controller {
 
     /// Shows the wheel on its first slice for a moment, to see how it looks
     pub fn preview_wheel(&mut self, now: Instant) {
-        if self.voicemod == VoicemodStatus::Connected && !self.wheel_held() {
+        if self.wheel_usable() && !self.wheel_held() {
             self.open_wheel(Some(0), false, now);
             if let Some(open) = &mut self.wheel {
                 open.until = Some(now + PREVIEW_TIME);

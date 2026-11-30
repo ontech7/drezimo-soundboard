@@ -423,7 +423,7 @@ impl Controller {
     /// The words on the display, in the language picked, the action pads' names among them.
     pub fn set_texts(&mut self, texts: &'static Texts) {
         self.texts = texts;
-        if self.has_lists() {
+        if self.pages_wanted() {
             self.rebuild_pages(false);
         }
     }
@@ -431,7 +431,7 @@ impl Controller {
     /// The user's own pages, as the editor saved them. Shown once Voicemod sends what is on them.
     pub fn set_custom_pages(&mut self, pages: Vec<CustomPage>) {
         self.custom = pages;
-        if self.has_lists() {
+        if self.pages_wanted() {
             self.rebuild_pages(false);
         }
     }
@@ -442,7 +442,7 @@ impl Controller {
             return;
         }
         self.shown_pages = shown;
-        if self.has_lists() {
+        if self.pages_wanted() {
             self.rebuild_pages(false);
         }
     }
@@ -520,7 +520,7 @@ impl Controller {
         match event {
             VoicemodEvent::Status(status) => {
                 self.voicemod = status;
-                // Its slices may point at pages that change, and none of them works meanwhile
+                // Its slices may point at pages that change
                 self.close_wheel();
                 // The waiting key-ups can no longer reach what played, and the soundboards may change meanwhile:
                 // Voicemod sends them again once connected. What plays then is in the log, if followed.
@@ -544,6 +544,9 @@ impl Controller {
                 self.soundboards_loaded = false;
                 self.page = 0;
                 self.menu = None;
+                if self.voicemod_down() {
+                    self.offline_pages();
+                }
             }
             VoicemodEvent::Soundboards(soundboards) => {
                 let first = !self.soundboards_loaded;
@@ -919,7 +922,7 @@ impl Controller {
 
         if let Some(Pad::Task { task, name }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
-            if self.voicemod == VoicemodStatus::Connected {
+            if self.voicemod == VoicemodStatus::Connected || !task.needs_voicemod() {
                 // A random sound or the roulette then names what it plays
                 self.last = Some((name, now));
                 self.run_task(&task, Some(pad), now);
@@ -938,7 +941,7 @@ impl Controller {
                 self.open_game_room(None, now);
                 return;
             }
-            if self.voicemod == VoicemodStatus::Connected {
+            if self.voicemod == VoicemodStatus::Connected || self.works_offline(pad) {
                 self.act(action, page.as_deref(), now);
                 let tells_itself = [
                     Action::StopSounds,
@@ -1406,6 +1409,42 @@ impl Controller {
         self.soundboards_loaded || !self.voices.is_empty()
     }
 
+    /// Voicemod is closed, or refuses the app: not just connecting
+    pub(super) fn voicemod_down(&self) -> bool {
+        matches!(
+            self.voicemod,
+            VoicemodStatus::Unreachable | VoicemodStatus::KeyRejected | VoicemodStatus::MissingKey
+        )
+    }
+
+    /// With Voicemod's lists, or without Voicemod at all: then the user's own pages, for their pads that need none
+    pub(super) fn pages_wanted(&self) -> bool {
+        self.has_lists() || self.voicemod_down()
+    }
+
+    /// The user's own pages alone, on the page shown before Voicemod went away if it is one of them
+    fn offline_pages(&mut self) {
+        self.rebuild_pages(false);
+        if let Some(page) = self.resume.as_ref().and_then(|id| self.find_page(id)) {
+            self.page = page;
+        }
+    }
+
+    /// A pad that works with Voicemod closed
+    pub(super) fn works_offline(&self, pad: u8) -> bool {
+        match self.pad_at(pad) {
+            Some(Pad::Task { task, .. }) => !task.needs_voicemod(),
+            Some(Pad::Action { action, page, .. }) => match action {
+                Action::SaveReplay | Action::GameRoom => true,
+                Action::GoToPage => page
+                    .as_deref()
+                    .is_some_and(|id| self.pages.iter().any(|page| page.soundboard_id == id)),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     fn page_id(&self, index: usize) -> Option<(String, usize)> {
         let page = self.pages.get(index)?;
         Some((page.soundboard_id.clone(), page.part))
@@ -1452,11 +1491,13 @@ impl Controller {
         if let Some(led) = self.shown_led(index) {
             return led;
         }
-        let unavailable = matches!(
-            self.voicemod,
-            VoicemodStatus::Unreachable | VoicemodStatus::KeyRejected | VoicemodStatus::MissingKey
-        );
-        if unavailable {
+        // Without Voicemod, what needs it blinks red; the pads that work meanwhile and the page keys light as ever
+        let offline_lit = if index < PADS {
+            self.works_offline(index as u8)
+        } else {
+            matches!((index - PADS) as u8, PREV | NEXT) && self.pages.len() > 1
+        };
+        if self.voicemod_down() && !offline_lit {
             Led {
                 color: RED,
                 effect: Effect::Blink,

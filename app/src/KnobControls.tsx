@@ -1,6 +1,6 @@
 import { Fragment, lazy, type ReactNode, Suspense, useState } from "react";
 import { Row, Section, Slider } from "./controls";
-import { pageTargets, useCustomPages, useLibrary } from "./customPages";
+import { pageTargets, shownSoundboards, useCustomPages, useLibrary } from "./customPages";
 import { useTexts } from "./i18n";
 import { BRIDGE_ACTIONS, goneTarget, PRESS_ACTIONS, TURN_ACTIONS, usesWheel } from "./knob";
 import { useMacros } from "./macros";
@@ -60,7 +60,7 @@ export function KnobTab({ settings, status }: { settings: SettingsView; status: 
     const pick = (action: string) => {
       if (action.startsWith("task:")) {
         const kind = action.slice("task:".length) as TaskKind;
-        save(gesture, { action: "task", task: newTask(kind, library?.soundboards[0]?.id ?? null) });
+        save(gesture, { action: "task", task: newTask(kind, shownSoundboards(library, settings.shownPages)[0]?.id ?? null) });
       } else if (action === "macro") save(gesture, { action, macroId: macros?.[0]?.id ?? "" });
       else if (action === "page") save(gesture, { action, page: targets[0]?.id ?? "" });
       else save(gesture, { action } as PressAction);

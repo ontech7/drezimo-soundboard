@@ -56,8 +56,11 @@ pub fn load(app: &AppHandle) -> StatsState {
     };
     let dirty = !stats.log_imported;
     if !stats.log_imported {
-        // The names their files give; the library's, when the window asks, for those without
-        stats.import(&crate::voicemod_log::past_plays());
+        // The names their files give; the library's, when the window asks, for those without. With no log yet, at a
+        // later start
+        if let Some(plays) = crate::voicemod_log::past_plays() {
+            stats.import(&plays);
+        }
     }
     StatsState(Mutex::new(Keeper {
         stats,
@@ -69,7 +72,9 @@ pub fn load(app: &AppHandle) -> StatsState {
 
 /// Whether the file is out of the way, so a new one can be written
 fn set_aside(app: &AppHandle) -> bool {
-    path(app).is_some_and(|path| fs::rename(&path, path.with_extension("json.unreadable")).is_ok())
+    // Each its own name, so an earlier one is never written over
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    path(app).is_some_and(|path| fs::rename(&path, path.with_extension(format!("json.{stamp}.unreadable"))).is_ok())
 }
 
 /// What was counted reaches the disk within a minute, even with nothing else happening after it
@@ -165,8 +170,14 @@ fn write(app: &AppHandle, stats: &Stats) -> Result<(), String> {
     let text = serde_json::to_string(stats).map_err(|error| error.to_string())?;
     // Written aside first, so a crash never leaves half a file
     let written = path.with_extension("json.new");
-    fs::write(&written, text).map_err(|error| crate::errors::in_english(&error))?;
-    fs::rename(&written, &path).map_err(|error| crate::errors::in_english(&error))
+    let on_disk = || -> std::io::Result<()> {
+        let mut file = fs::File::create(&written)?;
+        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        // On the disk before it takes the old one's place, so a power cut leaves one or the other whole
+        file.sync_all()?;
+        fs::rename(&written, &path)
+    };
+    on_disk().map_err(|error| crate::errors::in_english(&error))
 }
 
 /// The month just ended, when its Wrapped is to open by itself

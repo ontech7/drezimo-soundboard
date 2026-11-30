@@ -23,7 +23,9 @@ impl Controller {
             return (screen, None);
         }
         let texts = self.texts;
-        if self.voicemod != VoicemodStatus::Connected {
+        // Without Voicemod but with pages of the user's own, they show as ever, saying Voicemod is away
+        let offline = self.voicemod_down() && !self.pages.is_empty();
+        if self.voicemod != VoicemodStatus::Connected && !offline {
             let (message, waiting) = match self.voicemod {
                 VoicemodStatus::Connecting => (texts.connecting, true),
                 VoicemodStatus::KeyRejected | VoicemodStatus::MissingKey => (texts.update_app, false),
@@ -77,11 +79,19 @@ impl Controller {
             (None, Some((name, at)), _) => (name.clone(), Some(*at + LAST_SOUND_TIME)),
             // A sound still playing keeps its name above its bar
             (None, None, Some(latest)) => (self.sound_name(latest.id).to_string(), None),
+            (None, None, None) if offline => {
+                let away = match self.voicemod {
+                    VoicemodStatus::Unreachable => texts.voicemod_closed,
+                    _ => texts.update_app,
+                };
+                (away.to_string(), None)
+            }
             (None, None, None) if page.is_some() => (texts.ready.to_string(), None),
             (None, None, None) => (texts.no_sound.to_string(), None),
         };
         let (progress, changes) = self.progress(now);
-        let (voice, voice_on) = self.voice_shown();
+        // Voicemod's voice and switches are not known without it
+        let (voice, voice_on) = if offline { (None, false) } else { self.voice_shown() };
         let screen = Screen::Home {
             title: page.map_or("—".to_string(), |page| self.page_title(page)),
             counter,
@@ -89,7 +99,7 @@ impl Controller {
             progress,
             voice,
             voice_on,
-            switches: self.switches_shown(),
+            switches: if offline { Vec::new() } else { self.switches_shown() },
         };
         let progress_changes = changes.map(|after| now + after);
         (screen, name_until.into_iter().chain(progress_changes).min())

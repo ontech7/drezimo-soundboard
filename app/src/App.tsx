@@ -29,6 +29,8 @@ import { loadWrapped, type TrophyId, type Wrapped } from "./wrapped/wrapped";
 import { WrappedDialog } from "./wrapped/WrappedDialog";
 
 const HINT_TIME = 8000;
+// How often an open window asks whether a month's Wrapped is due
+const WRAPPED_CHECK_EVERY = 10 * 60 * 1000;
 
 export default function App() {
   const status = useStatus();
@@ -59,6 +61,8 @@ export default function App() {
   const [wrapped, setWrapped] = useState<{ month: Wrapped; due: boolean } | null>(null);
   // Trophies just won: a toast tells them for a while
   const [won, setWon] = useState<TrophyId[]>([]);
+  // macOS refused the keys of a shortcut or a text: stays until closed
+  const [keysRefused, setKeysRefused] = useState(false);
   const ready = status !== null && settings !== null && news !== undefined;
   const language = settings?.shownLanguage ?? "english";
 
@@ -99,8 +103,11 @@ export default function App() {
     };
     check();
     document.addEventListener("visibilitychange", check);
+    // A window left open into the 1st
+    const timer = setInterval(check, WRAPPED_CHECK_EVERY);
     return () => {
       gone = true;
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
   }, [wrappedWaits, wrappedSeen]);
@@ -113,10 +120,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (won.length === 0) return;
+    const stop = listen("keys-need-permission", () => setKeysRefused(true));
+    return () => {
+      stop.then((unlisten) => unlisten());
+    };
+  }, []);
+
+  // While the style meter's toast shows, the trophies wait their turn
+  useEffect(() => {
+    if (won.length === 0 || styleFound) return;
     const timer = setTimeout(() => setWon([]), HINT_TIME);
     return () => clearTimeout(timer);
-  }, [won]);
+  }, [won, styleFound]);
   useEffect(() => {
     if (!hintShown) return;
     const timer = setTimeout(() => setHint(false), HINT_TIME);
@@ -292,6 +307,27 @@ export default function App() {
             setWrapped(null);
           }}
         />
+      )}
+      {keysRefused && (
+        <div className="toast permission-toast" role="alert">
+          <div>
+            <b>{texts.keysPermission.title}</b>
+            <p>{texts.keysPermission.text}</p>
+          </div>
+          <div className="permission-buttons">
+            <button
+              type="button"
+              onClick={() =>
+                invoke("open_accessibility_settings").catch((error) => console.error("cannot open System Settings", error))
+              }
+            >
+              {texts.keysPermission.open}
+            </button>
+            <button type="button" className="quiet" onClick={() => setKeysRefused(false)}>
+              {texts.keysPermission.close}
+            </button>
+          </div>
+        </div>
       )}
       {won.length > 0 && !styleFound && (
         <div className="toast" role="status">

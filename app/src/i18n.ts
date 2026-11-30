@@ -49,7 +49,10 @@ const ENGLISH = {
   voicemodRefused: "Voicemod refused the app",
   connectingText: "A moment: the app connects by itself.",
   openVoicemod: "Open Voicemod",
-  openVoicemodText: "While Voicemod is closed, all of Drezimo's keys blink red. Open it and the app connects by itself.",
+  openVoicemodText: "While Voicemod is closed, Drezimo's keys blink red. Open it and the app connects by itself.",
+  offlineTitle: "Voicemod is closed",
+  offlineText:
+    "On your own pages, the pads that need no Voicemod still work: shortcuts, open, type text, go to a page, the game room and the instant replay. The others blink red until you open it.",
   loadingText: "The pages show here as soon as Voicemod sends them.",
   nothingToPlay: "No pages to play",
   nothingToPlayText: "Make a soundboard in Voicemod or a page of your own: it shows here and on Drezimo.",
@@ -415,6 +418,12 @@ const ENGLISH = {
     installNow: "Restart and update",
   },
   updatedTo: (version: string) => `Updated to version ${version}`,
+  keysPermission: {
+    title: "Drezimo can't press keys",
+    text: "macOS no longer lets it, even if the switch in Accessibility looks on: this happens after an update. Select Drezimo there, remove it with −, then add it again with +.",
+    open: "Open Accessibility",
+    close: "Close",
+  },
   wrapped: {
     locale: "en-GB",
     label: "Wrapped",
@@ -970,6 +979,7 @@ const ENGLISH = {
     recordKeys: "Record the shortcut",
     pressKeys: "Press the keys, then let go",
     noKeys: "None yet",
+    unknownKey: "Drezimo can't press that key: try another one.",
     change: "Change",
     cancel: "Cancel",
     keysHint: (mac: boolean) =>
@@ -1502,8 +1512,10 @@ const ITALIAN: Texts = {
   voicemodRefused: "Voicemod rifiuta l'app",
   connectingText: "Un attimo: l'app si collega da sola.",
   openVoicemod: "Apri Voicemod",
-  openVoicemodText:
-    "Finché Voicemod è chiuso, tutti i tasti di Drezimo lampeggiano di rosso. Aprilo e l'app si collega da sola.",
+  openVoicemodText: "Finché Voicemod è chiuso, i tasti di Drezimo lampeggiano di rosso. Aprilo e l'app si collega da sola.",
+  offlineTitle: "Voicemod è chiuso",
+  offlineText:
+    "Sulle tue pagine i pad che non hanno bisogno di Voicemod funzionano lo stesso: scorciatoie, apri, scrivi testo, vai a una pagina, la sala giochi e il replay istantaneo. Gli altri lampeggiano di rosso finché non lo apri.",
   loadingText: "Le pagine compaiono qui appena Voicemod le manda.",
   nothingToPlay: "Nessuna pagina da suonare",
   nothingToPlayText: "Crea una soundboard in Voicemod o una pagina tua: compare qui e su Drezimo.",
@@ -1871,6 +1883,12 @@ const ITALIAN: Texts = {
     installNow: "Riavvia e aggiorna",
   },
   updatedTo: (version: string) => `Aggiornata alla versione ${version}`,
+  keysPermission: {
+    title: "Drezimo non riesce a premere i tasti",
+    text: "macOS non glielo permette più, anche se in Accessibilità l'interruttore sembra acceso: succede dopo un aggiornamento. Lì seleziona Drezimo, toglilo con −, poi aggiungilo di nuovo con +.",
+    open: "Apri Accessibilità",
+    close: "Chiudi",
+  },
   wrapped: {
     locale: "it-IT",
     label: "Wrapped",
@@ -2424,6 +2442,7 @@ const ITALIAN: Texts = {
     recordKeys: "Registra la scorciatoia",
     pressKeys: "Premi i tasti, poi lasciali",
     noKeys: "Nessuno ancora",
+    unknownKey: "Drezimo non può premere quel tasto: provane un altro.",
     change: "Cambia",
     cancel: "Annulla",
     keysHint: (mac: boolean) =>

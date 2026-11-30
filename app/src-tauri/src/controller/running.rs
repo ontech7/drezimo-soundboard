@@ -134,7 +134,7 @@ impl Controller {
             self.finish_macro();
         }
         self.macros = macros;
-        if self.has_lists() {
+        if self.pages_wanted() {
             self.rebuild_pages(false);
         }
     }

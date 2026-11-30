@@ -17,6 +17,8 @@ pub struct Texts {
     pub voice: &'static str,
     /// Voicemod is not running
     pub open_voicemod: &'static str,
+    /// Under a page of the user's own, its pads that need no Voicemod working meanwhile
+    pub voicemod_closed: &'static str,
     pub connecting: &'static str,
     /// Voicemod refused the app's key: a newer app has a valid one
     pub update_app: &'static str,
@@ -241,6 +243,7 @@ pub const ENGLISH: Texts = Texts {
     voices: "Voices",
     voice: "VOICE",
     open_voicemod: "OPEN IT ON THE COMPUTER",
+    voicemod_closed: "VOICEMOD IS CLOSED",
     connecting: "CONNECTING",
     update_app: "UPDATE THE APP",
     looped: "LOOP",
@@ -363,6 +366,7 @@ pub const ITALIAN: Texts = Texts {
     voices: "Voci",
     voice: "VOCE",
     open_voicemod: "APRILO SUL COMPUTER",
+    voicemod_closed: "VOICEMOD È CHIUSO",
     connecting: "CONNESSIONE",
     update_app: "AGGIORNA L'APP",
     looped: "LOOP",

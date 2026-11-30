@@ -223,7 +223,7 @@ impl Controller {
             PressAction::SaveReplay => self.save_replay(),
             PressAction::GameRoom => self.open_game_room(None, now),
             PressAction::Wheel => self.open_wheel_waiting(now),
-            PressAction::Task { task } if self.voicemod == VoicemodStatus::Connected => {
+            PressAction::Task { task } if self.voicemod == VoicemodStatus::Connected || !task.needs_voicemod() => {
                 self.run_task(&task, None, now);
                 if !matches!(task, Task::RandomSound { .. } | Task::Roulette { .. }) {
                     self.tell(self.texts.task_name(&task), now);

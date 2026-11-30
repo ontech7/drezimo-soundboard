@@ -47,9 +47,10 @@ pub struct PadView {
 }
 
 impl Controller {
-    /// None while there is nothing to play: Voicemod away, or no soundboards.
+    /// None while there is nothing to play: Voicemod connecting, or no pages. With Voicemod closed, the user's own pages.
     pub fn board_view(&self, now: Instant) -> Option<BoardView> {
-        if self.voicemod != VoicemodStatus::Connected || self.pages.is_empty() {
+        let usable = self.voicemod == VoicemodStatus::Connected || self.voicemod_down();
+        if !usable || self.pages.is_empty() {
             return None;
         }
         let pads = (0..PADS as u8)

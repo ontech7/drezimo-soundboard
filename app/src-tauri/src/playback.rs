@@ -14,6 +14,8 @@ const LENGTH_TOLERANCE: Duration = Duration::from_millis(50);
 const CONFIRM_WINDOW: Duration = Duration::from_millis(600);
 /// A prediction the log has not confirmed by then means the state drifted: it is taken from the log again
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(4);
+/// A line this late for a prediction given up on still tells of the app's own press, not of one made elsewhere
+const LATE_FOR: Duration = Duration::from_secs(30);
 /// Predictions left unconfirmed in a row before the log is taken as unreadable, as after a Voicemod update that
 /// changed its format
 const MISSES_TO_DISTRUST: u32 = 3;
@@ -123,6 +125,8 @@ pub struct Playback {
     expected: Option<Vec<Expected>>,
     /// Predictions the log left unconfirmed since it last confirmed one
     misses: u32,
+    /// Predictions given up on, for a while
+    lapsed: Vec<Expected>,
 }
 
 impl Playback {
@@ -209,6 +213,7 @@ impl Playback {
     pub fn reset(&mut self) {
         self.sounds.clear();
         self.changed.clear();
+        self.lapsed.clear();
         if let Some(expected) = &mut self.expected {
             expected.clear();
         }
@@ -229,9 +234,14 @@ impl Playback {
         let Some(expected) = &mut self.expected else {
             return false;
         };
-        let before = expected.len();
-        expected.retain(|expected| now.saturating_duration_since(expected.at) < CONFIRM_TIMEOUT);
-        let missed = (before - expected.len()) as u32;
+        let (waiting, lapsed): (Vec<Expected>, Vec<Expected>) = std::mem::take(expected)
+            .into_iter()
+            .partition(|expected| now.saturating_duration_since(expected.at) < CONFIRM_TIMEOUT);
+        *expected = waiting;
+        let missed = lapsed.len() as u32;
+        self.lapsed
+            .retain(|lapsed| now.saturating_duration_since(lapsed.at) < LATE_FOR);
+        self.lapsed.extend(lapsed);
         self.misses += missed;
         if self.misses >= MISSES_TO_DISTRUST {
             crate::errors::log("Voicemod's log no longer confirms the presses: guessing the playback instead");
@@ -255,6 +265,8 @@ impl Playback {
     /// Applies a log line written at `at`; `sound` is the sound's metadata, when known. True when the line told
     /// something no press predicted.
     pub fn apply(&mut self, event: &LogEvent, at: Instant, sound: Option<&Sound>) -> bool {
+        // A line for a press given up on: what it tells is taken, but the press was the app's own
+        let late = self.late(event, at);
         if self.confirm(event, at) {
             // The line may bring the length the press did not know: its file's
             if let LogEvent::Played {
@@ -292,7 +304,7 @@ impl Playback {
                 id, from_start, state, ..
             } => self.take(id, *state, *from_start, at, sound),
         }
-        true
+        !late
     }
 
     /// Takes the state from the log, as of its last line, except where a press changed it since.
@@ -395,23 +407,20 @@ impl Playback {
         let Some(expected) = &mut self.expected else {
             return false;
         };
-        let line = match event {
-            LogEvent::Played { id, repeat, .. } => Line::Play {
-                id: id.clone(),
-                repeat: *repeat,
-            },
-            LogEvent::Ended { id, .. } => Line::End { id: id.clone() },
-            LogEvent::StoppedAll => Line::StopAll,
-            LogEvent::StoppedOthers { .. } | LogEvent::Restarted => return false,
-        };
-        let close = |when: Instant| when.max(at).duration_since(when.min(at)) < CONFIRM_WINDOW;
-        let Some(index) = expected
-            .iter()
-            .position(|expected| expected.line == line && close(expected.at))
-        else {
+        let Some(index) = matching(expected, event, at) else {
             return false;
         };
         expected.remove(index);
+        self.misses = 0;
+        true
+    }
+
+    fn late(&mut self, event: &LogEvent, at: Instant) -> bool {
+        let Some(index) = matching(&self.lapsed, event, at) else {
+            return false;
+        };
+        self.lapsed.remove(index);
+        // Slow, but the log does follow the presses
         self.misses = 0;
         true
     }
@@ -463,6 +472,23 @@ impl Playback {
             None => Some(from + GUESSED_LENGTH),
         }
     }
+}
+
+/// The prediction a log line at `at` answers, if any
+fn matching(expected: &[Expected], event: &LogEvent, at: Instant) -> Option<usize> {
+    let line = match event {
+        LogEvent::Played { id, repeat, .. } => Line::Play {
+            id: id.clone(),
+            repeat: *repeat,
+        },
+        LogEvent::Ended { id, .. } => Line::End { id: id.clone() },
+        LogEvent::StoppedAll => Line::StopAll,
+        LogEvent::StoppedOthers { .. } | LogEvent::Restarted => return None,
+    };
+    let close = |when: Instant| when.max(at).duration_since(when.min(at)) < CONFIRM_WINDOW;
+    expected
+        .iter()
+        .position(|expected| expected.line == line && close(expected.at))
 }
 
 #[cfg(test)]
@@ -667,6 +693,24 @@ mod tests {
 
         playback.apply(&LogEvent::Restarted, now + Duration::from_secs(6), None);
         assert!(playback.is_empty());
+    }
+
+    #[test]
+    fn a_line_late_for_a_press_is_still_the_apps_own() {
+        let mut playback = following();
+        let start = Instant::now();
+        playback.press(&sound("a"), start);
+        assert!(playback.update(start + CONFIRM_TIMEOUT), "given up on");
+        let late = start + CONFIRM_TIMEOUT + Duration::from_secs(2);
+        assert!(
+            !playback.apply(&played("a", false, State::Playing), start + 100 * MS, None),
+            "not a press made elsewhere"
+        );
+        assert_eq!(playback.state("a"), Some(State::Playing));
+        assert!(
+            playback.apply(&played("b", false, State::Playing), late, None),
+            "this one was"
+        );
     }
 
     #[test]
