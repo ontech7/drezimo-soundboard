@@ -1230,6 +1230,11 @@ const ENGLISH = {
     },
     noReplays: "The replays you save show up here, to cut and put on a pad.",
     newSound: "New sound",
+    takeWaiting: {
+      title: "A sound not saved yet is waiting",
+      text: "Save it or discard it before making or cutting another.",
+      open: "Open it",
+    },
     empty: "No sounds yet",
     emptyText:
       "Record what your computer plays, your microphone or both, or import a file; cut out the part you want and it's ready for a pad.",
@@ -2759,6 +2764,11 @@ const ITALIAN: Texts = {
     },
     noReplays: "I replay che salvi compaiono qui, da tagliare e mettere su un pad.",
     newSound: "Nuovo suono",
+    takeWaiting: {
+      title: "Un suono non ancora salvato ti aspetta",
+      text: "Salvalo o scartalo prima di crearne o ritagliarne un altro.",
+      open: "Aprilo",
+    },
     empty: "Ancora nessun suono",
     emptyText:
       "Registra l'audio del computer, il microfono o entrambi, oppure importa un file; ritaglia il pezzo che vuoi ed è pronto per un pad.",

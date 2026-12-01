@@ -294,6 +294,11 @@ export default function App() {
               onOpenPages={() => open("pages")}
               onOpenRecording={() => {
                 setSoundsTab("quick");
+                // A sound not saved yet would take the page: it waits behind the tab instead
+                setSoundsView((view) => {
+                  const take = takeOf(view);
+                  return take ? { kind: "list", take } : view;
+                });
                 open("sounds");
               }}
             />

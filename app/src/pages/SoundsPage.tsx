@@ -38,7 +38,8 @@ interface Editing {
 }
 
 export type SoundsView =
-  | { kind: "list" }
+  // A tab opened from elsewhere, as Quick recording from Drezimo's page: the take waits behind it, and a notice leads back
+  | { kind: "list"; take?: Editing }
   // Recording again: the take before waits until a new one takes its place
   | { kind: "record"; take?: Editing }
   | Editing;
@@ -71,10 +72,10 @@ export function useSoundsView(): [SoundsView, Dispatch<SetStateAction<SoundsView
   return [view, setView];
 }
 
-/** A recording or a file not saved yet, in the editor or recorded again */
+/** A recording or a file not saved yet, in the editor, recorded again or waiting behind a tab */
 export function takeOf(view: SoundsView): Editing | null {
   if (view.kind === "edit") return view.sound ? null : view;
-  return view.kind === "record" ? (view.take ?? null) : null;
+  return view.take ?? null;
 }
 
 /** What the open dialog offers; a file dropped is tried whatever its name */
@@ -296,6 +297,11 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
     if (paths && paths.length > 0) importAll(paths);
   };
 
+  // A take waiting behind the tabs: what would open the editor or the recorder waits until it is saved or discarded, as
+  // a recording or a file opened takes its place
+  const takeAside = view.kind === "list" ? (view.take ?? null) : null;
+  const refused = importing || takeAside !== null;
+
   // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
   const forUs = (event: DragEvent) =>
     event.dataTransfer.types.includes("Files") && !(event.target as Element).closest?.("dialog, [role=dialog]");
@@ -304,8 +310,8 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       if (!forUs(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      event.dataTransfer.dropEffect = importing ? "none" : "copy";
-      setDropping(!importing);
+      event.dataTransfer.dropEffect = refused ? "none" : "copy";
+      setDropping(!refused);
     },
     onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
@@ -316,7 +322,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       event.stopPropagation();
       setDropping(false);
       const files = Array.from(event.dataTransfer.files);
-      if (files.length > 0 && !importing) importAll(files);
+      if (files.length > 0 && !refused) importAll(files);
     },
   };
 
@@ -369,10 +375,14 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           sound={sound}
           library={library}
           pages={pages ?? []}
-          onEdit={() => {
-            if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
-            setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
-          }}
+          onEdit={
+            takeAside
+              ? undefined
+              : () => {
+                  if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
+                  setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
+                }
+          }
           onPlace={() => setPlacing(sound.id)}
           onDelete={() => setDeleting(sound.id)}
           onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
@@ -392,11 +402,11 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           {texts.packs.exportButton}
         </button>
       )}
-      <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
+      <button type="button" className="button secondary with-icon" disabled={refused} onClick={importFile}>
         <ImportIcon />
         {importLabel}
       </button>
-      <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+      <button type="button" className="button with-icon" disabled={!!takeAside} onClick={() => setView({ kind: "record" })}>
         <PlusIcon />
         {texts.newSound}
       </button>
@@ -412,6 +422,21 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         </div>
         {tab === "sounds" && mine && mine.length > 0 && <div className="page-tools">{tools}</div>}
       </header>
+
+      {takeAside && (
+        <div className="notice warning">
+          <span className="dot warning" />
+          <p>
+            <strong>{texts.takeWaiting.title}</strong>
+            <span className="muted">{texts.takeWaiting.text}</span>
+          </p>
+          <div className="notice-actions">
+            <button type="button" className="button" onClick={() => setView(takeAside)}>
+              {texts.takeWaiting.open}
+            </button>
+          </div>
+        </div>
+      )}
 
       <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ quick: freshReplays }}>
         {tab === "sounds" && (
@@ -566,7 +591,8 @@ interface RowProps {
   sound: OwnSound;
   library: Library | null;
   pages: CustomPage[];
-  onEdit: () => void;
+  /** None while it cannot be cut again */
+  onEdit?: () => void;
   onPlace: () => void;
   onDelete: () => void;
   onExported: (done: boolean) => void;
@@ -681,7 +707,14 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
       </span>
       <div className="own-sound-actions">
         {action}
-        <button type="button" className="icon-button" aria-label={texts.cutAgain} title={texts.cutAgain} onClick={onEdit}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={texts.cutAgain}
+          title={texts.cutAgain}
+          disabled={!onEdit}
+          onClick={onEdit}
+        >
           <EditIcon />
         </button>
         <div className="anchor" ref={menu}>
