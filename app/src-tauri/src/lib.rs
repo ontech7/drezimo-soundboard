@@ -208,6 +208,8 @@ pub fn run() {
                 .apply(app.handle(), &settings.replay, &settings.quick_recording);
             shortcut::apply(app.handle(), &settings.replay);
             tray::set_replay(app.handle(), settings.replay.enabled);
+            #[cfg(target_os = "macos")]
+            settings::offer_login_item(app.handle());
             // A build made here does not replace itself with a published one
             if updates::OFFICIAL {
                 updates::start(app.handle());

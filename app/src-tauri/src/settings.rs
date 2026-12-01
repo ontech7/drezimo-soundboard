@@ -255,6 +255,8 @@ pub struct Settings {
     pub pad_recording: PadRecordingSettings,
     /// What the replay and a pad held to record take
     pub quick_recording: QuickRecording,
+    /// Starting with the system was set once, by the app on a Mac or by the user: the app never sets it again
+    pub login_item_offered: bool,
 }
 
 impl Default for Settings {
@@ -280,6 +282,7 @@ impl Default for Settings {
             replay: ReplaySettings::default(),
             pad_recording: PadRecordingSettings::default(),
             quick_recording: QuickRecording::default(),
+            login_item_offered: false,
         }
     }
 }
@@ -419,8 +422,14 @@ pub fn set_settings(app: AppHandle, settings: Settings) -> Result<SettingsView, 
 
 /// The settings in use at once, everywhere, then saved
 pub fn apply(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
-    let settings = settings.checked();
-    *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
+    let mut settings = settings.checked();
+    {
+        let state = app.state::<SettingsState>();
+        let mut current = state.0.lock().unwrap();
+        // A window that had the settings from before it was set does not undo it
+        settings.login_item_offered |= current.login_item_offered;
+        current.clone_from(&settings);
+    }
     crate::device::apply_settings(app, settings.clone());
     app.state::<crate::own_sounds::replay::Replay>()
         .apply(app, &settings.replay, &settings.quick_recording);
@@ -455,8 +464,48 @@ pub fn start_at_login() -> Option<bool> {
 }
 
 #[tauri::command]
-pub fn set_start_at_login(enabled: bool) -> Result<(), String> {
+pub fn set_start_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
+    mark_login_item_offered(&app);
     login::set(enabled)
+}
+
+/// On a Mac the app starts with the system from its first start, as the installer has it on Windows; a build made here
+/// would start from its build folder, so only the published one
+#[cfg(target_os = "macos")]
+pub fn offer_login_item(app: &AppHandle) {
+    let offered = app.state::<SettingsState>().get().login_item_offered;
+    let exe = std::env::current_exe().unwrap_or_default();
+    if !offers_login_item(offered, crate::updates::OFFICIAL, &exe.to_string_lossy()) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || match login::set(true) {
+        Ok(()) => mark_login_item_offered(&app),
+        // Tried again at the next start
+        Err(error) => crate::errors::log(error),
+    });
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn offers_login_item(offered: bool, official: bool, exe: &str) -> bool {
+    !offered && official && stays_in_place(exe)
+}
+
+/// Kept, so the app never turns starting with the system on again
+fn mark_login_item_offered(app: &AppHandle) {
+    let state = app.state::<SettingsState>();
+    let settings = {
+        let mut current = state.0.lock().unwrap();
+        if current.login_item_offered {
+            return;
+        }
+        current.login_item_offered = true;
+        current.clone()
+    };
+    let _ = app.emit("settings", SettingsView::from(settings.clone()));
+    if let Err(error) = save(app, &settings) {
+        crate::errors::log(format!("cannot save the settings: {error}"));
+    }
 }
 
 /// The login item the installer adds (windows/hooks.nsh), which Windows' startup apps can also turn off.
@@ -668,6 +717,29 @@ mod tests {
         assert!(!stays_in_place(&format!(
             "/private/var/folders/ab/T/AppTranslocation/1234/d/{in_bundle}"
         )));
+    }
+
+    #[test]
+    fn the_published_app_starts_with_the_mac_from_its_first_start_only() {
+        let installed = "/Applications/Drezimo Soundboard.app/Contents/MacOS/drezimo";
+        assert!(offers_login_item(false, true, installed));
+        assert!(
+            !offers_login_item(true, true, installed),
+            "set once already: the user's choice stays"
+        );
+        assert!(!offers_login_item(false, false, installed), "a build made here");
+        assert!(!offers_login_item(
+            false,
+            true,
+            "/Volumes/Drezimo Soundboard/Drezimo Soundboard.app/Contents/MacOS/drezimo"
+        ));
+    }
+
+    #[test]
+    fn the_login_item_set_once_is_kept_in_the_file() {
+        assert!(!Settings::default().login_item_offered);
+        assert!(!read("{}").unwrap().login_item_offered, "an older file");
+        assert!(read(r#"{"loginItemOffered": true}"#).unwrap().login_item_offered);
     }
 
     #[test]

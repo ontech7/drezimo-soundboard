@@ -831,6 +831,7 @@ mod tests {
             replay: Default::default(),
             pad_recording: Default::default(),
             quick_recording: Default::default(),
+            login_item_offered: true,
         }
     }
 
@@ -976,7 +977,7 @@ mod tests {
     #[test]
     fn per_pc_fields_do_not_travel() {
         let text = export(&settings(), &[], &[], None, None, "0.2.0", Local::now());
-        for field in ["tourSeen", "muteForMeNoticeSeen", "diagnostics"] {
+        for field in ["tourSeen", "muteForMeNoticeSeen", "diagnostics", "loginItemOffered"] {
             assert!(!text.contains(field), "{field}");
         }
         let here = Settings::default();
@@ -987,9 +988,15 @@ mod tests {
             (
                 imported.tour_seen,
                 imported.mute_for_me_notice_seen,
-                imported.diagnostics
+                imported.diagnostics,
+                imported.login_item_offered
             ),
-            (here.tour_seen, here.mute_for_me_notice_seen, here.diagnostics)
+            (
+                here.tour_seen,
+                here.mute_for_me_notice_seen,
+                here.diagnostics,
+                here.login_item_offered
+            )
         );
     }
 
