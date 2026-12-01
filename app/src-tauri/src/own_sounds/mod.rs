@@ -12,8 +12,10 @@ pub mod replay;
 #[cfg(target_os = "macos")]
 mod tap;
 
-use crate::custom_pages::{Content, CustomPagesState, LibraryState};
-use crate::macros::{MacrosState, Step};
+use crate::custom_pages::{Content, CustomPage, CustomPagesState, LibraryState};
+use crate::knob::PressAction;
+use crate::macros::{Macro, MacrosState, Step};
+use crate::settings::{Settings, SettingsState};
 use crate::voicemod::Voicemod;
 use crate::voicemod_bridge::{NewSound, Refusal};
 use audio::{Cut, Frame};
@@ -1107,52 +1109,205 @@ pub async fn export_own_sound(app: AppHandle, id: String, path: String) -> Resul
     .await?
 }
 
-/// Points the pads and macros that play a sound in Voicemod to its new copy, or clears those pads when it is gone
+/// Points the pads, macros, knob gestures and wheel slices that play a sound in Voicemod, or pick it at random, to its
+/// new copy, or clears the pads that play it when it is gone
 fn replace_in_pads(app: &AppHandle, old: &str, new: Option<(&str, &str)>) {
     let mut pages = app.state::<CustomPagesState>().get();
-    let mut pages_changed = false;
-    for slot in pages.iter_mut().flat_map(|page| page.pads.iter_mut()) {
-        let Some(pad) = slot else { continue };
-        let Content::Sound { id, name } = &mut pad.content else {
-            continue;
-        };
-        if id != old {
-            continue;
-        }
-        pages_changed = true;
-        match new {
-            Some((new_id, new_name)) => {
-                *id = new_id.to_string();
-                *name = new_name.to_string();
-            }
-            None => *slot = None,
-        }
-    }
-    if pages_changed {
+    if replace_in_pages(&mut pages, old, new) {
         let _ = crate::custom_pages::apply(app, pages);
     }
     let Some((new_id, new_name)) = new else { return };
     let mut macros = app.state::<MacrosState>().get();
-    let mut macros_changed = false;
-    for one in &mut macros {
-        for step in &mut one.steps {
-            if let Step::Sound { id, name, .. } = step
-                && id == old
-            {
-                *id = new_id.to_string();
-                *name = new_name.to_string();
-                macros_changed = true;
+    if replace_in_macros(&mut macros, old, new_id, new_name) {
+        let _ = crate::macros::apply(app, macros);
+    }
+    let mut settings = app.state::<SettingsState>().get();
+    if replace_in_settings(&mut settings, old, new_id, new_name) {
+        let _ = crate::settings::apply(app, settings);
+    }
+}
+
+/// Whether a page changed
+fn replace_in_pages(pages: &mut [CustomPage], old: &str, new: Option<(&str, &str)>) -> bool {
+    let mut changed = false;
+    for slot in pages.iter_mut().flat_map(|page| page.pads.iter_mut()) {
+        let Some(pad) = slot else { continue };
+        match &mut pad.content {
+            Content::Sound { id, name } if id == old => {
+                changed = true;
+                match new {
+                    Some((new_id, new_name)) => {
+                        *id = new_id.to_string();
+                        *name = new_name.to_string();
+                    }
+                    None => *slot = None,
+                }
+            }
+            Content::Task { task } => {
+                if let Some((new_id, new_name)) = new {
+                    changed |= task.replace_sound(old, new_id, new_name);
+                }
+            }
+            _ => {}
+        }
+    }
+    changed
+}
+
+/// Whether a macro changed
+fn replace_in_macros(macros: &mut [Macro], old: &str, new_id: &str, new_name: &str) -> bool {
+    let mut changed = false;
+    for one in macros {
+        let timed = one
+            .timeline
+            .iter_mut()
+            .flat_map(|timeline| timeline.actions.iter_mut().map(|action| &mut action.step));
+        for step in one.steps.iter_mut().chain(timed) {
+            match step {
+                Step::Sound { id, name, .. } if id == old => {
+                    *id = new_id.to_string();
+                    *name = new_name.to_string();
+                    changed = true;
+                }
+                Step::Task { task } => changed |= task.replace_sound(old, new_id, new_name),
+                _ => {}
             }
         }
         for clip in one.timeline.iter_mut().flat_map(|timeline| timeline.clips.iter_mut()) {
             if clip.id == old {
                 clip.id = new_id.to_string();
                 clip.name = new_name.to_string();
-                macros_changed = true;
+                changed = true;
             }
         }
     }
-    if macros_changed {
-        let _ = crate::macros::apply(app, macros);
+    changed
+}
+
+/// Whether a knob gesture or a wheel slice changed
+fn replace_in_settings(settings: &mut Settings, old: &str, new_id: &str, new_name: &str) -> bool {
+    let knob = &mut settings.knob;
+    let gestures = [&mut knob.tap, &mut knob.double_tap, &mut knob.long_press];
+    let mut changed = false;
+    for action in gestures.into_iter().chain(settings.wheel.slices.iter_mut()) {
+        if let PressAction::Task { task } = action {
+            changed |= task.replace_sound(old, new_id, new_name);
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::knob::KnobSettings;
+    use crate::tasks::{Picked, Pool, Task};
+
+    fn random(id: &str, name: &str) -> Task {
+        let picked = |id: &str, name: &str| Picked {
+            id: id.into(),
+            name: name.into(),
+        };
+        Task::RandomSound {
+            from: Pool::Sounds {
+                sounds: vec![picked(id, name), picked("other", "Horn")],
+            },
+            no_repeat: false,
+        }
+    }
+
+    #[test]
+    fn a_sound_sent_again_stays_on_its_pads_and_in_their_random_picks() {
+        let mut pages: Vec<CustomPage> = serde_json::from_value(serde_json::json!([{
+            "id": "page-1",
+            "name": "Mine",
+            "pads": [
+                {"kind": "sound", "id": "old", "name": "Laugh"},
+                {"kind": "task", "task": random("old", "Laugh")},
+                {"kind": "sound", "id": "other", "name": "Horn"},
+                null
+            ]
+        }]))
+        .unwrap();
+        assert!(replace_in_pages(&mut pages, "old", Some(("new", "Laugh 2"))));
+        let content = |pages: &[CustomPage], index: usize| pages[0].pads[index].as_ref().map(|pad| pad.content.clone());
+        assert_eq!(
+            content(&pages, 0),
+            Some(Content::Sound {
+                id: "new".into(),
+                name: "Laugh 2".into()
+            })
+        );
+        assert_eq!(
+            content(&pages, 1),
+            Some(Content::Task {
+                task: random("new", "Laugh 2")
+            })
+        );
+        assert!(!replace_in_pages(&mut pages, "old", Some(("newer", "Laugh 3"))));
+        // Gone from Voicemod: its pad is cleared, a random pick passes it by
+        assert!(replace_in_pages(&mut pages, "new", None));
+        assert_eq!(content(&pages, 0), None);
+        assert_eq!(
+            content(&pages, 1),
+            Some(Content::Task {
+                task: random("new", "Laugh 2")
+            })
+        );
+    }
+
+    #[test]
+    fn a_sound_sent_again_stays_in_the_macros_and_their_random_picks() {
+        let mut macros: Vec<Macro> = serde_json::from_value(serde_json::json!([{
+            "id": "macro-1",
+            "name": "Entrance",
+            "steps": [
+                {"type": "sound", "id": "old", "name": "Laugh"},
+                {"type": "task", "task": random("old", "Laugh")}
+            ],
+            "timeline": {
+                "clips": [{"id": "old", "name": "Laugh"}],
+                "actions": [{"at": 500, "type": "task", "task": random("old", "Laugh")}]
+            }
+        }]))
+        .unwrap();
+        assert!(replace_in_macros(&mut macros, "old", "new", "Laugh 2"));
+        let entrance = &macros[0];
+        assert_eq!(
+            entrance.steps[0],
+            Step::Sound {
+                id: "new".into(),
+                name: "Laugh 2".into(),
+                wait_end: false
+            }
+        );
+        let picks_the_new_one = Step::Task {
+            task: random("new", "Laugh 2"),
+        };
+        assert_eq!(entrance.steps[1], picks_the_new_one);
+        let timeline = entrance.timeline.as_ref().unwrap();
+        assert_eq!(
+            (timeline.clips[0].id.as_str(), timeline.clips[0].name.as_str()),
+            ("new", "Laugh 2")
+        );
+        assert_eq!(timeline.actions[0].step, picks_the_new_one);
+        assert!(!replace_in_macros(&mut macros, "old", "newer", "Laugh 3"));
+    }
+
+    #[test]
+    fn a_sound_sent_again_stays_in_the_knobs_and_the_wheels_random_picks() {
+        let picks = |id: &str, name: &str| PressAction::Task { task: random(id, name) };
+        let mut settings = Settings {
+            knob: KnobSettings {
+                double_tap: picks("old", "Laugh"),
+                ..KnobSettings::default()
+            },
+            ..Settings::default()
+        };
+        settings.wheel.slices.push(picks("old", "Laugh"));
+        assert!(replace_in_settings(&mut settings, "old", "new", "Laugh 2"));
+        assert_eq!(settings.knob.double_tap, picks("new", "Laugh 2"));
+        assert_eq!(settings.wheel.slices.last(), Some(&picks("new", "Laugh 2")));
+        assert!(!replace_in_settings(&mut settings, "old", "newer", "Laugh 3"));
     }
 }

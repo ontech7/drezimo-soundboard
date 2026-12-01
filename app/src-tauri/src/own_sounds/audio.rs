@@ -154,19 +154,37 @@ pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     let half = (TAPS / cutoff).ceil() as i64;
     let length = (input.len() as f64 * ratio).round() as usize;
     let last = input.len() as i64 - 1;
-    (0..length)
+    // Output sample i sits at i * from / to in the input: where it falls between two input samples, and so its filter,
+    // comes back every `period` samples (160 from 44.1 kHz), worked out once each
+    let common = gcd(from, to);
+    let (step, period) = (u64::from(from / common), u64::from(to / common));
+    let width = 2 * half as usize;
+    let filters: Vec<f64> = (0..period.min(length as u64))
+        .flat_map(|i| {
+            let fraction = (i * step % period) as f64 / period as f64;
+            (1 - half..=half).map(move |offset| {
+                let distance = fraction - offset as f64;
+                cutoff * sinc(cutoff * distance) * blackman(distance / half as f64)
+            })
+        })
+        .collect();
+    (0..length as u64)
         .map(|i| {
-            let position = i as f64 / ratio;
-            let centre = position.floor() as i64;
-            let mut sum = 0.0;
-            for k in (centre - half + 1).max(0)..=(centre + half).min(last) {
-                let distance = position - k as f64;
-                sum +=
-                    f64::from(input[k as usize]) * cutoff * sinc(cutoff * distance) * blackman(distance / half as f64);
-            }
+            let centre = (i * step / period) as i64;
+            let filter = &filters[(i % period) as usize * width..][..width];
+            let (first, end) = ((centre - half + 1).max(0), (centre + half).min(last));
+            let sum: f64 = input[first as usize..=end as usize]
+                .iter()
+                .zip(&filter[(first - centre + half - 1) as usize..])
+                .map(|(sample, tap)| f64::from(*sample) * tap)
+                .sum();
             sum as f32
         })
         .collect()
+}
+
+fn gcd(a: u32, b: u32) -> u32 {
+    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 fn sinc(x: f64) -> f64 {
@@ -288,6 +306,62 @@ mod tests {
             .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
         assert!((peak - 0.5).abs() < 0.02, "peak {peak}");
         assert_eq!(resample(&input, 44_100, 44_100), input);
+    }
+
+    /// The filter worked out again for each sample, as before it was kept
+    fn resample_each(input: &[f32], from: u32, to: u32) -> Vec<f32> {
+        let ratio = f64::from(to) / f64::from(from);
+        let cutoff = ratio.min(1.0) * 0.95;
+        let half = (TAPS / cutoff).ceil() as i64;
+        let length = (input.len() as f64 * ratio).round() as usize;
+        let last = input.len() as i64 - 1;
+        (0..length)
+            .map(|i| {
+                let position = i as f64 / ratio;
+                let centre = position.floor() as i64;
+                let mut sum = 0.0;
+                for k in (centre - half + 1).max(0)..=(centre + half).min(last) {
+                    let distance = position - k as f64;
+                    sum += f64::from(input[k as usize])
+                        * cutoff
+                        * sinc(cutoff * distance)
+                        * blackman(distance / half as f64);
+                }
+                sum as f32
+            })
+            .collect()
+    }
+
+    /// Every frequency at once, the same each time
+    fn noise(count: usize) -> Vec<f32> {
+        let mut seed = 1u32;
+        (0..count)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+            })
+            .collect()
+    }
+
+    #[test]
+    fn resampling_with_the_filter_kept_gives_the_same_samples() {
+        // An odd rate repeats no filter within the sound; ten samples are fewer than the filter's
+        for (from, count) in [
+            (44_100, 4_410),
+            (96_000, 9_600),
+            (8_000, 800),
+            (47_999, 2_000),
+            (44_100, 10),
+        ] {
+            let input = noise(count);
+            let (kept, each) = (resample(&input, from, RATE), resample_each(&input, from, RATE));
+            assert_eq!(kept.len(), each.len(), "{from}");
+            let worst = kept
+                .iter()
+                .zip(&each)
+                .fold(0.0f32, |worst, (kept, each)| worst.max((kept - each).abs()));
+            assert!(worst < 1e-6, "{from}: {worst}");
+        }
     }
 
     #[test]

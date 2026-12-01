@@ -62,6 +62,8 @@ export interface Settings {
   replay: ReplaySettings;
   padRecording: PadRecordingSettings;
   quickRecording: QuickRecording;
+  /** Starting with the system was set once, by the app on a Mac or by the user: the app never sets it again */
+  loginItemOffered: boolean;
 }
 
 /** Recording on an empty pad of the user's own pages, held down (src-tauri/src/own_sounds/pad.rs) */
@@ -239,7 +241,7 @@ export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
   const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording, wrapped, wrappedSeen } = view;
-  const { gameSounds, quickRecording } = view;
+  const { gameSounds, quickRecording, loginItemOffered } = view;
   const settings = {
     language,
     ledBrightness,
@@ -261,6 +263,7 @@ export function saveSettings(view: Settings): void {
     replay,
     padRecording,
     quickRecording,
+    loginItemOffered,
   };
   invoke("set_settings", { settings }).catch((error) => console.error("cannot save the settings", error));
 }
