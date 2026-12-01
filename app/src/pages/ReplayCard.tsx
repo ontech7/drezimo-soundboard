@@ -73,7 +73,7 @@ export function ReplayCard(props: { settings: SettingsView; devices: Devices | n
           </div>
           {failed.map(([kind, reason]) => (
             <p key={kind} className="recorder-note failed" role="alert">
-              {texts.cannot(all.sounds.recorder.sources[kind].name, all.sounds.recorder.reasons[reason] ?? reason)}
+              {texts.cannot(kind, all.sounds.recorder.reasons[reason] ?? reason)}
             </p>
           ))}
 

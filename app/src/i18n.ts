@@ -529,7 +529,7 @@ const ENGLISH = {
       comeback: ["Welcome back", "Back after more than a month away"],
       firstGame: ["Player one", "A game played to its end"],
       allGames: ["All-rounder", "Each of the five games played"],
-      games100: ["Regular", "100 games played"],
+      games100: ["Veteran", "100 games played"],
       moles40: ["Mole hunter", "40 points at Moles"],
       simon12: ["Good memory", "Level 12 at Simon"],
       simon20: ["Elephant memory", "Level 20 at Simon"],
@@ -1244,16 +1244,17 @@ const ENGLISH = {
       shortcutText: "Works in any program, games included",
       taken: "Another program has these keys: change them.",
       change: "Change",
-      elsewhere: "Also from the Drezimo: give a pad, a knob gesture or the action wheel the action {Save replay}.",
+      elsewhere: "Also from Drezimo: give a pad, a knob gesture or the action wheel the action {Save replay}.",
       openDrezimo: "Open Drezimo",
-      cannot: (what: string, reason: string) => `It can't keep the ${what.toLowerCase()}: ${reason}`,
+      cannot: (source: "microphone" | "computer", reason: string) =>
+        `It can't keep the ${source === "computer" ? "computer audio" : "microphone"}: ${reason}`,
       sidebar: (length: string) => `Replay: last ${length}`,
       shift: "Shift",
       dialog: {
         title: "Shortcut for Save replay",
-        text: "Press the keys together, up to three: Ctrl, Alt, Shift or Win with a key, or a key alone like F9.",
+        text: `Press the keys together, up to three: Ctrl, Alt, Shift or ${MAC ? "⌘" : "Win"} with a key, or a key alone like F9.`,
         waiting: "Press the keys…",
-        invalid: "A letter, a number or Space alone would stop you typing it: add Ctrl, Alt, Shift or Win.",
+        invalid: `A letter, a number or Space alone would stop you typing it: add Ctrl, Alt, Shift or ${MAC ? "⌘" : "Win"}.`,
         tooMany: "Up to three keys.",
         taken: "These keys belong to another program: pick others.",
         cancel: "Cancel",
@@ -1397,7 +1398,7 @@ const ENGLISH = {
       },
       {
         title: "Display and overlay",
-        text: "The display shows the page and the last sound. On the computer, the overlay shows the names of the whole page when you change it or hold the knob, or all the time, until a knob gesture hides it. The display itself can show on the screen too, always or with the soundboard menu.",
+        text: "The display shows the page and the last sound. On the computer, the overlay shows the names of the whole page when you change it or hold the knob, or all the time, until a knob gesture hides it. The display itself can show on the screen too, always or with the actions you pick: the soundboard menu, the volumes, the knob held, a page change.",
       },
       {
         title: "Your pages",
@@ -1426,7 +1427,7 @@ const ENGLISH = {
         title: "Knob",
         text: "Turn it to change page, tap it for the list. Hold it and press a pad to read its name. What each gesture does can be changed on the Drezimo page.",
       },
-      { title: "Function keys", text: "Previous and next page, Stop, Mute for me, Voice and Hear me." },
+      { title: "Function keys", text: "Previous and next page, Stop, Mute me, Voice and Hear me." },
       { title: "36 pads", text: "Sounds, voices, actions and macros: the colour tells what they do and what is happening." },
     ],
     legend: {
@@ -1609,7 +1610,7 @@ const ITALIAN: Texts = {
   games: {
     locale: "it-IT",
     intro:
-      "Cinque giochi che si giocano sul Drezimo, con i pad, la manopola e il display. A Voicemod non arriva niente: in chiamata nessuno li sente.",
+      "Cinque giochi che si giocano su Drezimo, con i pad, la manopola e il display. A Voicemod non arriva niente: in chiamata nessuno li sente.",
     names: { moles: "Talpe", simon: "Simon", memory: "Memory", reflex: "Riflessi", snake: "Snake" },
     rules: {
       moles: "Colpisci le talpe verdi, mai le bombe rosse. Trenta secondi, sempre più veloci.",
@@ -1636,15 +1637,15 @@ const ITALIAN: Texts = {
     room: "Sala giochi",
     live: {
       menu: "Gira la manopola per scegliere un gioco, premila per iniziare. STOP esce.",
-      playing: "Sul Drezimo, o qui con il mouse. STOP termina la partita.",
+      playing: "Su Drezimo, o qui con il mouse. STOP termina la partita.",
       ended: "Un pad o la manopola tornano ai giochi, anche STOP.",
       hint: "Qui i pad si cliccano, e la manopola in alto si gira con la rotella del mouse.",
     },
     sounds: "Suoni dei giochi",
     soundsText: "Brevi suoni nell'audio del computer, in cuffia o dalle casse: mai nel microfono.",
-    fromBoard: "Dal Drezimo",
+    fromBoard: "Da Drezimo",
     fromBoardText:
-      "Metti l'azione Sala giochi su un pad, su un gesto della manopola o su una fetta della ruota. Esce da sola dopo due minuti senza toccarla.",
+      "Metti l'azione Sala giochi su un pad, su un gesto della manopola o su uno spicchio della ruota. Esce da sola dopo due minuti senza toccarla.",
     openRoom: "Apri la sala",
   },
   boardTabs: { pad: "Pad", knob: "Manopola", wheel: "Ruota delle azioni", pages: "Pagine", leds: "LED e display" },
@@ -1667,7 +1668,7 @@ const ITALIAN: Texts = {
     failed: "Questa immagine non si può usare: prova un PNG o un JPEG.",
   },
   shownPagesTab: {
-    title: "Pagine sul Drezimo",
+    title: "Pagine su Drezimo",
     text: "Drezimo mostra prima le tue pagine, poi queste di Voicemod. Spegni quelle che non usi mai: la manopola e i tasti pagina le saltano.",
     yourPages: "Le tue pagine",
     yourPagesCount: (count) => (count === 1 ? "1 pagina, sempre per prima" : `${count} pagine, sempre per prime`),
@@ -1874,8 +1875,8 @@ const ITALIAN: Texts = {
   license: (license) => (license === "pro" ? "Pro" : "Free"),
   updates: "Aggiornamenti",
   appUpdate: {
-    unavailable: "Gli aggiornamenti non sono partiti: ci riprova al prossimo avvio dell'app.",
-    waiting: "Cerca aggiornamenti mentre non usi Drezimo.",
+    unavailable: "Gli aggiornamenti non sono partiti: ci riprovo al prossimo avvio dell'app.",
+    waiting: "Cerco gli aggiornamenti mentre non usi Drezimo.",
     checking: "Cerco aggiornamenti…",
     upToDate: (when: string) => `Già aggiornata · controllato ${when}`,
     downloading: (version: string) => `Scarico la versione ${version}…`,
@@ -1900,7 +1901,7 @@ const ITALIAN: Texts = {
     monthly: "Wrapped del mese",
     monthlyText: "Il primo del mese, il riassunto del mese finito. Drezimo conta comunque, solo su questo computer.",
     again: "Rivedi un Wrapped",
-    againText: "Un mese passato, anche sul Drezimo",
+    againText: "Un mese passato, anche su Drezimo",
     noneYet: "Ancora nessuno: il primo arriva il primo del mese, dopo un mese con almeno 20 suoni.",
     open: "Apri",
     whichMonth: "Mese",
@@ -1920,7 +1921,7 @@ const ITALIAN: Texts = {
     times: (count) => `${count} volte`,
     heatTitle: "Dove batte la mano",
     heatLead: (pad, count) => `Il pad più premuto è il numero ${pad}: ${count} volte.`,
-    heatText: "I pad per posizione sul Drezimo, tutte le pagine insieme.",
+    heatText: "I pad per posizione su Drezimo, tutte le pagine insieme.",
     little: "poco",
     aLot: "tanto",
     whenTitle: "Quando",
@@ -1960,7 +1961,7 @@ const ITALIAN: Texts = {
       sounds: "Suoni",
       days: "Giorni e anni",
       moments: "Momenti",
-      hands: "Mani sul Drezimo",
+      hands: "Mani su Drezimo",
       voices: "Voci e macro",
       creator: "Suoni tuoi",
       computer: "Il computer",
@@ -1996,7 +1997,7 @@ const ITALIAN: Texts = {
       comeback: ["Bentornato", "Di nuovo qui dopo più di un mese"],
       firstGame: ["Giocatore uno", "Una partita giocata fino alla fine"],
       allGames: ["Tuttofare", "Tutti e cinque i giochi giocati"],
-      games100: ["Habitué", "100 partite giocate"],
+      games100: ["Veterano", "100 partite giocate"],
       moles40: ["Cacciatore di talpe", "40 punti a Talpe"],
       simon12: ["Buona memoria", "Livello 12 a Simon"],
       simon20: ["Memoria d'elefante", "Livello 20 a Simon"],
@@ -2009,11 +2010,11 @@ const ITALIAN: Texts = {
       midnight: ["Allo scoccare", "Un suono a mezzanotte in punto"],
       newYear: ["Buon anno", "Un suono nella prima ora dell'anno"],
       christmas: ["Natale", "Un suono il giorno di Natale"],
-      halloween: ["Halloween", "Un suono la notte di Halloween"],
+      halloween: ["Halloween", "Un suono il giorno di Halloween"],
       ferragosto: ["Ferragosto", "Un suono il 15 agosto"],
       friday17: ["Venerdì 17", "Un suono di venerdì 17"],
       rapidFire: ["Mitragliatrice", "Lo stesso suono 10 volte in un minuto"],
-      allPads: ["Tutto il Drezimo", "Tutti i 36 pad in un mese"],
+      allPads: ["Tutto Drezimo", "Tutti i 36 pad in un mese"],
       onePad500: ["Pad del cuore", "Un pad 500 volte in un mese"],
       knob10k: ["Girandola", "10.000 scatti di manopola in un mese"],
       knob1m: ["Mulino a vento", "Un milione di scatti di manopola"],
@@ -2117,7 +2118,7 @@ const ITALIAN: Texts = {
   logNotRead: "Non letto",
   singleSoundStop: "Stop di un solo suono",
   noSingleSoundStop:
-    "Il canale interno di Voicemod non è in uso: dove un pad ripremuto non può fermare solo il suo suono, li ferma tutti.",
+    "Il bridge interno di Voicemod non è in uso: dove un pad ripremuto non può fermare solo il suo suono, li ferma tutti.",
   available: "Disponibile",
   unavailable: "Non disponibile",
 
@@ -2263,7 +2264,7 @@ const ITALIAN: Texts = {
   putOnPad: "Metti nel pad",
   putOnPads: (count) => `Metti in ${count} pad`,
   voicemodNeeded: "Apri Voicemod per scegliere tra i suoi suoni e le sue voci.",
-  allSoundboardsOff: "Tutte le soundboard sono spente: riaccendine qualcuna in Drezimo, scheda Pagine.",
+  allSoundboardsOff: "Tutte le soundboard sono spente: riaccendine qualcuna in Drezimo, tab Pagine.",
   close: "Chiudi",
   voiceKind: "Voce",
   macroKind: "Macro",
@@ -2425,7 +2426,7 @@ const ITALIAN: Texts = {
     overlay: "Mostra o nasconde l'overlay sul computer",
     resetVolumes: "Rimette i volumi cambiati con la manopola",
     saveReplay: "Salva come suono gli ultimi secondi del replay istantaneo",
-    gameRoom: "Cinque giochi sul Drezimo; STOP esce",
+    gameRoom: "Cinque giochi su Drezimo; STOP esce",
   },
   taskNames: {
     shortcut: "Scorciatoia",
@@ -2454,7 +2455,7 @@ const ITALIAN: Texts = {
     orMedia: "Oppure un tasto speciale",
     mediaHint: "Arrivano a Spotify o YouTube anche in secondo piano.",
     media: {
-      playPause: "Play / pause",
+      playPause: "Riproduci / pausa",
       nextTrack: "Brano dopo",
       previousTrack: "Brano prima",
       volumeUp: "Volume +",
@@ -2550,8 +2551,8 @@ const ITALIAN: Texts = {
         points: [
           "Trascina un suono lungo la sua traccia per cambiare quando parte, o su un'altra traccia per farlo suonare sopra gli altri.",
           "Mentre si sposta, si aggancia all'inizio, alla linea ambra e ai bordi degli altri, così uno può seguire l'altro esattamente.",
-          "Clicca su un suono o un'azione per selezionarlo: le frecce sinistra e destra lo spostano di un decimo di secondo, con Shift di un secondo intero; su e giù portano un suono su un'altra traccia.",
-          "Canc toglie quello che è selezionato, Esc lo lascia.",
+          "Clicca su un suono o un'azione per selezionarlo: le frecce sinistra e destra lo spostano di un decimo di secondo, con Maiusc di un secondo intero; su e giù portano un suono su un'altra traccia.",
+          `${MAC ? "⌫" : "Canc"} toglie quello che è selezionato, Esc lo lascia.`,
         ],
         tryIt: "Prova: clicca sulla Tromba, poi usa le frecce.",
       },
@@ -2568,7 +2569,7 @@ const ITALIAN: Texts = {
       {
         title: "Più di uno alla volta",
         points: [
-          "Shift+clic aggiunge un suono o un'azione a quello che è selezionato, o lo toglie. Oppure trascina da un punto vuoto di una traccia: il rettangolo seleziona quello che tocca.",
+          "Maiusc+clic aggiunge un suono o un'azione a quello che è selezionato, o lo toglie. Oppure trascina da un punto vuoto di una traccia: il rettangolo seleziona quello che tocca.",
           "Trascinane uno e si spostano tutti insieme; anche le frecce li spostano tutti.",
           `${MAC ? "⌘D" : "Ctrl+D"} mette una copia subito dopo; ${MAC ? "⌘C, ⌘X e ⌘V" : "Ctrl+C, Ctrl+X e Ctrl+V"} copiano, tagliano e incollano sulla linea ambra, in questa macro o in un'altra; ${MAC ? "⌘A" : "Ctrl+A"} seleziona tutto.`,
           "Clic destro su uno di loro per le stesse cose, e Spazio fa partire la macro o la ferma.",
@@ -2666,7 +2667,7 @@ const ITALIAN: Texts = {
     states: {
       voicemod: "In Voicemod",
       sending: "Invio…",
-      pending: "Aspetta Voicemod",
+      pending: "In attesa di Voicemod",
       here: "Solo in Drezimo",
       outdated: "In Voicemod c'è il taglio vecchio",
       failed: "Non inviato",
@@ -2712,17 +2713,17 @@ const ITALIAN: Texts = {
       shortcutText: "Funziona in ogni programma, anche nei giochi",
       taken: "Un altro programma usa questi tasti: cambiali.",
       change: "Cambia",
-      elsewhere:
-        "Anche dal Drezimo: dai a un pad, a un gesto della manopola o alla ruota delle azioni l'azione {Salva replay}.",
+      elsewhere: "Anche da Drezimo: dai a un pad, a un gesto della manopola o alla ruota delle azioni l'azione {Salva replay}.",
       openDrezimo: "Apri Drezimo",
-      cannot: (what: string, reason: string) => `Non riesce a tenere ${what.toLowerCase()}: ${reason}`,
+      cannot: (source, reason) =>
+        `Non riesce a tenere ${source === "computer" ? "l'audio del computer" : "il microfono"}: ${reason}`,
       sidebar: (length: string) => `Replay: ultimi ${length}`,
       shift: "Maiusc",
       dialog: {
         title: "Scorciatoia per Salva replay",
-        text: "Premi i tasti insieme, fino a tre: Ctrl, Alt, Maiusc o Win con un tasto, o un tasto da solo come F9.",
+        text: `Premi i tasti insieme, fino a tre: Ctrl, Alt, Maiusc o ${MAC ? "⌘" : "Win"} con un tasto, o un tasto da solo come F9.`,
         waiting: "Premi i tasti…",
-        invalid: "Una lettera, un numero o lo Spazio da soli ti impedirebbero di scriverli: aggiungi Ctrl, Alt, Maiusc o Win.",
+        invalid: `Una lettera, un numero o lo Spazio da soli ti impedirebbero di scriverli: aggiungi Ctrl, Alt, Maiusc o ${MAC ? "⌘" : "Win"}.`,
         tooMany: "Al massimo tre tasti.",
         taken: "Questi tasti sono di un altro programma: scegline altri.",
         cancel: "Annulla",
@@ -2854,7 +2855,7 @@ const ITALIAN: Texts = {
     slides: [
       {
         title: "Ecco Drezimo Soundboard",
-        text: "La soundboard fisica per Voicemod: 36 tasti illuminati, una manopola e un display. In un minuto vediamo cosa sa fare.",
+        text: "La soundboard fisica per Voicemod: 36 pad illuminati, una manopola e un display. In un minuto vediamo cosa sa fare.",
       },
       {
         title: "Com'è fatto",
@@ -2862,15 +2863,15 @@ const ITALIAN: Texts = {
       },
       {
         title: "I colori dei LED",
-        text: "Ogni tasto dice cosa fa e cosa sta succedendo. Scegli un colore per vedere quali tasti lo usano.",
+        text: "Ogni pad dice cosa fa e cosa sta succedendo. Scegli un colore per vedere quali pad lo usano.",
       },
       {
         title: "Display e overlay",
-        text: "Il display mostra la pagina e l'ultimo suono. Sul computer, l'overlay mostra i nomi di tutta la pagina quando la cambi o tieni premuta la manopola, oppure sempre, finché un gesto della manopola non lo nasconde. Anche il display può comparire sullo schermo, sempre o con il menu delle soundboard.",
+        text: "Il display mostra la pagina e l'ultimo suono. Sul computer, l'overlay mostra i nomi di tutta la pagina quando la cambi o tieni premuta la manopola, oppure sempre, finché un gesto della manopola non lo nasconde. Anche il display può comparire sullo schermo, sempre o con le azioni che scegli: il menu delle soundboard, i volumi, la manopola tenuta premuta, il cambio pagina.",
       },
       {
         title: "Le tue pagine",
-        text: "Crea pagine tue e metti in ogni tasto un suono, una voce, un'azione o una macro, con etichetta, colore e modalità del suono in Voicemod. Un tasto comanda anche il computer: una scorciatoia, un programma o un link, un testo pronto, un suono a caso o la roulette. Trascina un tasto sotto la pagina per svuotarlo. Scegli un tasto: ▶ nel suo angolo lo suona come farebbe il pad.",
+        text: "Crea pagine tue e metti su ogni pad un suono, una voce, un'azione o una macro, con etichetta, colore e modalità del suono in Voicemod. Un pad comanda anche il computer: una scorciatoia, un programma o un link, un testo pronto, un suono a caso o la roulette. Trascina un pad sotto la pagina per svuotarlo. Scegli un pad: ▶ nel suo angolo lo suona come farebbe il pad.",
       },
       {
         title: "I tuoi suoni",
@@ -2878,7 +2879,7 @@ const ITALIAN: Texts = {
       },
       {
         title: "Macro",
-        text: `Suoni su tracce lungo una linea del tempo, su un solo tasto: uno dopo l'altro o uno sopra l'altro, tagliati dove vuoi, col loro volume, e poi voci, microfono e altro. Alla fine può rimettere tutto com'era. Trascina un rettangolo per selezionarne più di uno, ${MAC ? "⌘D" : "Ctrl+D"} duplica, e funzionano copia e incolla. Premi Prova; Come funziona, in cima alla sezione, spiega tutto passo per passo.`,
+        text: `Suoni su tracce lungo una linea del tempo, su un solo pad: uno dopo l'altro o uno sopra l'altro, tagliati dove vuoi, col loro volume, e poi voci, microfono e altro. Alla fine può rimettere tutto com'era. Trascina un rettangolo per selezionarne più di uno, ${MAC ? "⌘D" : "Ctrl+D"} duplica, e funzionano copia e incolla. Premi Prova; Come funziona, in cima alla sezione, spiega tutto passo per passo.`,
       },
       {
         title: "Drezimo, a modo tuo",
@@ -2886,17 +2887,17 @@ const ITALIAN: Texts = {
       },
       {
         title: "Tutto pronto",
-        text: "Collega Drezimo e apri Voicemod: il resto si fa con i suoi tasti e la manopola, o col mouse nella pagina Soundboard, dove la rotella gira la manopola. Nella pagina Giochi ci sono cinque giochi da fare sul Drezimo stesso. In Impostazioni ritrovi il tour, il backup di tutta la configurazione e i tuoi trofei: il primo di ogni mese, Drezimo Wrapped ti racconta il mese appena finito.",
+        text: "Collega Drezimo e apri Voicemod: il resto si fa con i suoi tasti e la manopola, o col mouse nella pagina Soundboard, dove la rotella gira la manopola. Nella pagina Giochi ci sono cinque giochi da fare su Drezimo stesso. In Impostazioni ritrovi il tour, il backup di tutta la configurazione e i tuoi trofei: il primo di ogni mese, Drezimo Wrapped ti racconta il mese appena finito.",
       },
     ],
     parts: [
       { title: "Display", text: "La pagina, l'ultimo suono e lo stato di Voicemod." },
       {
         title: "Manopola",
-        text: "Ruota per cambiare pagina, tocca per l'elenco. Tienila premuta e premi un tasto per leggerne il nome. Cosa fa ogni gesto si cambia nella pagina Drezimo.",
+        text: "Ruota per cambiare pagina, tocca per l'elenco. Tienila premuta e premi un pad per leggerne il nome. Cosa fa ogni gesto si cambia nella pagina Drezimo.",
       },
       { title: "Tasti funzione", text: "Pagina precedente e successiva, Stop, Muto, Voce e Senti." },
-      { title: "36 tasti", text: "Suoni, voci, azioni e macro: il colore dice cosa fanno e cosa sta succedendo." },
+      { title: "36 pad", text: "Suoni, voci, azioni e macro: il colore dice cosa fanno e cosa sta succedendo." },
     ],
     legend: {
       blue: ["Blu", "Suono pronto"],
@@ -2906,14 +2907,14 @@ const ITALIAN: Texts = {
       amber: ["Ambra", "Macro, respira mentre va"],
       red: ["Rosso", "Stop mentre suona, o il microfono muto"],
       dimRed: ["Rosso tenue", "Fuori dalla licenza"],
-      off: ["Spento", "Tasto vuoto"],
+      off: ["Spento", "Pad vuoto"],
     },
     allRed: "Lampeggiano tutti di rosso? Voicemod è chiuso o non raggiungibile.",
     screensLabel: "Cosa mostra il display",
     screens: { home: "Normale", peek: "Sbircia", row: "Riga" },
     screenTexts: {
       home: "Ruota la manopola per cambiare pagina; un tocco apre l'elenco delle pagine.",
-      peek: "Tieni premuta la manopola e premi un tasto: ne leggi il nome senza farlo suonare.",
+      peek: "Tieni premuta la manopola e premi un pad: ne leggi il nome senza farlo suonare.",
       row: "Tieni premuta la manopola e ruotala: una riga alla volta si accende di bianco.",
     },
     onTheComputer: "L'overlay, sul computer",
@@ -2927,12 +2928,12 @@ const ITALIAN: Texts = {
       "Entrata", "Boing", "Ding", "Ferma tutto", "Splash", "Saluti",
       "Tamburo", "Vinile", "Woosh", "Zap",
     ],
-    padAt: (row, column) => `Tasto R${row} C${column}`,
+    padAt: (row, column) => `Pad R${row} C${column}`,
     emptyPad: "Vuoto",
     kinds: { sound: "Suono", voice: "Voce", action: "Azione", macro: "Macro", shortcut: "Scorciatoia", type: "Testo" },
     soundSample: "Gong",
     voiceSample: "Gigante",
-    breathes: "Il suo tasto respira mentre va",
+    breathes: "Il suo pad respira mentre va",
     macroOptions: "Una volta · premuto di nuovo, si ferma · alla fine, voce e microfono tornano com'erano",
   },
 };
