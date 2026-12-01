@@ -18,7 +18,7 @@ import { HelpIcon } from "./icons";
 import { useReplayState } from "./ownSounds";
 import { VirtualKnob } from "./VirtualKnob";
 import { saveSettings, useSettings } from "./settings";
-import { connections, type PageId, Sidebar } from "./Sidebar";
+import { connections, PAGES, type PageId, Sidebar } from "./Sidebar";
 import { useStatus } from "./status";
 import { newsOfLine, newsSince } from "./news/changelog";
 import { WhatsNew } from "./news/WhatsNew";
@@ -168,8 +168,7 @@ export default function App() {
 
   if (!status || !settings) return null;
   const texts = TEXTS[language];
-  const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay", "games"];
-  if (settings.diagnostics) pages.push("diagnostics");
+  const pages: PageId[] = settings.diagnostics ? [...PAGES, "diagnostics"] : PAGES;
   // Diagnostics turned off while shown
   const shown = page === "settings" || pages.includes(page) ? page : "soundboard";
   const boardOwnPage = view && view.page < view.own ? view.ids[view.page] : null;

@@ -11,7 +11,7 @@ import { Tabs } from "../Tabs";
 import { TrophiesTab, WrappedTab } from "../wrapped/WrappedSettings";
 
 export type SettingsTab = "general" | "advanced" | "trophies";
-const TABS: SettingsTab[] = ["general", "advanced", "trophies"];
+export const SETTINGS_TABS: SettingsTab[] = ["general", "advanced", "trophies"];
 
 interface About {
   version: string;
@@ -78,7 +78,7 @@ function UpdateRow({ update }: { update: PublishedUpdateState }) {
   );
 }
 
-function languages(texts: Texts): { value: Language; label: string }[] {
+export function languages(texts: Texts): { value: Language; label: string }[] {
   return [
     { value: "system", label: texts.system },
     { value: "italian", label: "Italiano" },
@@ -136,7 +136,7 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
   };
 
   return (
-    <Tabs label={texts.nav.settings} tabs={TABS} names={texts.settingsTabs} tab={tab} onTab={onTab}>
+    <Tabs label={texts.nav.settings} tabs={SETTINGS_TABS} names={texts.settingsTabs} tab={tab} onTab={onTab}>
       {tab === "general" && (
         <Section>
           <Row label={texts.language}>

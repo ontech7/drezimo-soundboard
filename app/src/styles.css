@@ -4281,7 +4281,11 @@ main:focus {
 /* Tighter, so that the settings at its foot fit the window's height */
 .tour-window .sidebar {
   --sidebar-gap: 12px;
-  padding-block: 14px;
+  padding-block: 12px;
+}
+
+.tour-window .sidebar button {
+  padding-block: 6px;
 }
 
 .tour-window .calling {
