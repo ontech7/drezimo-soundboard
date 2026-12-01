@@ -265,7 +265,7 @@ struct Source {
 
 struct Started {
     // Dropped to stop it
-    _stream: cpal::Stream,
+    _stream: recorder::Stream,
     ring: Arc<Ring>,
     /// The system's device it opened, when left to the system, to follow a change of the default
     default: Option<Option<String>>,
@@ -441,13 +441,13 @@ fn start(wanted: &Wanted) -> Running {
 fn open(wanted: &Wanted, kind: Kind, now: Instant) -> Source {
     let picked = wanted.quick.device(kind);
     let host = cpal::default_host();
-    let started = recorder::open(&host, kind, picked).and_then(|(device, config)| {
+    let started = recorder::open(&host, kind, picked).and_then(|input| {
         let ring = Arc::new(Ring::new(
-            config.sample_rate(),
-            usize::from(config.channels()).max(1),
+            input.config.sample_rate(),
+            usize::from(input.config.channels()).max(1),
             wanted.seconds,
         ));
-        let stream = recorder::stream(&device, &config, &ring)?;
+        let stream = recorder::stream(input, &ring)?;
         Ok(Started {
             _stream: stream,
             ring,

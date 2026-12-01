@@ -9,6 +9,8 @@ pub mod pad;
 pub mod quick;
 pub mod recorder;
 pub mod replay;
+#[cfg(target_os = "macos")]
+mod tap;
 
 use crate::custom_pages::{Content, CustomPagesState, LibraryState};
 use crate::macros::{MacrosState, Step};
