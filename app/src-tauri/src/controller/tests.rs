@@ -4713,6 +4713,122 @@ fn without_voicemod_a_change_in_the_window_keeps_the_page_shown() {
 }
 
 #[test]
+fn without_voicemod_a_macro_that_needs_none_still_runs() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let shortcut = Step::Task {
+        task: Task::Shortcut {
+            keys: keys(&["ctrl", "A"]),
+            hold: false,
+        },
+    };
+    let text = Step::Task {
+        task: Task::Type {
+            text: "GG".into(),
+            enter: false,
+        },
+    };
+    let sound = Step::Sound {
+        id: "a1".into(),
+        name: String::new(),
+        wait_end: false,
+    };
+    let keys_only = macro_item("keys", vec![shortcut.clone(), Step::Wait { millis: 500 }, text.clone()]);
+    let with_a_sound = macro_item("sound", vec![shortcut.clone(), sound]);
+    let timed = |clips| Macro {
+        timeline: Some(Timeline {
+            clips,
+            actions: vec![TimedStep {
+                at: 0,
+                step: shortcut.clone(),
+            }],
+        }),
+        ..macro_item("timed", Vec::new())
+    };
+    let timed_keys = Macro {
+        id: "timed-keys".into(),
+        ..timed(Vec::new())
+    };
+    let timed_sound = Macro {
+        id: "timed-sound".into(),
+        ..timed(vec![clip("a1", 0, 0)])
+    };
+    let pads = ["keys", "sound", "timed-keys", "timed-sound"]
+        .map(|id| custom_pad(Content::Macro { id: id.into() }))
+        .to_vec();
+    controller.set_macros(vec![keys_only, with_a_sound, timed_keys, timed_sound]);
+    controller.set_custom_pages(vec![own_page("mine", pads)]);
+    controller.go_to_page(0);
+
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    let blinking = |index| led(&outputs, index).is_some_and(|led| led.ends_with("BLINK"));
+    assert!(!blinking(0) && !blinking(2), "keys and texts need no Voicemod");
+    assert!(blinking(1) && blinking(3), "a sound does");
+
+    let outputs = press(&mut controller, 0, true, now);
+    press(&mut controller, 0, false, now);
+    assert_eq!(computer(&outputs), [&Command::Tap(keys(&["ctrl", "A"]))]);
+    controller.update(now + Duration::from_millis(500));
+    let outputs = controller.take_outputs();
+    let typed = Command::Type {
+        text: "GG".into(),
+        enter: false,
+    };
+    assert_eq!(computer(&outputs), [&typed], "after its wait");
+
+    let outputs = press(&mut controller, 1, true, now);
+    press(&mut controller, 1, false, now);
+    assert!(computer(&outputs).is_empty(), "nor half of it");
+    let outputs = press(&mut controller, 2, true, now);
+    press(&mut controller, 2, false, now);
+    assert_eq!(
+        computer(&outputs),
+        [&Command::Tap(keys(&["ctrl", "A"]))],
+        "on its time line"
+    );
+
+    controller.try_macro("keys", now);
+    assert_eq!(computer(&controller.take_outputs()).len(), 1, "the editor's Try");
+    controller.try_macro("sound", now);
+    assert!(computer(&controller.take_outputs()).is_empty());
+}
+
+#[test]
+fn without_voicemod_the_knob_runs_a_macro_that_needs_none() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let text = Step::Task {
+        task: Task::Type {
+            text: "GG".into(),
+            enter: true,
+        },
+    };
+    controller.set_macros(vec![macro_item("text", vec![text])]);
+    controller.set_custom_pages(vec![own_page("mine", vec![custom_pad(action(Action::GameRoom))])]);
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            double_tap: PressAction::Macro {
+                macro_id: "text".into(),
+            },
+            ..KnobSettings::default()
+        },
+    );
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+
+    let mut outputs = tap(&mut controller, now);
+    outputs.extend(tap(&mut controller, now + Duration::from_millis(200)));
+    let typed = Command::Type {
+        text: "GG".into(),
+        enter: true,
+    };
+    assert_eq!(computer(&outputs), [&typed]);
+    assert!(controller.macro_progress().is_none(), "over at once");
+}
+
+#[test]
 fn without_voicemod_and_no_pages_of_ones_own_everything_blinks_red() {
     let (mut controller, now) = ready(three_soundboards());
     controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);

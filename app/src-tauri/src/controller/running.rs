@@ -141,11 +141,29 @@ impl Controller {
 
     /// The editor's Try, as a press on a pad of the macro.
     pub fn try_macro(&mut self, id: &str, now: Instant) {
-        if self.voicemod == VoicemodStatus::Connected {
+        if self.voicemod == VoicemodStatus::Connected || self.macro_works_offline(id) {
             self.trying = true;
             self.press_macro(id, now);
             self.trying = false;
         }
+    }
+
+    /// A macro whose every step works with Voicemod closed: keys, texts, waits, the user's own pages
+    pub(super) fn macro_works_offline(&self, id: &str) -> bool {
+        let Some(item) = self.macros.iter().find(|item| item.id == id) else {
+            return false;
+        };
+        let steps: Vec<&Step> = match &item.timeline {
+            Some(timeline) if !timeline.clips.is_empty() => return false,
+            Some(timeline) => timeline.actions.iter().map(|action| &action.step).collect(),
+            None => item.steps.iter().collect(),
+        };
+        steps.into_iter().all(|step| match step {
+            Step::Wait { .. } => true,
+            Step::GoToPage { page } => self.pages.iter().any(|shown| shown.soundboard_id == *page),
+            Step::Task { task } => !task.needs_voicemod(),
+            _ => false,
+        })
     }
 
     /// A step's sound, unless the editor is only trying the macro

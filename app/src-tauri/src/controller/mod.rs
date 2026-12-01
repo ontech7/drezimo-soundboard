@@ -958,7 +958,7 @@ impl Controller {
 
         if let Some(Pad::Macro { id, .. }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
-            if self.voicemod == VoicemodStatus::Connected {
+            if self.voicemod == VoicemodStatus::Connected || self.works_offline(pad) {
                 let running_before = self.running.as_ref().is_some_and(|running| running.item.id == id);
                 self.press_macro(&id, now);
                 if !running_before && self.running.as_ref().is_some_and(|running| running.item.id == id) {
@@ -1435,6 +1435,7 @@ impl Controller {
     pub(super) fn works_offline(&self, pad: u8) -> bool {
         match self.pad_at(pad) {
             Some(Pad::Task { task, .. }) => !task.needs_voicemod(),
+            Some(Pad::Macro { id, .. }) => self.macro_works_offline(id),
             Some(Pad::Action { action, page, .. }) => match action {
                 Action::SaveReplay | Action::GameRoom => true,
                 Action::GoToPage => page
