@@ -450,6 +450,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_window_knows_when_the_licence_leaves_favourites_without_a_page() {
+        use crate::soundboard::Sound;
+        use crate::soundboard::tests::{sound, soundboard};
+        let locked = Sound {
+            favorited: true,
+            enabled: false,
+            ..sound("s1")
+        };
+        let mut library = Library::default();
+        library.set_soundboards(&[soundboard("b1", vec![locked.clone(), sound("s2")])]);
+        let sent = serde_json::to_value(&library).unwrap();
+        assert_eq!(sent["favourites"], true);
+        assert_eq!(sent["licensedFavourites"], false);
+        library.set_soundboards(&[soundboard(
+            "b1",
+            vec![
+                locked,
+                Sound {
+                    favorited: true,
+                    ..sound("s2")
+                },
+            ],
+        )]);
+        assert_eq!(serde_json::to_value(&library).unwrap()["licensedFavourites"], true);
+    }
+
+    #[test]
     fn reads_and_writes_the_pages_file() {
         let json = r#"[{"id": "page-1", "name": "Gaming", "pads": [
             {"kind": "sound", "id": "s1", "name": "Honk", "label": "Fail", "colour": [255, 140, 40],

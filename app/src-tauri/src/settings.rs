@@ -909,6 +909,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_is_not_text_is_kept_aside_too() {
+        let folder = folder("not-text");
+        let path = folder.join(FILE_NAME);
+        fs::write(&path, [0xff, 0xfe, 0x7b]).unwrap();
+        assert_eq!(load_from(&path), Settings::default());
+        assert!(!path.exists());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "kept under another name");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
     fn saved_settings_load_again() {
         let folder = folder("saved");
         let path = folder.join(FILE_NAME);
