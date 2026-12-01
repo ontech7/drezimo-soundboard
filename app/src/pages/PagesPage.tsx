@@ -1001,36 +1001,52 @@ const MODE_WAIT = 4000;
 function ModeField({ sound, mode, bridge }: { sound: string; mode: KindMode; bridge: boolean }) {
   const texts = useTexts();
   const [asked, setAsked] = useState<KindMode | null>(null);
+  // Voicemod never answers the change: only the mode it sends back tells it went through
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!asked) return;
-    const timer = setTimeout(() => setAsked(null), MODE_WAIT);
+    const timer = setTimeout(() => {
+      setAsked(null);
+      setFailed(true);
+    }, MODE_WAIT);
     return () => clearTimeout(timer);
   }, [asked]);
-  useEffect(() => setAsked(null), [mode]);
+  useEffect(() => {
+    setAsked(null);
+    setFailed(false);
+  }, [mode]);
 
   return (
-    <div className="field" title={texts.modeInVoicemodHint}>
-      {texts.modeInVoicemod}
-      {bridge ? (
-        <SearchSelect
-          label={texts.modeInVoicemod}
-          options={MODES.map((value) => ({ value, label: texts.modeNames[value] }))}
-          value={asked ?? mode}
-          onChange={(picked) => {
-            if (picked === (asked ?? mode)) return;
-            setAsked(picked);
-            invoke("set_sound_mode", { id: sound, mode: picked }).catch((error) =>
-              console.error("cannot change the sound's mode", error)
-            );
-          }}
-        />
-      ) : (
-        <span className="field-value" title={texts.modeNeedsBridge}>
-          {texts.modeNames[mode]}
-        </span>
+    <>
+      <div className="field" title={texts.modeInVoicemodHint}>
+        {texts.modeInVoicemod}
+        {bridge ? (
+          <SearchSelect
+            label={texts.modeInVoicemod}
+            options={MODES.map((value) => ({ value, label: texts.modeNames[value] }))}
+            value={asked ?? mode}
+            onChange={(picked) => {
+              if (picked === (asked ?? mode)) return;
+              setAsked(picked);
+              setFailed(false);
+              invoke("set_sound_mode", { id: sound, mode: picked }).catch((error) =>
+                console.error("cannot change the sound's mode", error)
+              );
+            }}
+          />
+        ) : (
+          <span className="field-value" title={texts.modeNeedsBridge}>
+            {texts.modeNames[mode]}
+          </span>
+        )}
+      </div>
+      {failed && (
+        <p className="recorder-note failed inspector-note" role="alert">
+          {texts.modeNotChanged}
+        </p>
       )}
-    </div>
+    </>
   );
 }
 

@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Row, Section, Segmented } from "../controls";
+import { Row, Section, Segmented, Toggle } from "../controls";
 import {
   ACTION_COLOURS,
   LOCKED_COLOUR,
@@ -21,11 +21,12 @@ import { MacroIcon, MuteMeIcon, PlayIcon, PlusIcon, ShortcutIcon, SoundIcon, Sto
 import { actionName, PRESS_ACTIONS, TURN_ACTIONS } from "../knob";
 import { describe, Tinted } from "../pages/MacrosPage";
 import { MacroTimeline } from "../pages/MacroTimeline";
+import { languages, SETTINGS_TABS } from "../pages/SettingsPage";
 import { timelineOf } from "../macros";
 import { choiceLabel, choicesFor, MODE_ROWS, usePressOutcomes } from "../pressAgain";
 import { SearchSelect } from "../SearchSelect";
 import type { KnobSettings, PressAction, PressAgainByMode } from "../settings";
-import { type PageId, Sidebar } from "../Sidebar";
+import { PAGES, Sidebar } from "../Sidebar";
 import {
   FIRST_TARGET,
   type Kind,
@@ -37,6 +38,7 @@ import {
   sampleMacro,
   SAVED_MACRO_PAD,
 } from "./sample";
+import { Tabs } from "../Tabs";
 import { newTask, TASK_COLOURS } from "../tasks";
 
 export const OVERLAY_WIDTH = 372;
@@ -512,9 +514,7 @@ export function DrezimoPage() {
   );
 }
 
-const SIDEBAR: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay"];
-
-/** The Settings page, where the tour stays and the backup is */
+/** The Settings page as it opens, where the tour stays; the backup and the trophies are in its other tabs */
 export function AllSet() {
   const texts = useTexts();
   const nothing = () => {};
@@ -522,7 +522,7 @@ export function AllSet() {
     <div className="tour-window" inert>
       <div className="app">
         <Sidebar
-          pages={SIDEBAR}
+          pages={PAGES}
           page="settings"
           connections={[
             { state: "ok", label: texts.boardConnected },
@@ -531,26 +531,24 @@ export function AllSet() {
           onSelect={nothing}
         />
         <main>
-          <h1>{texts.nav.settings}</h1>
-          <Section>
-            <Row label={texts.tour.label} text={texts.tour.settingText}>
-              <button type="button" className="button secondary calling">
-                {texts.tour.watch}
-              </button>
-            </Row>
-          </Section>
-          <Section title={texts.backup.title}>
-            <Row label={texts.backup.exportLabel} text={texts.backup.exportText}>
-              <button type="button" className="button secondary">
-                {texts.backup.exportButton}
-              </button>
-            </Row>
-            <Row label={texts.backup.importLabel} text={texts.backup.importText}>
-              <button type="button" className="button secondary">
-                {texts.backup.importButton}
-              </button>
-            </Row>
-          </Section>
+          <header className="page-header">
+            <h1>{texts.nav.settings}</h1>
+          </header>
+          <Tabs label={texts.nav.settings} tabs={SETTINGS_TABS} names={texts.settingsTabs} tab="general" onTab={nothing}>
+            <Section>
+              <Row label={texts.language}>
+                <Segmented label={texts.language} options={languages(texts)} value="system" onChange={nothing} />
+              </Row>
+              <Row label={texts.startAtLogin} text={texts.startAtLoginText}>
+                <Toggle label={texts.startAtLogin} checked onChange={nothing} />
+              </Row>
+              <Row label={texts.tour.label} text={texts.tour.settingText}>
+                <button type="button" className="button secondary calling">
+                  {texts.tour.watch}
+                </button>
+              </Row>
+            </Section>
+          </Tabs>
         </main>
       </div>
     </div>

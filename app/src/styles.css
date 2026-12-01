@@ -1853,6 +1853,12 @@ button:disabled {
   align-self: center;
 }
 
+/* On a line of its own at the foot of the bar, so the fields stay lined up */
+.inspector-note {
+  flex-basis: 100%;
+  order: 1;
+}
+
 .inspector .identity {
   align-self: center;
   width: 150px;
@@ -2352,6 +2358,12 @@ input::placeholder {
   overflow: hidden;
   font-size: 12.5px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why Try is off, beside it */
+.macro-head .try-needs {
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
@@ -4278,10 +4290,19 @@ main:focus {
   overflow: hidden;
 }
 
-/* Tighter, so that the settings at its foot fit the window's height */
+/* Tighter, and of fixed heights whatever the system's font, so that the settings at its foot fit the window's height */
 .tour-window .sidebar {
   --sidebar-gap: 12px;
-  padding-block: 14px;
+  padding-block: 12px;
+}
+
+.tour-window .sidebar button {
+  height: 28px;
+  padding-block: 0;
+}
+
+.tour-window .connections p {
+  line-height: 16px;
 }
 
 .tour-window .calling {
