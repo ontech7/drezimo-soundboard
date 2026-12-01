@@ -12,7 +12,7 @@ use crate::wheel::WheelSettings;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -328,16 +328,22 @@ impl SettingsState {
 
 /// The saved settings, or the defaults.
 pub fn load(app: &AppHandle) -> SettingsState {
-    let saved = path(app).and_then(|path| fs::read_to_string(path).ok());
-    let settings = match saved.map(|text| read(&text)) {
-        Some(Ok(settings)) => settings.checked(),
-        Some(Err(error)) => {
+    SettingsState(Mutex::new(path(app).map(|path| load_from(&path)).unwrap_or_default()))
+}
+
+fn load_from(path: &Path) -> Settings {
+    let Ok(text) = fs::read_to_string(path) else {
+        return Settings::default();
+    };
+    match read(&text) {
+        Ok(settings) => settings.checked(),
+        Err(error) => {
+            // Kept aside rather than written over at the next save
             crate::errors::log(format!("unreadable settings, using the defaults: {error}"));
+            let _ = fs::rename(path, path.with_extension("json.unreadable"));
             Settings::default()
         }
-        None => Settings::default(),
-    };
-    SettingsState(Mutex::new(settings))
+    }
 }
 
 /// A settings file, the choices of older apps included: a single one for every pad before the choice by mode, the
@@ -373,14 +379,23 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
-    let path = path(app).ok_or("no config folder")?;
+    write(&path(app).ok_or("no config folder")?, settings)
+}
+
+fn write(path: &Path, settings: &Settings) -> Result<(), String> {
     let folder = path.parent().ok_or("no config folder")?;
     fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
     let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
     // Written aside first, so a crash never leaves half a file
     let written = path.with_extension("json.new");
-    fs::write(&written, text).map_err(|error| crate::errors::in_english(&error))?;
-    fs::rename(&written, &path).map_err(|error| crate::errors::in_english(&error))
+    let on_disk = || -> std::io::Result<()> {
+        let mut file = fs::File::create(&written)?;
+        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        // On the disk before it takes the old one's place, so a power cut leaves one or the other whole
+        file.sync_all()?;
+        fs::rename(&written, path)
+    };
+    on_disk().map_err(|error| crate::errors::in_english(&error))
 }
 
 #[tauri::command]
@@ -744,6 +759,48 @@ mod tests {
         let settings = read(r#"{"pressAgainByMode": {"playRestart": "restart", "playPause": "stop"}}"#).unwrap();
         assert_eq!(settings.press_again_by_mode.play_restart, PressAgain::Voicemod);
         assert_eq!(settings.press_again_by_mode.play_pause, PressAgain::Stop);
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("drezimo-settings-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_aside_not_written_over() {
+        let folder = folder("unreadable");
+        let path = folder.join(FILE_NAME);
+        fs::write(&path, "{ not quite json").unwrap();
+        assert_eq!(load_from(&path), Settings::default());
+        assert_eq!(
+            fs::read_to_string(folder.join("settings.json.unreadable")).unwrap(),
+            "{ not quite json"
+        );
+        write(&path, &Settings::default()).unwrap();
+        assert_eq!(
+            fs::read_to_string(folder.join("settings.json.unreadable")).unwrap(),
+            "{ not quite json",
+            "still there after a save"
+        );
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn saved_settings_load_again() {
+        let folder = folder("saved");
+        let path = folder.join(FILE_NAME);
+        assert_eq!(load_from(&path), Settings::default(), "none yet");
+        let settings = Settings {
+            led_brightness: 30,
+            tour_seen: true,
+            ..Settings::default()
+        };
+        write(&path, &settings).unwrap();
+        assert_eq!(load_from(&path), settings);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "nothing left aside");
+        let _ = fs::remove_dir_all(&folder);
     }
 
     #[test]
