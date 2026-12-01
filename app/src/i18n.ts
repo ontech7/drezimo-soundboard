@@ -823,6 +823,12 @@ const ENGLISH = {
   tooManyMacros: "Up to 100 macros",
   usedOn: (count: number, places: string) =>
     count === 0 ? "Not on a pad yet" : `On ${count === 1 ? "1 pad" : `${count} pads`}: ${places}`,
+  putOnAPad: "Put on a pad",
+  macroPlacer: {
+    text: "Pick a page of yours and a pad: a free one, or one whose place it takes.",
+    noPages: "You have no pages of your own yet: Drezimo makes one for your macros.",
+    pageName: "My macros",
+  },
   tryMacro: "Try",
   stopMacro: "Stop",
   estimatedLength: "Estimated length",
@@ -2300,6 +2306,12 @@ const ITALIAN: Texts = {
   macroName: "Nome della macro",
   tooManyMacros: "Al massimo 100 macro",
   usedOn: (count, places) => (count === 0 ? "Non è ancora su un pad" : `Su ${count} pad: ${places}`),
+  putOnAPad: "Metti su un pad",
+  macroPlacer: {
+    text: "Scegli una tua pagina e un pad: uno libero, o uno di cui prende il posto.",
+    noPages: "Non hai ancora pagine tue: Drezimo ne crea una per le tue macro.",
+    pageName: "Le mie macro",
+  },
   tryMacro: "Prova",
   stopMacro: "Ferma",
   estimatedLength: "Durata stimata",

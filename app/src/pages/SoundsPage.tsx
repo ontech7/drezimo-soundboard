@@ -2,10 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { type DragEvent, useEffect, useRef, useState } from "react";
-import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
+import { type CustomPage, type Library, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
-import { SearchSelect } from "../SearchSelect";
 import { DotsIcon, EditIcon, ImportIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
 import {
   type Devices,
@@ -21,6 +20,7 @@ import { useSettings } from "../settings";
 import type { Status } from "../status";
 import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
+import { PadPlacer } from "./PadPlacer";
 import { PadRecordingCard, SourcesCard } from "./QuickRecording";
 import { ReplayCard } from "./ReplayCard";
 import { LookDialog, lookClass, lookStyle } from "./SoundLook";
@@ -323,7 +323,14 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
 
       {placingSound && (
         <PadPlacer
-          sound={placingSound}
+          name={placingSound.name}
+          pad={{
+            kind: "sound",
+            id: placingSound.voicemod!.id,
+            name: placingSound.name,
+            label: "",
+            colour: placingSound.colour,
+          }}
           pages={pages ?? []}
           onPlace={(next, page, pad) => {
             savePages(next);
@@ -578,104 +585,6 @@ function made(created: number, texts: Texts["sounds"]): string {
     day: "numeric",
     month: "short",
   });
-}
-
-interface PlacerProps {
-  sound: OwnSound;
-  pages: CustomPage[];
-  /** The pages with the sound on its pad, and where it went */
-  onPlace: (pages: CustomPage[], page: string, pad: number) => void;
-  onClose: () => void;
-}
-
-/** Puts a sound in Voicemod on a pad of the user's own pages */
-function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
-  const texts = useTexts().sounds.picker;
-  const [pageId, setPageId] = useState(pages[0]?.id ?? "");
-  const page = pages.find((one) => one.id === pageId) ?? pages[0];
-  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: sound.colour };
-
-  // A page without gaps takes it on its first free pad
-  const placeAt = (index: number) => {
-    const placed = page.pads.map((old, i) => (i === index ? pad : old));
-    const pads = page.compact ? closedUp(placed) : placed;
-    onPlace(
-      pages.map((one) => (one.id === page.id ? { ...one, pads } : one)),
-      page.name,
-      pads.indexOf(pad)
-    );
-  };
-
-  return (
-    <Dialog
-      label={texts.title(sound.name)}
-      title={texts.title(sound.name)}
-      subtitle={texts.text}
-      className="placer"
-      onClose={onClose}
-    >
-      <div className="dialog-body">
-        {page ? (
-          <>
-            {pages.length > 1 && (
-              <div className="placer-page">
-                {texts.page}
-                <SearchSelect
-                  label={texts.page}
-                  options={pages.map((one) => ({ value: one.id, label: one.name }))}
-                  value={page.id}
-                  autoFocus
-                  onChange={setPageId}
-                />
-              </div>
-            )}
-            <div className="pads placer-pads">
-              {Array.from({ length: PAD_COUNT }, (_, i) => {
-                const current = page.pads[i];
-                const currentName = current
-                  ? current.label || ("name" in current && current.name) || (current.kind === "action" ? "•" : "")
-                  : "";
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    className={current ? "pad placer-pad used" : "pad placer-pad empty"}
-                    title={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
-                    aria-label={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
-                    onClick={() => placeAt(i)}
-                  >
-                    {current ? <span>{currentName}</span> : <PlusIcon />}
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <div className="placer-none">
-            <p className="muted">{texts.noPages}</p>
-            <button
-              type="button"
-              className="button"
-              data-autofocus
-              onClick={() => {
-                const made = emptyPage(texts.pageName);
-                made.pads[0] = pad;
-                onPlace([made], made.name, 0);
-              }}
-            >
-              {texts.makePage}
-            </button>
-          </div>
-        )}
-      </div>
-      <footer>
-        <p />
-        <button type="button" className="button secondary" onClick={onClose}>
-          {texts.later}
-        </button>
-      </footer>
-    </Dialog>
-  );
 }
 
 /** `inVoicemod`: its copy is still there, as far as Voicemod's soundboards tell */

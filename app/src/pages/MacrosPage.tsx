@@ -78,6 +78,7 @@ import { SearchSelect } from "../SearchSelect";
 import type { ShownPages } from "../settings";
 import type { Status } from "../status";
 import { Dialog } from "./PadPicker";
+import { PadPlacer } from "./PadPlacer";
 
 const MAX_NAME = 24;
 const WAIT_COLOUR: Rgb = [161, 161, 170];
@@ -179,7 +180,7 @@ interface Props {
 export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   const texts = useTexts();
   const [macros, save, saveError, flush] = useMacros();
-  const [pages] = useCustomPages();
+  const [pages, savePages] = useCustomPages();
   const library = useLibrary();
   const [current, setCurrent] = useState(0);
   // One clip or action, or several with Shift+click
@@ -192,6 +193,8 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   const [choosing, setChoosing] = useState<number | "new" | null>(null);
   // The track a sound added from the right-click menu goes on, if free there
   const [newTrack, setNewTrack] = useState<number | null>(null);
+  // The macro shown is being put on a pad
+  const [placing, setPlacing] = useState(false);
   const targets = useMemo(() => pageTargets(pages ?? [], library, shownPages, texts), [pages, library, shownPages, texts]);
   // Not while the guide is open: its time line has its own, and the macro under it is out of sight
   const undoKeys = useUndoKeys();
@@ -330,6 +333,9 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
             onAnimation={(animation) => saveMacro({ ...item, animation })}
           />
           <p className="muted used">{texts.usedOn(places.length, places.join(", "))}</p>
+          <button type="button" className="button secondary" disabled={!pages} onClick={() => setPlacing(true)}>
+            {texts.putOnAPad}
+          </button>
           <button
             type="button"
             className={running ? "button" : "button outline"}
@@ -510,6 +516,18 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
 
       {choosing !== null && (
         <SoundChooser library={library} shownPages={shownPages} onPick={pickSound} onClose={() => setChoosing(null)} />
+      )}
+      {placing && pages && (
+        <PadPlacer
+          name={item.name}
+          pad={{ kind: "macro", id: item.id, label: "", colour: null }}
+          pages={pages}
+          onPlace={(next) => {
+            savePages(next);
+            setPlacing(false);
+          }}
+          onClose={() => setPlacing(false)}
+        />
       )}
     </>
   );
