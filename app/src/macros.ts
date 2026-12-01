@@ -67,6 +67,19 @@ export interface Macro {
   timeline?: Timeline | null;
 }
 
+/** Whether it runs with Voicemod closed, as its pads do: no sound, only actions on the computer that need no Voicemod
+ * and the user's own pages (src-tauri/src/controller/running.rs, `macro_works_offline`) */
+export function worksOffline(timeline: Timeline, ownPages: Set<string>): boolean {
+  return (
+    timeline.clips.length === 0 &&
+    timeline.actions.every((action) =>
+      action.type === "goToPage"
+        ? ownPages.has(action.page)
+        : action.type === "task" && action.task.does !== "randomSound" && action.task.does !== "roulette"
+    )
+  );
+}
+
 /** Where the macro running is (src-tauri/src/controller/running.rs) */
 export interface MacroProgress {
   id: string;
