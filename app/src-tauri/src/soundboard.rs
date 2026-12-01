@@ -118,6 +118,8 @@ pub struct ShownPages {
     pub voices: bool,
     /// Only the soundboards the user made in Voicemod, none of Voicemod's own
     pub only_mine: bool,
+    /// Only the sounds in the user's licence on the soundboards' and the Favourites' pages, as on the Voices'
+    pub only_licensed: bool,
     /// Soundboards left out, by id
     pub hidden: Vec<String>,
 }
@@ -128,6 +130,7 @@ impl Default for ShownPages {
             favourites: true,
             voices: true,
             only_mine: false,
+            only_licensed: false,
             hidden: Vec::new(),
         }
     }
@@ -144,6 +147,11 @@ impl ShownPages {
 
     pub fn shows(&self, soundboard: &Soundboard) -> bool {
         (soundboard.custom || !self.only_mine) && !self.hidden.contains(&soundboard.id)
+    }
+
+    /// Whether a sound shows on Voicemod's pages: one outside the licence unless those are left out
+    fn keeps(&self, sound: &Sound) -> bool {
+        sound.enabled || !self.only_licensed
     }
 }
 
@@ -299,7 +307,7 @@ fn voicemod_pages(soundboards: &[Soundboard], voices: &[Voice], shown: &ShownPag
     let favourites: Vec<Pad> = soundboards
         .iter()
         .flat_map(|soundboard| &soundboard.sounds)
-        .filter(|sound| sound.favorited && seen.insert(&sound.id))
+        .filter(|sound| sound.favorited && shown.keeps(sound) && seen.insert(&sound.id))
         .map(|sound| Pad::Sound(sound.clone()))
         .collect();
 
@@ -314,7 +322,17 @@ fn voicemod_pages(soundboards: &[Soundboard], voices: &[Voice], shown: &ShownPag
         add_pages(&mut pages, VOICES_ID, VOICES_NAME, pads);
     }
     for soundboard in soundboards.iter().filter(|soundboard| shown.shows(soundboard)) {
-        let pads = soundboard.sounds.iter().cloned().map(Pad::Sound).collect();
+        let pads: Vec<Pad> = soundboard
+            .sounds
+            .iter()
+            .filter(|sound| shown.keeps(sound))
+            .cloned()
+            .map(Pad::Sound)
+            .collect();
+        // One the licence leaves with no sound goes, as the Voices' page would
+        if pads.is_empty() && !soundboard.sounds.is_empty() {
+            continue;
+        }
         add_pages(&mut pages, &soundboard.id, &soundboard.name, pads);
     }
     pages
@@ -555,6 +573,87 @@ pub mod tests {
         let favourites: Vec<_> = pages[0].pads.iter().flatten().map(Pad::name).collect();
         assert_eq!(favourites, ["FAV"]);
         assert_eq!(pages[1].soundboard_id, "a");
+    }
+
+    fn locked(id: &str) -> Sound {
+        Sound {
+            enabled: false,
+            ..sound(id)
+        }
+    }
+
+    #[test]
+    fn leaves_out_the_sounds_outside_the_licence_when_asked() {
+        let mut big: Vec<Sound> = (0..40).map(|i| sound(&format!("s{i}"))).collect();
+        big[..10].iter_mut().for_each(|sound| sound.enabled = false);
+        let starred = Sound {
+            favorited: true,
+            ..locked("starred")
+        };
+        let soundboards = [
+            soundboard("big", big),
+            soundboard("pro", vec![locked("p"), starred]),
+            soundboard("empty", vec![]),
+        ];
+        let board = |only_licensed| {
+            let shown = ShownPages {
+                only_licensed,
+                ..ShownPages::default()
+            };
+            pages(&soundboards, &[], &[], &[], &shown, &ENGLISH)
+        };
+        let ids = |pages: &[Page]| -> Vec<(String, usize)> {
+            pages
+                .iter()
+                .map(|page| (page.soundboard_id.clone(), page.part))
+                .collect()
+        };
+        let page = |id: &str, part| (id.to_string(), part);
+
+        assert_eq!(
+            ids(&board(false)),
+            [
+                page(FAVOURITES_ID, 1),
+                page("big", 1),
+                page("big", 2),
+                page("pro", 1),
+                page("empty", 1)
+            ]
+        );
+        let licensed = board(true);
+        assert_eq!(
+            ids(&licensed),
+            [page("big", 1), page("empty", 1)],
+            "pages left with no sound go, an empty soundboard stays as in Voicemod"
+        );
+        let names: Vec<_> = licensed[0].pads.iter().flatten().map(Pad::name).collect();
+        assert_eq!((names.len(), names[0]), (30, "S10"));
+    }
+
+    #[test]
+    fn keeps_the_sounds_outside_the_licence_on_the_users_own_pages() {
+        let own = CustomPage {
+            id: "page-1".into(),
+            name: "Mine".into(),
+            compact: false,
+            pads: vec![custom_pad(Content::Sound {
+                id: "pro".into(),
+                name: "Pro".into(),
+            })],
+        };
+        let shown: ShownPages = serde_json::from_str(r#"{"onlyLicensed": true}"#).unwrap();
+        let pages = pages(
+            &[soundboard("a", vec![locked("pro")])],
+            &[],
+            &[own],
+            &[],
+            &shown,
+            &ENGLISH,
+        );
+
+        assert_eq!(pages.len(), 1);
+        assert!(matches!(&pages[0].pads[0], Some(pad) if !pad.enabled()));
+        assert!(shown.favourites && shown.voices, "the other switches as before");
     }
 
     pub fn voice(id: &str) -> Voice {

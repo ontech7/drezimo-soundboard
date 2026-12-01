@@ -5,6 +5,8 @@
 use crate::tasks::{MEDIA_KEYS, MODIFIERS};
 use enigo::{Direction, Enigo, InputResult, Key, Keyboard, NewConError, Settings};
 use std::cell::{Cell, RefCell};
+use std::sync::OnceLock;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -45,27 +47,52 @@ pub fn run(app: &AppHandle, command: Command) {
         std::thread::spawn(move || open(&target));
         return;
     }
+    let _ = keyboard_queue(app).send(command);
+}
+
+/// The keys and texts, one after the other: a macro's steps come all at once, and Ctrl+A then Delete must not reach
+/// the program as Ctrl+Delete
+fn keyboard_queue(app: &AppHandle) -> &'static Sender<Command> {
+    static QUEUE: OnceLock<Sender<Command>> = OnceLock::new();
+    QUEUE.get_or_init(|| {
+        let (sender, commands) = mpsc::channel();
+        let app = app.clone();
+        std::thread::spawn(move || send_in_order(commands, |command| send_on_main_thread(&app, command)));
+        sender
+    })
+}
+
+/// Each command once the one before is done: a tap's keys are let go before the next command goes
+fn send_in_order(commands: Receiver<Command>, mut send_now: impl FnMut(Command) -> bool) {
+    for command in commands {
+        let Command::Tap(keys) = command else {
+            send_now(command);
+            continue;
+        };
+        // Let go after a moment, even when a key would not go down, so no modifier stays held
+        if send_now(Command::Press(keys.clone())) {
+            std::thread::sleep(TAP_GAP);
+            send_now(Command::Release(keys));
+        }
+    }
+}
+
+/// Waits for the main thread to send it: false when Drezimo's own window was in front and it did not
+fn send_on_main_thread(app: &AppHandle, command: Command) -> bool {
+    let (done, sent) = mpsc::channel();
     let handle = app.clone();
     // On the main thread, where the window's focus is read without waiting for it
     let _ = app.run_on_main_thread(move || {
         if needs_focus_elsewhere(&command) && crate::window::is_focused(&handle) {
             crate::errors::log("keys from Drezimo not sent: Drezimo's own window was in front");
+            let _ = done.send(false);
             return;
         }
-        let Command::Tap(keys) = command else {
-            report(&handle, with_keyboard(|keyboard| send(keyboard, &command)));
-            return;
-        };
-        report(&handle, with_keyboard(|keyboard| press(keyboard, &keys)));
-        // Let go after a moment, even when a key would not go down, so no modifier stays held
-        std::thread::spawn(move || {
-            std::thread::sleep(TAP_GAP);
-            let app = handle.clone();
-            let _ = handle.run_on_main_thread(move || {
-                report(&app, with_keyboard(|keyboard| release(keyboard, &keys)));
-            });
-        });
+        report(&handle, with_keyboard(|keyboard| send(keyboard, &command)));
+        let _ = done.send(true);
     });
+    // Nothing comes back once the app is closing
+    sent.recv().unwrap_or(false)
 }
 
 /// A release always goes out: the keys it lets go were pressed while another program was in front. The media keys
@@ -315,16 +342,30 @@ pub fn open_accessibility_settings() {
 
 /// As a double click in the system's file browser would, or the link in the default browser. Neither the program nor
 /// the link goes into the error list, which the support report copies.
-#[cfg(target_os = "macos")]
 fn open(target: &str) {
-    let opened = std::process::Command::new("/usr/bin/open").arg(target).status();
-    if !opened.is_ok_and(|status| status.success()) {
-        crate::errors::log("a program or link of a Drezimo pad could not be opened");
+    if let Err(error) = try_open(target) {
+        crate::errors::log(format!(
+            "a program or link of a Drezimo pad could not be opened ({error})"
+        ));
+    }
+}
+
+/// As `open`, on a thread of its own: why it did not open, if it did not
+#[cfg(target_os = "macos")]
+pub fn try_open(target: &str) -> Result<(), String> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg(target)
+        .status()
+        .map_err(|error| crate::errors::in_english(&error))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(status.to_string())
     }
 }
 
 #[cfg(windows)]
-fn open(target: &str) {
+pub fn try_open(target: &str) -> Result<(), String> {
     use windows_sys::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
     };
@@ -365,15 +406,15 @@ fn open(target: &str) {
     }
     // Above 32 means it worked
     if result as usize <= 32 {
-        crate::errors::log(format!(
-            "a program or link of a Drezimo pad could not be opened (error {})",
-            result as usize
-        ));
+        return Err(format!("error {}", result as usize));
     }
+    Ok(())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn open(_target: &str) {}
+pub fn try_open(_target: &str) -> Result<(), String> {
+    Err("not available on this system".into())
+}
 
 #[cfg(test)]
 mod tests {
@@ -446,6 +487,51 @@ mod tests {
             enter: false,
         };
         assert!(needs_focus_elsewhere(&text));
+    }
+
+    #[test]
+    fn a_command_goes_once_the_tap_before_has_let_go() {
+        let (queue, commands) = mpsc::channel();
+        queue.send(Command::Tap(keys(&["ctrl", "A"]))).unwrap();
+        queue.send(Command::Tap(keys(&["delete"]))).unwrap();
+        let text = Command::Type {
+            text: "ciao".into(),
+            enter: false,
+        };
+        queue.send(text.clone()).unwrap();
+        drop(queue);
+        let mut sent = Vec::new();
+        send_in_order(commands, |command| {
+            sent.push((command, std::time::Instant::now()));
+            true
+        });
+        let order: Vec<&Command> = sent.iter().map(|(command, _)| command).collect();
+        let expected = [
+            Command::Press(keys(&["ctrl", "A"])),
+            Command::Release(keys(&["ctrl", "A"])),
+            Command::Press(keys(&["delete"])),
+            Command::Release(keys(&["delete"])),
+            text,
+        ];
+        assert_eq!(order, expected.iter().collect::<Vec<_>>());
+        assert!(sent[1].1 - sent[0].1 >= TAP_GAP, "held a moment");
+    }
+
+    #[test]
+    fn a_tap_held_back_lets_nothing_go() {
+        let (queue, commands) = mpsc::channel();
+        queue.send(Command::Tap(keys(&["ctrl", "M"]))).unwrap();
+        drop(queue);
+        let mut sent = Vec::new();
+        send_in_order(commands, |command| {
+            sent.push(command);
+            false
+        });
+        assert_eq!(sent, [Command::Press(keys(&["ctrl", "M"]))]);
+    }
+
+    fn keys(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
     }
 
     #[test]

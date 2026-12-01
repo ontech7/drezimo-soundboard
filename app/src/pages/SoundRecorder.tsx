@@ -14,6 +14,7 @@ import {
   savedChoices,
   useMeters,
 } from "../ownSounds";
+import { Dialog } from "./PadPicker";
 
 const SOURCES: Sources[] = ["computer", "microphone", "both"];
 /** Bars of the live wave kept on screen, one per meter */
@@ -30,11 +31,13 @@ function shown(level: number): number {
 
 interface Props {
   onBack: () => void;
-  /** The recording is kept: its length in seconds */
+  /** The recording is kept: its length in seconds. Also once the recorder is gone, for one left while recording */
   onRecorded: (seconds: number, sources: Sources) => void;
+  /** While it records, the window asks before leaving the page */
+  onRecording: (recording: boolean) => void;
 }
 
-export function SoundRecorder({ onBack, onRecorded }: Props) {
+export function SoundRecorder({ onBack, onRecorded, onRecording }: Props) {
   const all = useTexts();
   const texts = all.sounds.recorder;
   const [choices, setChoices] = useState<RecorderChoices>(savedChoices);
@@ -59,20 +62,38 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
   choicesNow.current = choices;
   const back = useRef(onBack);
   back.current = onBack;
-
-  // Closing the window stops the sources, a recording with them: the page goes back to the list
-  useEffect(() => {
-    const unlisten = listen("window-closed", () => back.current());
-    return () => {
-      unlisten.then((stop) => stop()).catch(() => {});
-    };
-  }, []);
+  const recorded = useRef(onRecorded);
+  recorded.current = onRecorded;
+  const recordingNow = useRef(recording);
+  recordingNow.current = recording;
   const heardAt = useRef<Record<Kind, number>>({ microphone: Date.now(), computer: Date.now() });
   const [silent, setSilent] = useState<Kind[]>([]);
 
   const computerAudio = devices?.computerAudio ?? true;
   const sources: Sources = !computerAudio && choices.sources !== "microphone" ? "microphone" : choices.sources;
   const kinds: Kind[] = sources === "both" ? ["microphone", "computer"] : [sources];
+  const sourcesNow = useRef(sources);
+  sourcesNow.current = sources;
+
+  // Closing the window stops the sources: the page goes back to the list, or to the editor with what was recorded
+  useEffect(() => {
+    const closed = listen("window-closed", () => {
+      if (!recordingNow.current) back.current();
+    });
+    const kept = listen<number | null>("recording-kept", ({ payload }) => {
+      if (payload === null) back.current();
+      else recorded.current(payload, sourcesNow.current);
+    });
+    return () => {
+      for (const unlisten of [closed, kept]) unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!recording) return;
+    onRecording(true);
+    return () => onRecording(false);
+  }, [recording]);
 
   const deviceList = (kind: Kind) => (kind === "microphone" ? devices?.microphones : devices?.outputs) ?? [];
   const suggested = (kind: Kind) => deviceList(kind).find((device) => device.suggested)?.id ?? null;
@@ -111,7 +132,12 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
       .catch((reason) => setError(textsNow.current.cannot(String(reason))));
     return () => {
       alive.current = false;
-      invoke("close_recorder").catch(() => {});
+      // Left while recording: what it has goes to the editor
+      invoke<number | null>("close_recorder")
+        .then((seconds) => {
+          if (seconds !== null) recorded.current(seconds, sourcesNow.current);
+        })
+        .catch(() => {});
     };
   }, []);
 
@@ -331,6 +357,25 @@ export function SoundRecorder({ onBack, onRecorded }: Props) {
         </p>
       </section>
     </div>
+  );
+}
+
+/** Asked before leaving the Sounds page while it records: stopped, the recording waits there in the editor */
+export function LeaveRecordingDialog({ onStay, onStop }: { onStay: () => void; onStop: () => void }) {
+  const texts = useTexts().sounds.recorder.leaving;
+  return (
+    <Dialog label={texts.title} title={texts.title} subtitle={texts.text} className="compact" onClose={onStay}>
+      <div className="dialog-body" />
+      <footer>
+        <p />
+        <button type="button" className="button secondary" onClick={onStop}>
+          {texts.stop}
+        </button>
+        <button type="button" className="button" data-autofocus onClick={onStay}>
+          {texts.keep}
+        </button>
+      </footer>
+    </Dialog>
   );
 }
 

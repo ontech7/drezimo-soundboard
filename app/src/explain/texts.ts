@@ -304,7 +304,7 @@ const ITALIAN: ExplainTexts = {
       resetVolumes: "Rimette i volumi cambiati con la manopola come sono in Voicemod.",
       saveReplay:
         "Salva gli ultimi secondi del replay istantaneo come suono, pronto da tagliare in Suoni. Il replay istantaneo deve essere acceso.",
-      gameRoom: "Apre la sala giochi sul Drezimo: la manopola sceglie il gioco, la pressione lo avvia, STOP esce.",
+      gameRoom: "Apre la sala giochi su Drezimo: la manopola sceglie il gioco, la pressione lo avvia, STOP esce.",
       wheel:
         "Apre la ruota delle azioni sullo schermo, al centro: gira fino a uno spicchio e tocca per farlo. Si chiude da sola dopo 8 s.",
       nothing: "Non succede niente.",

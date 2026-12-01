@@ -131,7 +131,7 @@ impl Default for KnobSettings {
             hold_turn: TurnAction::Rows,
             tap: PressAction::Menu,
             double_tap: PressAction::Nothing,
-            long_press: PressAction::Nothing,
+            long_press: PressAction::Wheel,
             double_tap_ms: DOUBLE_TAP.as_millis() as u16,
             long_press_ms: LONG_PRESS.as_millis() as u16,
         }
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!((knob.turn, knob.hold_turn), (TurnAction::Page, TurnAction::Rows));
         assert_eq!(
             (knob.tap, knob.double_tap, knob.long_press),
-            (PressAction::Menu, PressAction::Nothing, PressAction::Nothing)
+            (PressAction::Menu, PressAction::Nothing, PressAction::Wheel)
         );
     }
 

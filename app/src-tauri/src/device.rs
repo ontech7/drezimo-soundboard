@@ -14,7 +14,7 @@ use crate::overlay::display::{Control, DisplayLook, DisplayUpdate, Touch};
 use crate::overlay::style::{StyleLook, StyleUpdate};
 use crate::overlay::{self, Look, OverlayUpdate};
 use crate::own_sounds::ReplayOutcome;
-use crate::own_sounds::pad::{self, PadOutcome};
+use crate::own_sounds::pad::{self, PadOutcome, Place};
 use crate::pictures::Pictures;
 use crate::protocol::{self, BUTTON_COUNT, BoardMessage, DisplaySettings, PAD_COUNT};
 use crate::settings::{OverlaySettings, Settings, SettingsState};
@@ -93,7 +93,7 @@ enum Input {
     /// From the shortcut, the tray or the window: the board's own ways go through the controller
     SaveReplay,
     ReplaySaved(ReplayOutcome),
-    PadRecorded(PadOutcome),
+    PadRecorded(Place, PadOutcome),
     /// The game room, on a game if given; None closes it
     GameRoom(Option<Option<crate::controller::Game>>),
     /// The best of each game, as counted
@@ -228,11 +228,12 @@ pub fn start(app: AppHandle) {
     voicemod_log::follow(move |input| {
         let _ = log_inputs.send(Input::Log(input));
     });
-    let pictures_app = app.clone();
+    let events_app = app.clone();
     let voicemod = Voicemod::start(move |event| {
-        let pictures = pictures_app.state::<Pictures>();
+        let pictures = events_app.state::<Pictures>();
         match event {
             VoicemodEvent::Picture { of, file } => pictures.received(of, file),
+            VoicemodEvent::Program(program) => crate::voicemod_program::seen(&events_app, &program),
             event => {
                 if event == VoicemodEvent::Status(VoicemodStatus::Connected) {
                     pictures.reconnected();
@@ -523,7 +524,7 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
             Some(Input::GameRecords(records)) => controller.set_game_records(records),
             Some(Input::SaveReplay) => controller.save_replay(),
             Some(Input::ReplaySaved(outcome)) => controller.replay_saved(&outcome, now),
-            Some(Input::PadRecorded(outcome)) => controller.pad_recorded(&outcome, now),
+            Some(Input::PadRecorded(place, outcome)) => controller.pad_recorded(&place, &outcome, now),
             None => {}
         }
         updater.update(now);
@@ -580,10 +581,11 @@ fn run(app: &AppHandle, inputs: &Receiver<Input>, firmware_inputs: &Sender<Input
                 Output::PadRecording(PadRecording::Start) => pad::start(app),
                 Output::PadRecording(PadRecording::Cancel) => pad::cancel(app),
                 Output::PadRecording(PadRecording::Finish { place }) => {
+                    let saved = pad::finish(app, place.clone());
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {
-                        let outcome = pad::finish(&app, place).await;
-                        send(&app, Input::PadRecorded(outcome));
+                        let outcome = saved.await;
+                        send(&app, Input::PadRecorded(place, outcome));
                     });
                 }
             }

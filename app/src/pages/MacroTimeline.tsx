@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Segmented, Slider } from "../controls";
 import { type Library, type Rgb, rgb, SOUND_COLOUR } from "../customPages";
+import type { Undoable } from "../history";
 import { type Texts, useTexts } from "../i18n";
 import { PlusIcon, RedoIcon, TrashIcon, UndoIcon } from "../icons";
 import {
@@ -112,7 +113,7 @@ interface Props {
   onAddSound?: (at: number, track: number | null) => void;
   actionChoices?: ActionChoice[];
   /** Undo and redo, where the editor keeps a history */
-  history?: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
+  history?: Undoable;
   /** Space: Try, or Stop while it runs */
   onPlay?: () => void;
   /** Time lines that share what is copied: the guide's sample sounds never reach a real macro */

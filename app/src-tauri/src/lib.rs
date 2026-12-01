@@ -37,6 +37,7 @@ mod updates;
 mod voicemod;
 mod voicemod_bridge;
 mod voicemod_log;
+mod voicemod_program;
 mod wheel;
 mod window;
 mod wrapped;
@@ -150,7 +151,10 @@ pub fn run() {
             own_sounds::seen_own_sound,
             own_sounds::import_sound_file,
             own_sounds::import_sound_data,
+            own_sounds::add_sound_file,
+            own_sounds::add_sound_data,
             own_sounds::loud_span_of,
+            own_sounds::set_own_sound_place,
             own_sounds::set_own_sound_colour,
             own_sounds::set_own_sound_picture,
             own_sounds::export_pack,
@@ -179,6 +183,8 @@ pub fn run() {
             updates::update_state,
             updates::check_for_updates,
             updates::install_update,
+            voicemod_program::can_open_voicemod,
+            voicemod_program::open_voicemod,
             tour::tour_pictures,
             window::window_ready
         ])
@@ -203,10 +209,13 @@ pub fn run() {
             wrapped::keep_saving(app.handle());
             tray::create(app.handle())?;
             device::start(app.handle().clone());
-            let replay = app.state::<settings::SettingsState>().get().replay;
-            app.state::<own_sounds::replay::Replay>().apply(app.handle(), &replay);
-            shortcut::apply(app.handle(), &replay);
-            tray::set_replay(app.handle(), replay.enabled);
+            let settings = app.state::<settings::SettingsState>().get();
+            app.state::<own_sounds::replay::Replay>()
+                .apply(app.handle(), &settings.replay, &settings.quick_recording);
+            shortcut::apply(app.handle(), &settings.replay);
+            tray::set_replay(app.handle(), settings.replay.enabled);
+            #[cfg(target_os = "macos")]
+            settings::offer_login_item(app.handle());
             // A build made here does not replace itself with a published one
             if updates::OFFICIAL {
                 updates::start(app.handle());

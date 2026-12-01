@@ -2501,7 +2501,24 @@ fn the_default_knob_is_todays_knob() {
     let later = now + Duration::from_secs(10);
     knob(&mut controller, true, later);
     knob(&mut controller, false, later + Duration::from_secs(2));
-    assert!(controller.menu.is_some(), "a long hold, let go, is a tap");
+    assert!(controller.wheel.is_some(), "a long hold, let go, opens the wheel");
+    assert!(controller.menu.is_none());
+}
+
+#[test]
+fn a_long_hold_is_a_tap_while_the_long_press_does_nothing() {
+    let (mut controller, now) = ready(three_soundboards());
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            long_press: PressAction::Nothing,
+            ..KnobSettings::default()
+        },
+    );
+    knob(&mut controller, true, now);
+    knob(&mut controller, false, now + Duration::from_secs(2));
+    assert!(controller.menu.is_some());
+    assert!(controller.wheel.is_none());
 }
 
 #[test]
@@ -3922,7 +3939,7 @@ fn a_tap_on_an_empty_pad_records_nothing() {
     );
     let released = press(&mut controller, 5, false, now + Duration::from_millis(300));
     assert_eq!(pad_recordings(&released), [&PadRecording::Cancel]);
-    assert!(controller.pad_saving.is_none());
+    assert!(controller.pad_saving.is_empty());
 }
 
 #[test]
@@ -3954,13 +3971,59 @@ fn holding_an_empty_pad_records_and_letting_go_saves_it_there() {
         page: "mine".into(),
         pad: 5,
     };
-    assert_eq!(pad_recordings(&released), [&PadRecording::Finish { place }]);
+    assert_eq!(
+        pad_recordings(&released),
+        [&PadRecording::Finish { place: place.clone() }]
+    );
     assert_eq!(controller.pad_led(5, recording).color, AMBER, "while it is saved");
 
     let placed = crate::own_sounds::pad::PadOutcome::Placed { seconds: 3.2, pad: 5 };
-    controller.pad_recorded(&placed, recording);
+    controller.pad_recorded(&place, &placed, recording);
     controller.update(recording);
     assert_eq!(home_name(&controller, recording), "On pad 6 · 3.2s");
+}
+
+#[test]
+fn each_pad_still_saving_stays_amber_until_its_own_outcome() {
+    use crate::own_sounds::pad::{PadOutcome, Place};
+    let place = |pad| Place {
+        page: "mine".into(),
+        pad,
+    };
+    for first_back in [5, 6] {
+        let (mut controller, now) = on_own_page_with_room();
+        let later = now + Duration::from_secs(2);
+        press(&mut controller, 5, true, now);
+        press(&mut controller, 5, false, later);
+        press(&mut controller, 6, true, later);
+        let saving = later + Duration::from_secs(2);
+        press(&mut controller, 6, false, saving);
+        assert_eq!(home_name(&controller, saving), "Saving…");
+        let amber = |controller: &Controller, pad| controller.pad_led(pad, saving).color == AMBER;
+        assert!(
+            amber(&controller, 5) && amber(&controller, 6),
+            "both while they are saved"
+        );
+
+        let second_back = if first_back == 5 { 6 } else { 5 };
+        let placed = PadOutcome::Placed {
+            seconds: 2.5,
+            pad: first_back,
+        };
+        controller.pad_recorded(&place(first_back), &placed, saving);
+        controller.update(saving);
+        assert!(!amber(&controller, first_back));
+        assert!(amber(&controller, second_back), "the other is still being saved");
+        assert_eq!(
+            home_name(&controller, saving),
+            format!("On pad {} · 2.5s", first_back + 1)
+        );
+
+        controller.pad_recorded(&place(second_back), &PadOutcome::Silent, saving);
+        controller.update(saving);
+        assert!(!amber(&controller, second_back));
+        assert_eq!(home_name(&controller, saving), ENGLISH.pad_recording.silent);
+    }
 }
 
 #[test]
@@ -4637,6 +4700,149 @@ fn without_voicemod_the_pads_that_need_none_still_work() {
     controller.voicemod_event(VoicemodEvent::Soundboards(three_soundboards()), now);
     assert_eq!(controller.page().unwrap().name, "TWO");
     assert!(controller.pages.len() > 2);
+}
+
+#[test]
+fn without_voicemod_a_change_in_the_window_keeps_the_page_shown() {
+    let (mut controller, now) = ready(three_soundboards());
+    let one = own_page("one", vec![custom_pad(action(Action::GameRoom))]);
+    let two = own_page("two", vec![custom_pad(action(Action::GameRoom))]);
+    controller.set_custom_pages(vec![one.clone(), two.clone()]);
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.go_to_page(1);
+    assert_eq!(controller.page().unwrap().name, "TWO");
+
+    controller.set_texts(&ENGLISH);
+    assert_eq!(controller.page().unwrap().name, "TWO", "a setting saved");
+    controller.set_custom_pages(vec![one, two]);
+    assert_eq!(controller.page().unwrap().name, "TWO", "the pages saved");
+    controller.set_shown_pages(ShownPages {
+        voices: false,
+        ..ShownPages::default()
+    });
+    assert_eq!(controller.page().unwrap().name, "TWO", "Voicemod's pages picked");
+    controller.set_macros(Vec::new());
+    assert_eq!(controller.page().unwrap().name, "TWO", "the macros saved");
+
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), now);
+    controller.voicemod_event(VoicemodEvent::Soundboards(three_soundboards()), now);
+    assert_eq!(controller.page().unwrap().name, "TWO", "nor once Voicemod is back");
+}
+
+#[test]
+fn without_voicemod_a_macro_that_needs_none_still_runs() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let shortcut = Step::Task {
+        task: Task::Shortcut {
+            keys: keys(&["ctrl", "A"]),
+            hold: false,
+        },
+    };
+    let text = Step::Task {
+        task: Task::Type {
+            text: "GG".into(),
+            enter: false,
+        },
+    };
+    let sound = Step::Sound {
+        id: "a1".into(),
+        name: String::new(),
+        wait_end: false,
+    };
+    let keys_only = macro_item("keys", vec![shortcut.clone(), Step::Wait { millis: 500 }, text.clone()]);
+    let with_a_sound = macro_item("sound", vec![shortcut.clone(), sound]);
+    let timed = |clips| Macro {
+        timeline: Some(Timeline {
+            clips,
+            actions: vec![TimedStep {
+                at: 0,
+                step: shortcut.clone(),
+            }],
+        }),
+        ..macro_item("timed", Vec::new())
+    };
+    let timed_keys = Macro {
+        id: "timed-keys".into(),
+        ..timed(Vec::new())
+    };
+    let timed_sound = Macro {
+        id: "timed-sound".into(),
+        ..timed(vec![clip("a1", 0, 0)])
+    };
+    let pads = ["keys", "sound", "timed-keys", "timed-sound"]
+        .map(|id| custom_pad(Content::Macro { id: id.into() }))
+        .to_vec();
+    controller.set_macros(vec![keys_only, with_a_sound, timed_keys, timed_sound]);
+    controller.set_custom_pages(vec![own_page("mine", pads)]);
+    controller.go_to_page(0);
+
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.update(now);
+    let outputs = controller.take_outputs();
+    let blinking = |index| led(&outputs, index).is_some_and(|led| led.ends_with("BLINK"));
+    assert!(!blinking(0) && !blinking(2), "keys and texts need no Voicemod");
+    assert!(blinking(1) && blinking(3), "a sound does");
+
+    let outputs = press(&mut controller, 0, true, now);
+    press(&mut controller, 0, false, now);
+    assert_eq!(computer(&outputs), [&Command::Tap(keys(&["ctrl", "A"]))]);
+    controller.update(now + Duration::from_millis(500));
+    let outputs = controller.take_outputs();
+    let typed = Command::Type {
+        text: "GG".into(),
+        enter: false,
+    };
+    assert_eq!(computer(&outputs), [&typed], "after its wait");
+
+    let outputs = press(&mut controller, 1, true, now);
+    press(&mut controller, 1, false, now);
+    assert!(computer(&outputs).is_empty(), "nor half of it");
+    let outputs = press(&mut controller, 2, true, now);
+    press(&mut controller, 2, false, now);
+    assert_eq!(
+        computer(&outputs),
+        [&Command::Tap(keys(&["ctrl", "A"]))],
+        "on its time line"
+    );
+
+    controller.try_macro("keys", now);
+    assert_eq!(computer(&controller.take_outputs()).len(), 1, "the editor's Try");
+    controller.try_macro("sound", now);
+    assert!(computer(&controller.take_outputs()).is_empty());
+}
+
+#[test]
+fn without_voicemod_the_knob_runs_a_macro_that_needs_none() {
+    use crate::computer::Command;
+    let (mut controller, now) = ready(three_soundboards());
+    let text = Step::Task {
+        task: Task::Type {
+            text: "GG".into(),
+            enter: true,
+        },
+    };
+    controller.set_macros(vec![macro_item("text", vec![text])]);
+    controller.set_custom_pages(vec![own_page("mine", vec![custom_pad(action(Action::GameRoom))])]);
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            double_tap: PressAction::Macro {
+                macro_id: "text".into(),
+            },
+            ..KnobSettings::default()
+        },
+    );
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+
+    let mut outputs = tap(&mut controller, now);
+    outputs.extend(tap(&mut controller, now + Duration::from_millis(200)));
+    let typed = Command::Type {
+        text: "GG".into(),
+        enter: true,
+    };
+    assert_eq!(computer(&outputs), [&typed]);
+    assert!(controller.macro_progress().is_none(), "over at once");
 }
 
 #[test]

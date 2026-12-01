@@ -9,6 +9,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -157,6 +158,8 @@ pub enum VoicemodEvent {
     Version(String),
     /// Whether a single sound can be stopped: Voicemod's bridge was found
     SingleSoundStop(bool),
+    /// Voicemod's program, by its full path, from the bridge's process: to open it again while it is closed
+    Program(PathBuf),
     /// A mixer channel's gain, from the bridge, and whether it is on when Voicemod tells. `ours`: the app's own
     /// change coming back
     MixerGain {
@@ -201,6 +204,7 @@ impl Voicemod {
         let bridge = Bridge::start(move |event| {
             found(match event {
                 BridgeEvent::Found(there) => VoicemodEvent::SingleSoundStop(there),
+                BridgeEvent::Program(program) => VoicemodEvent::Program(program),
                 BridgeEvent::Gain {
                     channel,
                     gain,
