@@ -106,6 +106,15 @@ interface ImportReport {
   pack: Source | null;
 }
 
+/** Several files being imported, kept by the window: the page can be left before they are all in */
+export interface Batch {
+  progress: { at: number; count: number } | null;
+  /** What came of them, waiting to be read on the list */
+  report: ImportReport | null;
+}
+
+export const NO_BATCH: Batch = { progress: null, report: null };
+
 export type SoundsTab = "sounds" | "quick";
 const TABS: SoundsTab[] = ["sounds", "quick"];
 
@@ -118,11 +127,14 @@ interface Props {
   onTab: (tab: SoundsTab) => void;
   view: SoundsView;
   onView: Dispatch<SetStateAction<SoundsView>>;
+  batch: Batch;
+  onBatch: (batch: Batch) => void;
   onRecording: (recording: boolean) => void;
   onOpenBoard: () => void;
 }
 
-export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecording, onOpenBoard }: Props) {
+export function SoundsPage(props: Props) {
+  const { status, tab, onTab, view, onView: setView, batch, onBatch, onRecording, onOpenBoard } = props;
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
@@ -134,10 +146,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // One file; several go one after the other, with their progress kept by the window
   const [importing, setImporting] = useState(false);
-  // Several files, one after the other
-  const [progress, setProgress] = useState<{ at: number; count: number } | null>(null);
-  const [report, setReport] = useState<ImportReport | null>(null);
+  const { progress, report } = batch;
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pack, setPack] = useState<PackSummary | null>(null);
@@ -160,6 +171,14 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   );
   const textsNow = useRef(texts);
   textsNow.current = texts;
+  // Until the page or its list is left: several files imported meanwhile are told on return instead
+  const listShown = useRef(false);
+  useEffect(() => {
+    listShown.current = view.kind === "list";
+    return () => {
+      listShown.current = false;
+    };
+  }, [view.kind]);
   const voicemodOpen = status.voicemod.state === "connected";
   const ownSoundboard = library?.soundboards.find((soundboard) => soundboard.custom) ?? null;
 
@@ -246,9 +265,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   // among them opens after
   const importAll = async (sources: Source[]) => {
     const tooBig = (source: Source) => typeof source !== "string" && source.size > MAX_DROPPED;
-    setImporting(true);
     if (sources.length === 1) {
       const [source] = sources;
+      setImporting(true);
       if (tooBig(source)) setToast(texts.importer.tooBig);
       else await (isPack(nameOf(source)) ? openPack(source) : openSound(source)).catch(notOpened);
       setImporting(false);
@@ -263,7 +282,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
     };
     const files = sources.filter((source) => !isPack(nameOf(source)));
     for (const [index, source] of files.entries()) {
-      setProgress({ at: index + 1, count: files.length });
+      onBatch({ progress: { at: index + 1, count: files.length }, report: null });
       const name = nameOf(source);
       if (tooBig(source)) {
         outcome.failed.push({ name, reason: texts.importer.tooBig });
@@ -276,14 +295,13 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         outcome.failed.push({ name, reason: reasonOf(reason) });
       }
     }
-    setProgress(null);
-    setImporting(false);
     if (pack && tooBig(pack)) outcome.failed.push({ name: nameOf(pack), reason: texts.importer.tooBig });
     else if (pack) outcome.pack = pack;
-    if (outcome.failed.length > 0 || outcome.cutShort.length > 0) {
-      setReport(outcome);
+    if (outcome.failed.length > 0 || outcome.cutShort.length > 0 || !listShown.current) {
+      onBatch({ progress: null, report: outcome });
       return;
     }
+    onBatch(NO_BATCH);
     if (outcome.added > 0) setToast(texts.importer.imported(outcome.added));
     if (outcome.pack) openPack(outcome.pack).catch(notOpened);
   };
@@ -300,7 +318,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   // A take waiting behind the tabs: what would open the editor or the recorder waits until it is saved or discarded, as
   // a recording or a file opened takes its place
   const takeAside = view.kind === "list" ? (view.take ?? null) : null;
-  const refused = importing || takeAside !== null;
+  const refused = importing || progress !== null || takeAside !== null;
 
   // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
   const forUs = (event: DragEvent) =>
@@ -534,7 +552,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         <ImportReportDialog
           report={report}
           onClose={() => {
-            setReport(null);
+            onBatch(NO_BATCH);
             if (report.pack) openPack(report.pack).catch(notOpened);
           }}
         />

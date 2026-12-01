@@ -13,7 +13,7 @@ import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
 import { LeaveRecordingDialog } from "./pages/SoundRecorder";
-import { SoundsPage, type SoundsTab, takeOf, useSoundsView } from "./pages/SoundsPage";
+import { type Batch, NO_BATCH, SoundsPage, type SoundsTab, takeOf, useSoundsView } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
 import type { MacroForPad } from "./macros";
@@ -47,6 +47,7 @@ export default function App() {
   const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
   const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
   const [soundsView, setSoundsView] = useSoundsView();
+  const [soundsBatch, setSoundsBatch] = useState<Batch>(NO_BATCH);
   // While Sounds records, leaving the page asks first: the page it would go to, and what follows once there
   const [recording, setRecording] = useState(false);
   const [leaving, setLeaving] = useState<{ page: PageId; then?: () => void } | null>(null);
@@ -249,6 +250,8 @@ export default function App() {
               onTab={setSoundsTab}
               view={soundsView}
               onView={setSoundsView}
+              batch={soundsBatch}
+              onBatch={setSoundsBatch}
               onRecording={setRecording}
               onOpenBoard={() => open("board")}
             />
