@@ -1297,6 +1297,12 @@ const ENGLISH = {
         lost: "it stopped listening, as when a device is unplugged. Go back and come here again.",
       } as Record<string, string>,
       nothing: "Nothing was recorded: check the levels and try again.",
+      leaving: {
+        title: "Stop the recording?",
+        text: "It stops if you leave this page. What you've recorded waits here, ready to cut.",
+        keep: "Keep recording",
+        stop: "Stop and leave",
+      },
     },
     editor: {
       title: "Cut and save",
@@ -1334,6 +1340,12 @@ const ENGLISH = {
       noName: "Give it a name.",
       unreadable: "The recording cannot be read: record it again.",
       notSaved: "It could not be saved: try again.",
+      discard: {
+        title: "Discard this sound?",
+        text: "It isn't saved yet: it goes for good.",
+        keep: "Keep editing",
+        confirm: "Discard",
+      },
     },
     picker: {
       title: (name: string) => `Which pad for “${name}”?`,
@@ -2766,6 +2778,12 @@ const ITALIAN: Texts = {
         lost: "ha smesso di ascoltare, come quando si stacca un dispositivo. Torna indietro e rientra.",
       } as Record<string, string>,
       nothing: "Non è stato registrato niente: controlla i livelli e riprova.",
+      leaving: {
+        title: "Fermare la registrazione?",
+        text: "Se lasci questa pagina si ferma. Quello che hai registrato ti aspetta qui, pronto da ritagliare.",
+        keep: "Continua a registrare",
+        stop: "Ferma ed esci",
+      },
     },
     editor: {
       title: "Ritaglia e salva",
@@ -2803,6 +2821,12 @@ const ITALIAN: Texts = {
       noName: "Dagli un nome.",
       unreadable: "Non riesco a leggere la registrazione: registrala di nuovo.",
       notSaved: "Non si è potuto salvare: riprova.",
+      discard: {
+        title: "Scartare questo suono?",
+        text: "Non è ancora salvato: sparisce per sempre.",
+        keep: "Continua a ritagliare",
+        confirm: "Scarta",
+      },
     },
     picker: {
       title: (name: string) => `Su quale pad metto «${name}»?`,

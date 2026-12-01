@@ -307,10 +307,44 @@ fn forget_open(app: &AppHandle) {
     *app.state::<OwnSoundsState>().open.lock().unwrap() = None;
 }
 
-/// Nobody sees the window: the sources stop, and what the editor had open goes
+/// Nobody sees the window: the sources stop, and what the editor had open goes. A recording going on is kept as the
+/// latest recording, and the page told with `recording-kept`: its length, or none if it had nothing or could not be
+/// written
 pub fn window_closed(app: &AppHandle) {
-    app.state::<OwnSoundsState>().recorder.close();
     forget_open(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(frames) = stop_and_close(&app) else {
+            return;
+        };
+        let seconds = if frames.is_empty() {
+            None
+        } else {
+            keep_recording(&app, &frames)
+                .inspect_err(|error| crate::errors::log(format!("cannot keep a recording: {error}")))
+                .ok()
+        };
+        let _ = app.emit("recording-kept", seconds);
+    });
+}
+
+/// Closes the recorder: what it recorded since Record, if it was recording
+fn stop_and_close(app: &AppHandle) -> Option<Vec<Frame>> {
+    let recorder = &app.state::<OwnSoundsState>().recorder;
+    let recorded = recorder.stop();
+    recorder.close();
+    recorded
+}
+
+/// Writes a recording as the latest one, for the editor: its length in seconds
+fn keep_recording(app: &AppHandle, frames: &[Frame]) -> Result<f32, String> {
+    let path = file(app, None)?;
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
+    }
+    fs::write(&path, audio::wav(frames)).map_err(|error| crate::errors::in_english(&error))?;
+    forget_open(app);
+    Ok(audio::seconds(frames))
 }
 
 fn new_id() -> String {
@@ -363,13 +397,7 @@ pub async fn stop_recording(app: AppHandle) -> Result<f32, String> {
             .stop()
             .filter(|frames| !frames.is_empty())
             .ok_or("nothing recorded")?;
-        let path = file(&app, None)?;
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
-        }
-        fs::write(&path, audio::wav(&frames)).map_err(|error| crate::errors::in_english(&error))?;
-        forget_open(&app);
-        Ok(audio::seconds(&frames))
+        keep_recording(&app, &frames)
     })
     .await?
 }
@@ -465,9 +493,14 @@ fn percent_decoded(text: &str) -> String {
     String::from_utf8_lossy(&decoded).into_owned()
 }
 
+/// The recorder left: a recording going on is kept as if stopped, its length in seconds
 #[tauri::command]
-pub fn close_recorder(state: State<OwnSoundsState>) {
-    state.recorder.close();
+pub async fn close_recorder(app: AppHandle) -> Result<Option<f32>, String> {
+    blocking(move || match stop_and_close(&app) {
+        Some(frames) if !frames.is_empty() => keep_recording(&app, &frames).map(Some),
+        _ => Ok(None),
+    })
+    .await?
 }
 
 /// The editor closed: what it had open goes

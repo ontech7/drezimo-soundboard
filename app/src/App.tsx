@@ -12,7 +12,8 @@ import { MacrosPage } from "./pages/MacrosPage";
 import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
-import { SoundsPage, type SoundsTab } from "./pages/SoundsPage";
+import { LeaveRecordingDialog } from "./pages/SoundRecorder";
+import { isTake, SoundsPage, type SoundsTab, useSoundsView } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
 import { useReplayState } from "./ownSounds";
@@ -44,6 +45,10 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
   const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
+  const [soundsView, setSoundsView] = useSoundsView();
+  // While Sounds records, leaving the page asks first: the page it would go to
+  const [recording, setRecording] = useState(false);
+  const [leaving, setLeaving] = useState<PageId | null>(null);
   // The style meter just found: a toast leads to it for a while
   const [styleFound, setStyleFound] = useState(false);
   // A page of the user's own to open in the Pages editor, from the Soundboard page
@@ -166,6 +171,11 @@ export default function App() {
     document.documentElement.lang = language === "italian" ? "it" : "en";
   }, [language]);
 
+  // The recording stopped meanwhile, as at its longest: nothing left to ask
+  useEffect(() => {
+    if (!recording) setLeaving(null);
+  }, [recording]);
+
   if (!status || !settings) return null;
   const texts = TEXTS[language];
   const pages: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay", "games"];
@@ -174,9 +184,15 @@ export default function App() {
   const shown = page === "settings" || pages.includes(page) ? page : "soundboard";
   const boardOwnPage = view && view.page < view.own ? view.ids[view.page] : null;
   const macroGuideShown = shown === "macros" && !tourShown && (macroGuide ?? !settings.macroGuideSeen);
-  const open = (next: PageId) => {
+  const go = (next: PageId) => {
     setEditing(null);
     setPage(next);
+    // Only a recording or a file not saved yet waits in Sounds: it opens on the list otherwise, as before
+    if (next !== "sounds") setSoundsView((view) => (isTake(view) ? view : { kind: "list" }));
+  };
+  const open = (next: PageId) => {
+    if (recording && next !== "sounds") setLeaving(next);
+    else go(next);
   };
   const sidebarLines = connections(texts, status);
   if (settings.replay.enabled) {
@@ -223,7 +239,15 @@ export default function App() {
             />
           )}
           {shown === "sounds" && (
-            <SoundsPage status={status} tab={soundsTab} onTab={setSoundsTab} onOpenBoard={() => open("board")} />
+            <SoundsPage
+              status={status}
+              tab={soundsTab}
+              onTab={setSoundsTab}
+              view={soundsView}
+              onView={setSoundsView}
+              onRecording={setRecording}
+              onOpenBoard={() => open("board")}
+            />
           )}
           {shown === "pages" && (
             <PagesPage
@@ -281,6 +305,15 @@ export default function App() {
           )}
         </main>
       </div>
+      {leaving && recording && (
+        <LeaveRecordingDialog
+          onStay={() => setLeaving(null)}
+          onStop={() => {
+            setLeaving(null);
+            go(leaving);
+          }}
+        />
+      )}
       {tourShown && (
         <Tour
           onClose={(finished) => {

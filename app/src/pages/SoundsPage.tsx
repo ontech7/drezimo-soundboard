@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { type DragEvent, useEffect, useRef, useState } from "react";
+import { type Dispatch, type DragEvent, type SetStateAction, useEffect, useRef, useState } from "react";
 import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
@@ -25,13 +25,52 @@ import { PadRecordingCard, SourcesCard } from "./QuickRecording";
 import { ReplayCard } from "./ReplayCard";
 import { LookDialog, lookClass, lookStyle } from "./SoundLook";
 import { ExportPackDialog, ImportPackDialog, isPack, PACK_EXTENSION, type PackSummary } from "./SoundPacks";
-import { SoundEditor } from "./SoundEditor";
+import { type Draft, SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
-type View =
+export type SoundsView =
   | { kind: "list" }
   | { kind: "record" }
-  | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string; imported?: { cutShort: boolean } };
+  | {
+      kind: "edit";
+      sound: OwnSound | null;
+      recorded: number;
+      name: string;
+      imported?: { cutShort: boolean };
+      draft?: Draft;
+    };
+
+const TAKE_KEY = "drezimo.take";
+
+/**
+ * What the page shows, kept by the window. A recording or a file not saved yet waits in the editor, also for the next
+ * time the window opens: until then it stays the latest recording on disk.
+ */
+export function useSoundsView(): [SoundsView, Dispatch<SetStateAction<SoundsView>>] {
+  const [view, setView] = useState<SoundsView>(() => {
+    try {
+      const take = JSON.parse(localStorage.getItem(TAKE_KEY) ?? "null");
+      if (take) return { ...take, kind: "edit", sound: null };
+    } catch {
+      // As if there were none
+    }
+    return { kind: "list" };
+  });
+  useEffect(() => {
+    try {
+      if (isTake(view)) localStorage.setItem(TAKE_KEY, JSON.stringify(view));
+      else localStorage.removeItem(TAKE_KEY);
+    } catch {
+      // Kept while the window is open only
+    }
+  }, [view]);
+  return [view, setView];
+}
+
+/** A recording or a file in the editor, not saved yet */
+export function isTake(view: SoundsView): boolean {
+  return view.kind === "edit" && !view.sound;
+}
 
 /** What the open dialog offers; a file dropped is tried whatever its name */
 const IMPORTED = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm", "aiff"];
@@ -54,17 +93,19 @@ interface Props {
   /** Kept by the window, so the page opens again on it */
   tab: SoundsTab;
   onTab: (tab: SoundsTab) => void;
+  view: SoundsView;
+  onView: Dispatch<SetStateAction<SoundsView>>;
+  onRecording: (recording: boolean) => void;
   onOpenBoard: () => void;
 }
 
-export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
+export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecording, onOpenBoard }: Props) {
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
   const settings = useSettings();
   const library = useLibrary();
   const [pages, savePages] = useCustomPages();
-  const [view, setView] = useState<View>({ kind: "list" });
   const [placing, setPlacing] = useState<string | null>(null);
   // Just saved for Voicemod: once it is there, the pad picker opens, or a toast says so
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
@@ -211,6 +252,7 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         onRecorded={(recorded, sources: Sources) =>
           setView({ kind: "edit", sound: null, recorded, name: texts.editor.names[sources] })
         }
+        onRecording={onRecording}
       />
     );
   }
@@ -221,6 +263,7 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         sound={view.sound}
         recorded={view.recorded}
         name={view.name}
+        draft={view.draft}
         voicemod={{ open: voicemodOpen, soundboard: ownSoundboard?.name ?? null }}
         onBack={() => setView({ kind: "list" })}
         onRecordAgain={view.sound || view.imported ? undefined : () => setView({ kind: "record" })}
@@ -230,6 +273,7 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
           if (!toVoicemod) setToast(texts.toasts.saved);
           else setWaiting({ id, onPad });
         }}
+        onLeave={(draft) => setView((current) => (current.kind === "edit" && !current.sound ? { ...current, draft } : current))}
       />
     );
   }
