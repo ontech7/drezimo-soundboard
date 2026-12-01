@@ -103,6 +103,17 @@ export function newMacroId(): string {
   return `macro-${crypto.randomUUID()}`;
 }
 
+export function emptyMacro(name: string): Macro {
+  return { id: newMacroId(), name, colour: null, again: "stop", repeat: 1, restore: true, steps: [] };
+}
+
+/** A macro made from the pad picker, and the pad it was made for */
+export interface MacroForPad {
+  macro: string;
+  page: string;
+  pad: number;
+}
+
 /** Runs the macro as a press on one of its pads would */
 export function tryMacro(id: string): void {
   invoke("try_macro", { id }).catch((error) => console.error("cannot try the macro", error));

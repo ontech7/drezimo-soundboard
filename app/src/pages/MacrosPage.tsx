@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Segmented, Toggle } from "../controls";
 import {
   ACTION_COLOURS,
@@ -9,6 +9,7 @@ import {
   MACRO_COLOUR,
   type PageTarget,
   pageTargets,
+  placedOn,
   type Rgb,
   rgb,
   shortened,
@@ -21,10 +22,12 @@ import {
 } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { ColourPicker, RenameField } from "../editing";
+import { useHistory, useUndoKeys } from "../history";
 import { type Texts, useTexts } from "../i18n";
 import {
   BackgroundIcon,
   ClockIcon,
+  CloseIcon,
   DotsIcon,
   GoToIcon,
   HearMeIcon,
@@ -43,7 +46,9 @@ import {
 } from "../icons";
 import {
   clipLength,
+  emptyMacro,
   type Macro,
+  type MacroForPad,
   MAX_CLIPS,
   MAX_MACROS,
   MAX_STEPS,
@@ -77,17 +82,9 @@ import { SearchSelect } from "../SearchSelect";
 import type { ShownPages } from "../settings";
 import type { Status } from "../status";
 import { Dialog } from "./PadPicker";
+import { PadPlacer } from "./PadPlacer";
 
 const MAX_NAME = 24;
-/** The changes a macro can go back through */
-const MAX_UNDO = 50;
-
-interface History {
-  /** The macro they belong to */
-  id: string;
-  past: Tracks[];
-  future: Tracks[];
-}
 const WAIT_COLOUR: Rgb = [161, 161, 170];
 
 const SWITCH_ICONS: Record<Switch, ReactNode> = {
@@ -182,41 +179,34 @@ interface Props {
   shownPages: ShownPages;
   guide: boolean;
   onGuideClose: () => void;
+  /** A macro just made from the pad picker, shown first, and the pad it can be put on */
+  forPad: MacroForPad | null;
+  /** Put on that pad: it goes back to the Pages editor */
+  onPlaced: (page: string, pad: number) => void;
+  onForget: () => void;
 }
 
-export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
+export function MacrosPage({ status, shownPages, guide, onGuideClose, forPad, onPlaced, onForget }: Props) {
   const texts = useTexts();
   const [macros, save, saveError, flush] = useMacros();
-  const [pages] = useCustomPages();
+  const [pages, savePages, , flushPages] = useCustomPages();
   const library = useLibrary();
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useState(forPad?.macro ?? null);
   // One clip or action, or several with Shift+click
   const [selection, setSelection] = useState<Item[]>([]);
   // The macro's time lines before and after its changes, for undo and redo, until another macro is shown
-  const [history, setHistory] = useState<History>({ id: "", past: [], future: [] });
+  const history = useHistory<Tracks>();
   // Where a sound or an action added next goes, in milliseconds
   const [cursor, setCursor] = useState(0);
   // The clip whose sound is being chosen, or "new" for a sound to add
   const [choosing, setChoosing] = useState<number | "new" | null>(null);
   // The track a sound added from the right-click menu goes on, if free there
   const [newTrack, setNewTrack] = useState<number | null>(null);
+  // The macro shown is being put on a pad
+  const [placing, setPlacing] = useState(false);
   const targets = useMemo(() => pageTargets(pages ?? [], library, shownPages, texts), [pages, library, shownPages, texts]);
-  // Undo and redo from anywhere on the page, but in a text field, which has its own
-  const undoKeys = useRef<{ undo: () => void; redo: () => void } | null>(null);
-  useEffect(() => {
-    const keys = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      if (!(event.ctrlKey || event.metaKey) || (key !== "z" && key !== "y")) return;
-      if ((event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]")) return;
-      // The guide's time line has its own, and the macro under it is out of sight
-      if (document.querySelector("dialog[open]")) return;
-      event.preventDefault();
-      if (key === "y" || event.shiftKey) undoKeys.current?.redo();
-      else undoKeys.current?.undo();
-    };
-    window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
-  }, []);
+  // Not while the guide is open: its time line has its own, and the macro under it is out of sight
+  const undoKeys = useUndoKeys();
 
   // The time line draws each sound as long as it is
   useEffect(() => readSoundLengths(), []);
@@ -232,18 +222,10 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
 
   if (!macros) return <>{guideDialog}</>;
 
-  const blank = (): Macro => ({
-    id: newMacroId(),
-    name: texts.macroNumber(macros.length + 1),
-    colour: null,
-    again: "stop",
-    repeat: 1,
-    restore: true,
-    steps: [],
-  });
+  const blank = () => emptyMacro(texts.macroNumber(macros.length + 1));
   const add = (item: Macro) => {
     save([...macros, item]);
-    setCurrent(macros.length);
+    setCurrent(item.id);
     setSelection([]);
     setCursor(0);
   };
@@ -269,38 +251,24 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
     );
   }
 
-  const index = Math.min(current, macros.length - 1);
+  const index = Math.max(
+    0,
+    macros.findIndex((macro) => macro.id === current)
+  );
   const item = macros[index];
   const saveMacro = (next: Macro) => save(macros.map((other, i) => (i === index ? next : other)));
   const timeline = timelineOf(item, library);
-  const kept = history.id === item.id ? history : { id: item.id, past: [], future: [] };
-  // Once edited, a macro from before the time line keeps only its time line
-  const store = (next: Tracks) => saveMacro({ ...item, steps: [], timeline: next });
-  const setTimeline = (next: Tracks) => {
-    // A change that changes nothing, as an arrow at the start, is no step to undo
-    if (JSON.stringify(next) === JSON.stringify(timeline)) return;
-    setHistory({ id: item.id, past: [...kept.past, timeline].slice(-MAX_UNDO), future: [] });
-    store(next);
-  };
-  const undoable = {
-    canUndo: kept.past.length > 0,
-    canRedo: kept.future.length > 0,
-    undo: () => {
-      const previous = kept.past[kept.past.length - 1];
-      if (!previous) return;
-      setHistory({ id: item.id, past: kept.past.slice(0, -1), future: [timeline, ...kept.future] });
-      store(previous);
-      // The indices may now point at other items
-      setSelection([]);
+  const undoable = history(
+    timeline,
+    (next, back) => {
+      // Once edited, a macro from before the time line keeps only its time line
+      saveMacro({ ...item, steps: [], timeline: next });
+      // Undone or done again, the indices may point at other items
+      if (back) setSelection([]);
     },
-    redo: () => {
-      const following = kept.future[0];
-      if (!following) return;
-      setHistory({ id: item.id, past: [...kept.past, timeline], future: kept.future.slice(1) });
-      store(following);
-      setSelection([]);
-    },
-  };
+    item.id
+  );
+  const setTimeline = undoable.change;
   undoKeys.current = undoable;
   const running = status.runningMacro?.id === item.id ? status.runningMacro : null;
   const voicemodOn = status.voicemod.state === "connected";
@@ -308,6 +276,18 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   const only = selection.length === 1 ? selection[0] : null;
   const selectedClip = only?.kind === "clip" ? timeline.clips[only.index] : undefined;
   const selectedAction = only?.kind === "action" ? timeline.actions[only.index] : undefined;
+
+  // Only on the macro made for the pad
+  const forPage = forPad?.macro === item.id ? pages?.find((page) => page.id === forPad.page) : undefined;
+  const putThere = () => {
+    if (!forPad || !forPage || !pages) return;
+    // As the pad picker puts it there: the pad keeps the colour picked for it
+    const before = forPage.pads[forPad.pad];
+    const placed = placedOn(forPage, forPad.pad, { kind: "macro", id: item.id, label: "", colour: before?.colour ?? null });
+    savePages(pages.map((page) => (page.id === forPage.id ? placed.page : page)));
+    // Saved before the Pages editor reads them
+    Promise.all([flush(), flushPages()]).then(() => onPlaced(forPage.id, placed.at));
+  };
 
   const places = (pages ?? []).flatMap((page) =>
     page.pads.flatMap((pad, i) => (pad?.kind === "macro" && pad.id === item.id ? [`${page.name} ${i + 1}`] : []))
@@ -337,12 +317,29 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
     <>
       {guideDialog}
       {saveError && <p className="note">{texts.macrosSaveFailed(saveError)}</p>}
+      {forPad && forPage && (
+        <div className="notice warning">
+          <span className="dot" />
+          <p>
+            <strong>{texts.macroFor(forPage.name, forPad.pad + 1)}</strong>
+            <span className="muted">{texts.macroForText}</span>
+          </p>
+          <div className="notice-actions">
+            <button type="button" className="button" onClick={putThere}>
+              {texts.putItThere}
+            </button>
+            <button type="button" className="icon-button small" aria-label={texts.close} title={texts.close} onClick={onForget}>
+              <CloseIcon />
+            </button>
+          </div>
+        </div>
+      )}
       <section className="card macro-editor" aria-label={item.name}>
         <MacroTabs
           macros={macros}
           index={index}
           onSelect={(i) => {
-            setCurrent(i);
+            setCurrent(macros[i].id);
             setSelection([]);
             setCursor(0);
           }}
@@ -351,11 +348,11 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
           onDuplicate={() => {
             const copy = { ...item, id: newMacroId(), name: shortened(texts.copyOf(item.name), MAX_NAME) };
             save([...macros.slice(0, index + 1), copy, ...macros.slice(index + 1)]);
-            setCurrent(index + 1);
+            setCurrent(copy.id);
           }}
           onDelete={() => {
             save(macros.filter((_, i) => i !== index));
-            setCurrent(Math.max(0, index - 1));
+            setCurrent(macros[Math.max(0, index - 1)].id);
             setSelection([]);
           }}
         />
@@ -370,6 +367,9 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
             onAnimation={(animation) => saveMacro({ ...item, animation })}
           />
           <p className="muted used">{texts.usedOn(places.length, places.join(", "))}</p>
+          <button type="button" className="button secondary" disabled={!pages} onClick={() => setPlacing(true)}>
+            {texts.putOnAPad}
+          </button>
           {!running && !voicemodOn && <p className="muted try-needs">{texts.tryNeedsVoicemod}</p>}
           <button
             type="button"
@@ -552,6 +552,18 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
 
       {choosing !== null && (
         <SoundChooser library={library} shownPages={shownPages} onPick={pickSound} onClose={() => setChoosing(null)} />
+      )}
+      {placing && pages && (
+        <PadPlacer
+          name={item.name}
+          pad={{ kind: "macro", id: item.id, label: "", colour: null }}
+          pages={pages}
+          onPlace={(next) => {
+            savePages(next);
+            setPlacing(false);
+          }}
+          onClose={() => setPlacing(false)}
+        />
       )}
     </>
   );

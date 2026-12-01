@@ -1879,6 +1879,14 @@ button:disabled {
   font-size: 12px;
 }
 
+/* What an action pad still needs, above its options */
+.inspector-note {
+  flex-basis: 100%;
+  order: 9;
+  margin: 0;
+  font-size: 12.5px;
+}
+
 .field {
   display: flex;
   flex: 1;
@@ -2334,6 +2342,62 @@ input::placeholder {
 .choice.create {
   border-style: dashed;
   color: #c9c9cf;
+}
+
+/* A sound in the pad picker, with its preview over its picture */
+.sound-choice {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.sound-choice:hover .choice:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.choice-preview {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 60%);
+  color: var(--text);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s;
+}
+
+.sound-choice:hover .choice-preview,
+.choice-preview:focus-visible,
+.choice-preview.playing {
+  opacity: 1;
+}
+
+.sound-choice:hover .choice-preview:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.choice-preview:hover:not(:disabled) {
+  background: var(--amber);
+  color: #111;
+}
+
+.choice-preview.playing {
+  background: var(--ok);
+  color: #111;
+}
+
+.choice-preview .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .macro-editor {

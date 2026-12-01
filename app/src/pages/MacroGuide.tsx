@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Library, LibraryItem, Rgb } from "../customPages";
+import { useHistory, useUndoKeys } from "../history";
 import { useTexts } from "../i18n";
 import { ChevronLeft, ChevronRight } from "../icons";
 import { cutsOthers, duplicatedAll, freeTrack, isFree, type Item, removedAll } from "../macroEdit";
@@ -11,7 +12,6 @@ type SoundKey = "music" | "horn" | "applause" | "news";
 /** The sample's sounds and their lengths in seconds: the guide works without Voicemod */
 const LENGTHS: Record<SoundKey, number> = { music: 6, horn: 1.5, applause: 3, news: 2.5 };
 const SOUNDS = Object.keys(LENGTHS) as SoundKey[];
-const MAX_UNDO = 50;
 
 interface Start {
   clips: { id: SoundKey; track: number; at: number; cut?: number; volume?: { at: number; percent: number }[] }[];
@@ -206,46 +206,15 @@ function GuideTimeline(props: Props & { start: Start }) {
   }));
   const [selection, setSelection] = useState<Item[]>(start.selection ?? []);
   const [cursor, setCursor] = useState(start.cursor ?? 0);
-  const [past, setPast] = useState<Timeline[]>([]);
-  const [future, setFuture] = useState<Timeline[]>([]);
-
-  const change = (next: Timeline) => {
-    if (JSON.stringify(next) === JSON.stringify(timeline)) return;
-    setPast([...past, timeline].slice(-MAX_UNDO));
-    setFuture([]);
-    setTimeline(next);
-  };
-  const undo = () => {
-    const previous = past[past.length - 1];
-    if (!previous) return;
-    setPast(past.slice(0, -1));
-    setFuture([timeline, ...future]);
-    setTimeline(previous);
-    setSelection([]);
-  };
-  const redo = () => {
-    const following = future[0];
-    if (!following) return;
-    setFuture(future.slice(1));
-    setPast([...past, timeline]);
-    setTimeline(following);
-    setSelection([]);
-  };
+  const history = useHistory<Timeline>();
   // From anywhere while the guide is open, as a removed control leaves the focus to the page
-  const undoKeys = useRef({ undo, redo });
-  undoKeys.current = { undo, redo };
-  useEffect(() => {
-    const keys = (event: globalThis.KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      if (!(event.ctrlKey || event.metaKey) || (key !== "z" && key !== "y")) return;
-      if ((event.target as HTMLElement | null)?.closest("input, textarea")) return;
-      event.preventDefault();
-      if (key === "y" || event.shiftKey) undoKeys.current.redo();
-      else undoKeys.current.undo();
-    };
-    window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
-  }, []);
+  const undoKeys = useUndoKeys(true);
+  const undoable = history(timeline, (next, back) => {
+    setTimeline(next);
+    if (back) setSelection([]);
+  });
+  const change = undoable.change;
+  undoKeys.current = undoable;
 
   const only = selection.length === 1 ? selection[0] : null;
   const selectedClip = only?.kind === "clip" ? timeline.clips[only.index] : undefined;
@@ -273,7 +242,7 @@ function GuideTimeline(props: Props & { start: Start }) {
           change({ ...timeline, clips: [...timeline.clips, clip] });
           setSelection([{ kind: "clip", index: timeline.clips.length }]);
         }}
-        history={{ canUndo: past.length > 0, canRedo: future.length > 0, undo, redo }}
+        history={undoable}
       />
       {selectedClip && only && (
         <ClipInspector

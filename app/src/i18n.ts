@@ -747,6 +747,8 @@ const ENGLISH = {
   previewSoundHint:
     "Plays it as this pad does, at its volume, to hear how it sounds. It goes through Voicemod: in a call, the others hear it too.",
   previewNeedsVoicemod: "The preview needs Voicemod open, with this sound in it.",
+  previewChoiceHint: "Plays it to hear how it sounds. It goes through Voicemod: in a call, the others hear it too.",
+  doubleClickHint: "A double-click puts it on the pad at once",
   padVolume: "Volume on this pad",
   padVolumeVoicemods: "As in Voicemod",
   padVolumeHint:
@@ -765,6 +767,9 @@ const ENGLISH = {
     PlayLoopOnPress: "While held",
   } as Record<KindMode, string>,
   dropToClear: "Drop here to clear the pad",
+  padCleared: (number: number) => `Pad ${number} cleared.`,
+  pageDeleted: (name: string) => `“${name}” deleted.`,
+  undoNow: "Undo",
   soundOf: (soundboard: string) => `Sound · ${soundboard}`,
   voicemodVoice: "Voicemod voice",
   missing: "No longer in Voicemod",
@@ -823,6 +828,15 @@ const ENGLISH = {
   tooManyMacros: "Up to 100 macros",
   usedOn: (count: number, places: string) =>
     count === 0 ? "Not on a pad yet" : `On ${count === 1 ? "1 pad" : `${count} pads`}: ${places}`,
+  putOnAPad: "Put on a pad",
+  macroFor: (page: string, pad: number) => `For ${page}, pad ${pad}`,
+  macroForText: "Make it, then put it on that pad from here.",
+  putItThere: "Put it there",
+  macroPlacer: {
+    text: "Pick a page of yours and a pad: a free one, or one whose place it takes.",
+    noPages: "You have no pages of your own yet: Drezimo makes one for your macros.",
+    pageName: "My macros",
+  },
   tryMacro: "Try",
   tryNeedsVoicemod: "Trying it needs Voicemod open.",
   stopMacro: "Stop",
@@ -1056,6 +1070,12 @@ const ENGLISH = {
     spin: "Spin",
     spins: { short: "Short · 2 s", medium: "Medium · 3.5 s", long: "Long · 6 s" },
     spinHint: "Pressed again while it runs, it stops at once and plays.",
+    unfinished: {
+      shortcut: "No keys yet: record the shortcut it presses.",
+      open: "Nothing to open yet: choose a program or write a link.",
+      type: "No text yet: write the message it types.",
+      randomSound: "No sounds yet: add the ones it picks from.",
+    },
   },
   macroGuideOpen: "How it works",
   macroGuide: {
@@ -2222,6 +2242,8 @@ const ITALIAN: Texts = {
   previewSoundHint:
     "Lo suona come fa questo pad, al suo volume, per sentire com'è. Passa da Voicemod: se sei in chiamata, lo sentono anche gli altri.",
   previewNeedsVoicemod: "Per l'anteprima serve Voicemod aperto, con questo suono.",
+  previewChoiceHint: "Lo suona per sentire com'è. Passa da Voicemod: se sei in chiamata, lo sentono anche gli altri.",
+  doubleClickHint: "Con un doppio clic va subito nel pad",
   padVolume: "Volume su questo pad",
   padVolumeVoicemods: "Come in Voicemod",
   padVolumeHint:
@@ -2240,6 +2262,9 @@ const ITALIAN: Texts = {
     PlayLoopOnPress: "Mentre tieni premuto",
   },
   dropToClear: "Rilascia qui per svuotare il pad",
+  padCleared: (number) => `Pad ${number} svuotato.`,
+  pageDeleted: (name) => `«${name}» eliminata.`,
+  undoNow: "Annulla",
   soundOf: (soundboard) => `Suono · ${soundboard}`,
   voicemodVoice: "Voce di Voicemod",
   missing: "Non è più in Voicemod",
@@ -2296,6 +2321,15 @@ const ITALIAN: Texts = {
   macroName: "Nome della macro",
   tooManyMacros: "Al massimo 100 macro",
   usedOn: (count, places) => (count === 0 ? "Non è ancora su un pad" : `Su ${count} pad: ${places}`),
+  putOnAPad: "Metti su un pad",
+  macroFor: (page, pad) => `Per ${page}, pad ${pad}`,
+  macroForText: "Creala, poi mettila su quel pad da qui.",
+  putItThere: "Mettila lì",
+  macroPlacer: {
+    text: "Scegli una tua pagina e un pad: uno libero, o uno di cui prende il posto.",
+    noPages: "Non hai ancora pagine tue: Drezimo ne crea una per le tue macro.",
+    pageName: "Le mie macro",
+  },
   tryMacro: "Prova",
   tryNeedsVoicemod: "Per provarla serve Voicemod aperto.",
   stopMacro: "Ferma",
@@ -2530,6 +2564,12 @@ const ITALIAN: Texts = {
     spin: "Durata del giro",
     spins: { short: "Breve · 2 s", medium: "Media · 3,5 s", long: "Lunga · 6 s" },
     spinHint: "Premuta di nuovo mentre gira, si ferma subito e suona.",
+    unfinished: {
+      shortcut: "Ancora nessun tasto: registra la scorciatoia da premere.",
+      open: "Ancora niente da aprire: scegli un programma o scrivi un link.",
+      type: "Ancora nessun testo: scrivi il messaggio da digitare.",
+      randomSound: "Ancora nessun suono: aggiungi quelli da cui pescare.",
+    },
   },
   macroGuideOpen: "Come funziona",
   macroGuide: {

@@ -30,19 +30,22 @@ import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, SearchIcon, St
 import { useDismiss } from "../dismiss";
 import { Slider } from "../controls";
 import { ColourPicker, RenameField } from "../editing";
-import { type Macro, useMacros } from "../macros";
+import { useHistory, useUndoKeys } from "../history";
+import { emptyMacro, type Macro, type MacroForPad, useMacros } from "../macros";
 import { MiniBoard } from "../MiniBoard";
 import { PadPicture } from "../PadPicture";
 import { type KindMode, type Outcomes, type PlaybackMode, typeChoice, usePressOutcomes } from "../pressAgain";
 import { PressAgainField } from "../PressAgainControls";
 import { TaskFields } from "../TaskFields";
-import { TASK_COLOURS, type TaskKind } from "../tasks";
+import { stillMissing, TASK_COLOURS, type TaskKind } from "../tasks";
 import { matches, SearchSelect } from "../SearchSelect";
 import type { PressAgainByMode, ShownPages } from "../settings";
-import { Dialog, Picker, type PickerStart } from "./PadPicker";
+import { Dialog, keyOf, Picker, type PickerStart } from "./PadPicker";
 
 const MAX_PAGE_NAME = 24;
 const MAX_LABEL = 20;
+/** Long enough to take a pad cleared by mistake back */
+const UNDO_TIME = 6000;
 /** How a pad shows in the editor */
 interface Look {
   name: string;
@@ -57,6 +60,8 @@ interface Look {
   colour: Rgb;
   locked: boolean;
   missing: boolean;
+  /** What an action with options not filled in yet still needs */
+  unfinished?: string | null;
 }
 
 export interface Lookup {
@@ -143,6 +148,7 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
       // A random sound from a page deleted since
       const pool = pad.task.does === "randomSound" ? pad.task.from : null;
       const gone = pool?.kind === "page" && !lookup.targets.some((page) => page.id === pool.id);
+      const unfinished = stillMissing(pad.task, texts);
       return {
         own,
         name: shown(own),
@@ -153,7 +159,8 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
         task: pad.task.does,
         colour: pad.colour ?? TASK_COLOURS[pad.task.does],
         locked: false,
-        missing: gone,
+        missing: gone || unfinished !== null,
+        unfinished,
       };
     }
     case "action": {
@@ -177,8 +184,9 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
 interface PagesProps {
   /** The board as the app drives it: it shows the page open here */
   view: BoardView | null;
-  /** The page to open first, if the user has it */
+  /** The page to open first, if the user has it, and its pad to select */
   open: string | null;
+  openPad: number | null;
   shownPages: ShownPages;
   /** As set on the Drezimo page */
   pressAgainByMode: PressAgainByMode;
@@ -186,32 +194,86 @@ interface PagesProps {
   singleStop: boolean;
   /** The sound previewed, while it plays, and whether Voicemod is there to play one */
   preview: Preview;
-  onOpenMacros: () => void;
+  /** A new macro was made for a pad: the Macros editor opens on it */
+  onMakeMacro: (made: MacroForPad) => void;
 }
 
-interface Preview {
+export interface Preview {
   playing: string | null;
   possible: boolean;
 }
 
 export function PagesPage(props: PagesProps) {
-  const { view, open, shownPages, pressAgainByMode, singleStop, onOpenMacros } = props;
+  const { view, open, shownPages, pressAgainByMode, singleStop, onMakeMacro } = props;
   const texts = useTexts();
-  const [pages, save, saveError] = useCustomPages();
+  const [pages, savePages, saveError] = useCustomPages();
   const library = useLibrary();
   const outcomes = usePressOutcomes(singleStop);
   const [current, setCurrent] = useState(open);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState(props.openPad);
   const [picking, setPicking] = useState<PickerStart | null>(null);
   const [startingFrom, setStartingFrom] = useState(false);
   // A pad being dragged: the space below the page becomes a bin for it
   const [dragging, setDragging] = useState<number | null>(null);
-  const [macros] = useMacros();
+  const [macros, saveMacros, , flushMacros] = useMacros();
   const lookup = useLookup(library, pages ?? [], macros ?? [], shownPages, texts);
   const shownId = pages?.find((page) => page.id === current)?.id ?? pages?.[0]?.id ?? null;
   useBoardFollows(view, shownId);
+  // The pages before and after each change, for undo and redo
+  const history = useHistory<CustomPage[]>();
+  const undoKeys = useUndoKeys();
+  // Changed elsewhere since last saved here, as by a sound recorded from Drezimo, the pages start a new history: undo
+  // would take that change back too
+  const saved = useRef<CustomPage[] | null>(null);
+  const [changedElsewhere, setChangedElsewhere] = useState(0);
+  useEffect(() => {
+    if (!pages || !saved.current || pages === saved.current) return;
+    if (padsOf(pages) !== padsOf(saved.current)) setChangedElsewhere((count) => count + 1);
+    saved.current = pages;
+  }, [pages]);
+  // A pad cleared or a page deleted, for a moment: the toast takes it back
+  const [told, setTold] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    if (!told) return;
+    const timer = window.setTimeout(() => setTold(null), UNDO_TIME);
+    return () => window.clearTimeout(timer);
+  }, [told]);
 
   if (!pages) return null;
+
+  // Undone or done again: the page it changed comes into view, with the pad it changed
+  const cameBack = (next: CustomPage[]) => {
+    const was = (id: string) => pages.find((page) => page.id === id);
+    const page = next.find((one) => !same(one, was(one.id)));
+    if (!page) {
+      setSelected(null);
+      return;
+    }
+    const before = was(page.id);
+    const pad = page.pads.findIndex((one, i) => !same(one, before?.pads[i]));
+    setCurrent(page.id);
+    setSelected(before && pad >= 0 && page.pads[pad] ? pad : null);
+  };
+  const undoable = history(
+    pages,
+    (next, back) => {
+      saved.current = next;
+      savePages(next);
+      setTold(null);
+      if (back) cameBack(next);
+    },
+    String(changedElsewhere)
+  );
+  const save = undoable.change;
+  undoKeys.current = undoable;
+  const toast = told && (
+    <div className="toast" role="status">
+      {told.text}
+      <button type="button" onClick={undoable.undo}>
+        {texts.undoNow}
+      </button>
+    </div>
+  );
 
   const add = (page: CustomPage) => {
     save([...pages, page]);
@@ -235,6 +297,7 @@ export function PagesPage(props: PagesProps) {
       <>
         <EmptyPages onBlank={() => add(emptyPage(texts.pageNumber(1)))} onFromSoundboard={() => setStartingFrom(true)} />
         {chooser}
+        {toast}
       </>
     );
   }
@@ -274,8 +337,17 @@ export function PagesPage(props: PagesProps) {
 
   const clear = (pad: number) => {
     setPad(pad, null);
+    setTold({ text: texts.padCleared(pad + 1) });
     // Closing up, the pads after it move back one
     setSelected((shown) => (shown === pad ? null : page.compact && shown !== null && shown > pad ? shown - 1 : shown));
+  };
+
+  // A new macro for the pad, saved before the Macros editor opens on it
+  const makeMacro = (pad: number) => {
+    if (!macros) return;
+    const made = emptyMacro(texts.macroNumber(macros.length + 1));
+    saveMacros([...macros, made]);
+    flushMacros().then(() => onMakeMacro({ macro: made.id, page: page.id, pad }));
   };
 
   // Two pads change places; on a page without gaps the pad goes in there instead, the others making room
@@ -327,6 +399,7 @@ export function PagesPage(props: PagesProps) {
           }}
           onDelete={() => {
             save(pages.filter((_, i) => i !== index));
+            setTold({ text: texts.pageDeleted(page.name) });
             setCurrent(pages[Math.max(0, index - 1)].id);
             setSelected(null);
           }}
@@ -390,14 +463,28 @@ export function PagesPage(props: PagesProps) {
           shownPages={shownPages}
           lookup={lookup}
           macros={macros ?? []}
-          onOpenMacros={onOpenMacros}
+          preview={props.preview}
+          onMakeMacro={() => makeMacro(picking.pad)}
           onPlace={place}
           onClose={() => setPicking(null)}
         />
       )}
       {chooser}
+      {toast}
     </>
   );
+}
+
+function same(one: unknown, other: unknown): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
+/**
+ * Which pages there are and what their pads hold: a change from elsewhere alters it, while this window's own save, coming
+ * back, does not
+ */
+function padsOf(pages: CustomPage[]): string {
+  return JSON.stringify(pages.map((page) => [page.id, page.pads.map((pad) => pad && keyOf(pad))]));
 }
 
 /**
@@ -895,6 +982,7 @@ function Inspector({
         <p className="title">{shown.name}</p>
         <p className="muted">{shown.sub}</p>
       </div>
+      {shown.unfinished && <p className="note inspector-note">{shown.unfinished}</p>}
       <label className="field">
         {texts.nameOnDisplay}
         <input

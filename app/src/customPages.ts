@@ -189,6 +189,13 @@ export function padsFrom(pads: (CustomPad | null)[], start: number): number[] {
   return [start, ...indices.filter((i) => i > start && free(i)), ...indices.filter((i) => i < start && free(i))];
 }
 
+/** The page with `pad` put on one of its pads, and where it went: a page without gaps takes it on its first free pad */
+export function placedOn(page: CustomPage, at: number, pad: CustomPad): { page: CustomPage; at: number } {
+  const placed = page.pads.map((old, i) => (i === at ? pad : old));
+  const pads = page.compact ? closedUp(placed) : placed;
+  return { page: { ...page, pads }, at: pads.indexOf(pad) };
+}
+
 export function emptyPage(name: string): CustomPage {
   return { id: newId(), name, pads: Array(PAD_COUNT).fill(null) };
 }
@@ -204,10 +211,9 @@ export function shortened(text: string, max: number): string {
 
 const PAGES_STORE = { event: "custom-pages", read: "custom_pages", write: "set_custom_pages", argument: "pages" };
 
-/** The user's pages, saved a moment after the last change, and why the last save failed, if it did */
-export function useCustomPages(): [CustomPage[] | null, (pages: CustomPage[]) => void, string | null] {
-  const [pages, save, error] = useSaved<CustomPage>(PAGES_STORE);
-  return [pages, save, error];
+/** The user's pages, saved a moment after the last change, why the last save failed, if it did, and a way to save at once */
+export function useCustomPages(): [CustomPage[] | null, (pages: CustomPage[]) => void, string | null, () => Promise<void>] {
+  return useSaved<CustomPage>(PAGES_STORE);
 }
 
 export function useLibrary(): Library | null {

@@ -15,6 +15,7 @@ import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
 import { SoundsPage, type SoundsTab } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
+import type { MacroForPad } from "./macros";
 import { useReplayState } from "./ownSounds";
 import { VirtualKnob } from "./VirtualKnob";
 import { saveSettings, useSettings } from "./settings";
@@ -46,8 +47,10 @@ export default function App() {
   const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
   // The style meter just found: a toast leads to it for a while
   const [styleFound, setStyleFound] = useState(false);
-  // A page of the user's own to open in the Pages editor, from the Soundboard page
-  const [editing, setEditing] = useState<string | null>(null);
+  // A page of the user's own to open in the Pages editor, from the Soundboard page, and a pad of it to select
+  const [editing, setEditing] = useState<{ page: string; pad: number | null } | null>(null);
+  // A macro being made for a pad, from the pad picker: the Macros editor offers to put it there
+  const [macroFor, setMacroFor] = useState<MacroForPad | null>(null);
   // Until opened or closed here, the tour shows while not seen yet: at the first start, in the first frame
   const [tour, setTour] = useState<boolean | null>(null);
   // Where to find the tour again, once it is skipped
@@ -175,6 +178,7 @@ export default function App() {
   const macroGuideShown = shown === "macros" && !tourShown && (macroGuide ?? !settings.macroGuideSeen);
   const open = (next: PageId) => {
     setEditing(null);
+    setMacroFor(null);
     setPage(next);
   };
   const sidebarLines = connections(texts, status);
@@ -216,7 +220,7 @@ export default function App() {
               view={view}
               onMakePage={() => open("pages")}
               onEditPage={(id) => {
-                setEditing(id);
+                setEditing({ page: id, pad: null });
                 setPage("pages");
               }}
             />
@@ -227,12 +231,16 @@ export default function App() {
           {shown === "pages" && (
             <PagesPage
               view={view ?? null}
-              open={editing ?? boardOwnPage}
+              open={editing?.page ?? boardOwnPage}
+              openPad={editing?.pad ?? null}
               shownPages={settings.shownPages}
               pressAgainByMode={settings.pressAgainByMode}
               singleStop={status.singleSoundStop}
               preview={{ playing: status.previewing, possible: status.voicemod.state === "connected" }}
-              onOpenMacros={() => open("macros")}
+              onMakeMacro={(made) => {
+                open("macros");
+                setMacroFor(made);
+              }}
             />
           )}
           {shown === "macros" && (
@@ -240,6 +248,12 @@ export default function App() {
               status={status}
               shownPages={settings.shownPages}
               guide={macroGuideShown}
+              forPad={macroFor}
+              onPlaced={(page, pad) => {
+                open("pages");
+                setEditing({ page, pad });
+              }}
+              onForget={() => setMacroFor(null)}
               onGuideClose={() => {
                 setMacroGuide(false);
                 if (!settings.macroGuideSeen) saveSettings({ ...settings, macroGuideSeen: true });
