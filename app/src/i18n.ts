@@ -1222,6 +1222,7 @@ const ENGLISH = {
         title: (count: number) =>
           count === 0 ? "Nothing imported" : count === 1 ? "1 sound imported" : `${count} sounds imported`,
         text: "They're in your sounds, trimmed to where they're heard.",
+        packNext: "Then the pack opens, to import its sounds.",
         failed: "These files weren't imported:",
         cutShort: (names: string) => `Only the first 5 minutes were kept of ${names}.`,
         close: "OK",
@@ -2750,6 +2751,7 @@ const ITALIAN: Texts = {
         title: (count) =>
           count === 0 ? "Niente di importato" : count === 1 ? "1 suono importato" : `${count} suoni importati`,
         text: "Sono tra i tuoi suoni, ritagliati dove si sentono.",
+        packNext: "Poi si apre il pacchetto, per importarne i suoni.",
         failed: "Questi file non sono stati importati:",
         cutShort: (names) => `Di ${names} sono stati tenuti solo i primi 5 minuti.`,
         close: "OK",

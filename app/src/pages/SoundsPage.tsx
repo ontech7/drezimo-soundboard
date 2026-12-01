@@ -746,11 +746,12 @@ function made(created: number, texts: Texts["sounds"]): string {
 /** Which of several files were imported, which not and why */
 function ImportReportDialog({ report, onClose }: { report: ImportReport; onClose: () => void }) {
   const texts = useTexts().sounds.importer.report;
+  const subtitle = [report.added > 0 && texts.text, report.pack && texts.packNext].filter(Boolean).join(" ");
   return (
     <Dialog
       label={texts.title(report.added)}
       title={texts.title(report.added)}
-      subtitle={report.added > 0 ? texts.text : undefined}
+      subtitle={subtitle || undefined}
       className="compact pack-dialog"
       onClose={onClose}
     >
