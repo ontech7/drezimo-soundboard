@@ -37,7 +37,7 @@ import { PadPicture } from "../PadPicture";
 import { type KindMode, type Outcomes, type PlaybackMode, typeChoice, usePressOutcomes } from "../pressAgain";
 import { PressAgainField } from "../PressAgainControls";
 import { TaskFields } from "../TaskFields";
-import { TASK_COLOURS, type TaskKind } from "../tasks";
+import { stillMissing, TASK_COLOURS, type TaskKind } from "../tasks";
 import { matches, SearchSelect } from "../SearchSelect";
 import type { PressAgainByMode, ShownPages } from "../settings";
 import { Dialog, keyOf, Picker, type PickerStart } from "./PadPicker";
@@ -60,6 +60,8 @@ interface Look {
   colour: Rgb;
   locked: boolean;
   missing: boolean;
+  /** What an action with options not filled in yet still needs */
+  unfinished?: string | null;
 }
 
 export interface Lookup {
@@ -146,6 +148,7 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
       // A random sound from a page deleted since
       const pool = pad.task.does === "randomSound" ? pad.task.from : null;
       const gone = pool?.kind === "page" && !lookup.targets.some((page) => page.id === pool.id);
+      const unfinished = stillMissing(pad.task, texts);
       return {
         own,
         name: shown(own),
@@ -156,7 +159,8 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
         task: pad.task.does,
         colour: pad.colour ?? TASK_COLOURS[pad.task.does],
         locked: false,
-        missing: gone,
+        missing: gone || unfinished !== null,
+        unfinished,
       };
     }
     case "action": {
@@ -967,6 +971,7 @@ function Inspector({
         <p className="title">{shown.name}</p>
         <p className="muted">{shown.sub}</p>
       </div>
+      {shown.unfinished && <p className="note inspector-note">{shown.unfinished}</p>}
       <label className="field">
         {texts.nameOnDisplay}
         <input

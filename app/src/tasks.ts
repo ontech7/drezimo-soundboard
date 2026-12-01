@@ -234,3 +234,20 @@ export function taskSummary(task: Task, texts: Texts, library: Library | null): 
       return words.spins[task.spin];
   }
 }
+
+/** What a task not filled in yet still needs, in a line: until then a press does nothing */
+export function stillMissing(task: Task, texts: Texts): string | null {
+  const words = texts.task.unfinished;
+  switch (task.does) {
+    case "shortcut":
+      return task.keys.length ? null : words.shortcut;
+    case "open":
+      return task.target.trim() ? null : words.open;
+    case "type":
+      return task.text ? null : words.type;
+    case "randomSound":
+      return task.from.kind === "sounds" && task.from.sounds.length === 0 ? words.randomSound : null;
+    case "roulette":
+      return null;
+  }
+}

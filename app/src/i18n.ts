@@ -1053,6 +1053,12 @@ const ENGLISH = {
     spin: "Spin",
     spins: { short: "Short · 2 s", medium: "Medium · 3.5 s", long: "Long · 6 s" },
     spinHint: "Pressed again while it runs, it stops at once and plays.",
+    unfinished: {
+      shortcut: "No keys yet: record the shortcut it presses.",
+      open: "Nothing to open yet: choose a program or write a link.",
+      type: "No text yet: write the message it types.",
+      randomSound: "No sounds yet: add the ones it picks from.",
+    },
   },
   macroGuideOpen: "How it works",
   macroGuide: {
@@ -2523,6 +2529,12 @@ const ITALIAN: Texts = {
     spin: "Durata del giro",
     spins: { short: "Breve · 2 s", medium: "Media · 3,5 s", long: "Lunga · 6 s" },
     spinHint: "Premuta di nuovo mentre gira, si ferma subito e suona.",
+    unfinished: {
+      shortcut: "Ancora nessun tasto: registra la scorciatoia da premere.",
+      open: "Ancora niente da aprire: scegli un programma o scrivi un link.",
+      type: "Ancora nessun testo: scrivi il messaggio da digitare.",
+      randomSound: "Ancora nessun suono: aggiungi quelli da cui pescare.",
+    },
   },
   macroGuideOpen: "Come funziona",
   macroGuide: {

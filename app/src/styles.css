@@ -1873,6 +1873,14 @@ button:disabled {
   font-size: 12px;
 }
 
+/* What an action pad still needs, above its options */
+.inspector-note {
+  flex-basis: 100%;
+  order: 9;
+  margin: 0;
+  font-size: 12.5px;
+}
+
 .field {
   display: flex;
   flex: 1;
