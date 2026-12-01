@@ -228,11 +228,12 @@ pub fn start(app: AppHandle) {
     voicemod_log::follow(move |input| {
         let _ = log_inputs.send(Input::Log(input));
     });
-    let pictures_app = app.clone();
+    let events_app = app.clone();
     let voicemod = Voicemod::start(move |event| {
-        let pictures = pictures_app.state::<Pictures>();
+        let pictures = events_app.state::<Pictures>();
         match event {
             VoicemodEvent::Picture { of, file } => pictures.received(of, file),
+            VoicemodEvent::Program(program) => crate::voicemod_program::seen(&events_app, &program),
             event => {
                 if event == VoicemodEvent::Status(VoicemodStatus::Connected) {
                     pictures.reconnected();

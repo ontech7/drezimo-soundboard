@@ -340,8 +340,16 @@ p {
   line-height: 1.5;
 }
 
-.waiting-card .button {
+.waiting-card .button,
+.offline-card .button {
   margin-top: 14px;
+}
+
+/* Under Open Voicemod, when it did not open */
+.open-failed {
+  margin-top: 8px;
+  color: #ff8a8a;
+  font-size: 12.5px;
 }
 
 @keyframes waiting {

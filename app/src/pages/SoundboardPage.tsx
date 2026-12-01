@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type BoardView, goToPage, isLit, ledColor, type PadView, pressKey, pressPad } from "../boardView";
 import { ChevronLeft, ChevronRight, CloseIcon, EditIcon, HearMeIcon, MuteMeIcon, StopIcon, VoiceChangerIcon } from "../icons";
 import { PadPicture } from "../PadPicture";
@@ -134,7 +134,7 @@ function waiting(texts: Texts, status: Status): Waiting {
     case "connecting":
       return { title: texts.connectingVoicemod, text: texts.connectingText, leds: ALL(WAITING), effect: "wave" };
     case "unreachable":
-      return { title: texts.openVoicemod, text: texts.openVoicemodText, leds: ALL(UNAVAILABLE_COLOUR), effect: "blink" };
+      return { title: texts.offlineTitle, text: texts.openVoicemodText, leds: ALL(UNAVAILABLE_COLOUR), effect: "blink" };
     case "keyRejected":
       return { title: texts.keyRejected, text: texts.keyRejectedDetail, leds: ALL(UNAVAILABLE_COLOUR), effect: "blink" };
     case "missingKey":
@@ -146,13 +146,60 @@ function waiting(texts: Texts, status: Status): Waiting {
   }
 }
 
+// Voicemod can take a while to start, and longer on its first start after an update
+const OPENING_FOR = 60_000;
+
+/** Voicemod started from here, once the app knows where it is: "Opening" until it connects */
+function OpenVoicemod() {
+  const texts = useTexts();
+  const [known, setKnown] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    invoke<boolean>("can_open_voicemod")
+      .then(setKnown)
+      .catch((error) => console.error("cannot tell where Voicemod is", error));
+  }, []);
+
+  // The button again if Voicemod never connects
+  useEffect(() => {
+    if (!opening) return;
+    const timer = setTimeout(() => setOpening(false), OPENING_FOR);
+    return () => clearTimeout(timer);
+  }, [opening]);
+
+  if (!known) return null;
+  const open = () => {
+    setOpening(true);
+    setFailed(false);
+    invoke("open_voicemod").catch(() => {
+      setOpening(false);
+      setFailed(true);
+    });
+  };
+  return (
+    <>
+      <button type="button" className="button" disabled={opening} onClick={open}>
+        {opening ? texts.openingVoicemod : texts.openVoicemod}
+      </button>
+      {failed && (
+        <p className="open-failed" role="alert">
+          {texts.openVoicemodFailed}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Voicemod away, with pages of the user's own: what still works */
-function Offline() {
+function Offline({ status }: { status: Status }) {
   const texts = useTexts();
   return (
     <section className="card offline-card">
       <p className="status-title">{texts.offlineTitle}</p>
       <p className="muted">{texts.offlineText}</p>
+      {status.voicemod.state === "unreachable" && <OpenVoicemod />}
     </section>
   );
 }
@@ -172,6 +219,7 @@ function Waiting({ status, onMakePage }: { status: Status; onMakePage: () => voi
             {texts.makePage}
           </button>
         )}
+        {status.voicemod.state === "unreachable" && <OpenVoicemod />}
       </div>
     </section>
   );
@@ -357,7 +405,7 @@ export function SoundboardPage({ status, settings, view, onMakePage, onEditPage 
     <>
       <WhatIsNew />
       {status.mutedPlay && <MutedForMe settings={settings} cause={status.mutedPlay} />}
-      {view && status.voicemod.state !== "connected" && <Offline />}
+      {view && status.voicemod.state !== "connected" && <Offline status={status} />}
       {view ? <Pads view={view} onEditPage={onEditPage} /> : !settling && <Waiting status={status} onMakePage={onMakePage} />}
     </>
   );

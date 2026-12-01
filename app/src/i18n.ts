@@ -50,6 +50,8 @@ const ENGLISH = {
   connectingText: "A moment: the app connects by itself.",
   openVoicemod: "Open Voicemod",
   openVoicemodText: "While Voicemod is closed, Drezimo's keys blink red. Open it and the app connects by itself.",
+  openingVoicemod: "Opening Voicemod…",
+  openVoicemodFailed: "Voicemod could not be opened: open it yourself.",
   offlineTitle: "Voicemod is closed",
   offlineText:
     "On your own pages, the pads that need no Voicemod still work: shortcuts, open, type text, go to a page, the game room and the instant replay. The others blink red until you open it.",
@@ -1516,6 +1518,8 @@ const ITALIAN: Texts = {
   connectingText: "Un attimo: l'app si collega da sola.",
   openVoicemod: "Apri Voicemod",
   openVoicemodText: "Finché Voicemod è chiuso, i tasti di Drezimo lampeggiano di rosso. Aprilo e l'app si collega da sola.",
+  openingVoicemod: "Apertura di Voicemod…",
+  openVoicemodFailed: "Impossibile aprire Voicemod: aprilo tu.",
   offlineTitle: "Voicemod è chiuso",
   offlineText:
     "Sulle tue pagine i pad che non hanno bisogno di Voicemod funzionano lo stesso: scorciatoie, apri, scrivi testo, vai a una pagina, la sala giochi e il replay istantaneo. Gli altri lampeggiano di rosso finché non lo apri.",
