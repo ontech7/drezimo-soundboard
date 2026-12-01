@@ -30,7 +30,7 @@ export interface PickerStart {
   replace: boolean;
 }
 
-function keyOf(pad: CustomPad): string {
+export function keyOf(pad: CustomPad): string {
   if (pad.kind === "action") return `action:${pad.action}`;
   if (pad.kind === "task") return `task:${pad.task.does}`;
   return `${pad.kind}:${pad.id}`;

@@ -30,6 +30,7 @@ import { CheckIcon, DotsIcon, PlayIcon, PlusIcon, PressAgainIcon, SearchIcon, St
 import { useDismiss } from "../dismiss";
 import { Slider } from "../controls";
 import { ColourPicker, RenameField } from "../editing";
+import { useHistory, useUndoKeys } from "../history";
 import { type Macro, useMacros } from "../macros";
 import { MiniBoard } from "../MiniBoard";
 import { PadPicture } from "../PadPicture";
@@ -39,10 +40,12 @@ import { TaskFields } from "../TaskFields";
 import { TASK_COLOURS, type TaskKind } from "../tasks";
 import { matches, SearchSelect } from "../SearchSelect";
 import type { PressAgainByMode, ShownPages } from "../settings";
-import { Dialog, Picker, type PickerStart } from "./PadPicker";
+import { Dialog, keyOf, Picker, type PickerStart } from "./PadPicker";
 
 const MAX_PAGE_NAME = 24;
 const MAX_LABEL = 20;
+/** Long enough to take a pad cleared by mistake back */
+const UNDO_TIME = 6000;
 /** How a pad shows in the editor */
 interface Look {
   name: string;
@@ -197,7 +200,7 @@ interface Preview {
 export function PagesPage(props: PagesProps) {
   const { view, open, shownPages, pressAgainByMode, singleStop, onOpenMacros } = props;
   const texts = useTexts();
-  const [pages, save, saveError] = useCustomPages();
+  const [pages, savePages, saveError] = useCustomPages();
   const library = useLibrary();
   const outcomes = usePressOutcomes(singleStop);
   const [current, setCurrent] = useState(open);
@@ -210,8 +213,61 @@ export function PagesPage(props: PagesProps) {
   const lookup = useLookup(library, pages ?? [], macros ?? [], shownPages, texts);
   const shownId = pages?.find((page) => page.id === current)?.id ?? pages?.[0]?.id ?? null;
   useBoardFollows(view, shownId);
+  // The pages before and after each change, for undo and redo
+  const history = useHistory<CustomPage[]>();
+  const undoKeys = useUndoKeys();
+  // Changed elsewhere since last saved here, as by a sound recorded from Drezimo, the pages start a new history: undo
+  // would take that change back too
+  const saved = useRef<CustomPage[] | null>(null);
+  const [changedElsewhere, setChangedElsewhere] = useState(0);
+  useEffect(() => {
+    if (!pages || !saved.current || pages === saved.current) return;
+    if (padsOf(pages) !== padsOf(saved.current)) setChangedElsewhere((count) => count + 1);
+    saved.current = pages;
+  }, [pages]);
+  // A pad cleared or a page deleted, for a moment: the toast takes it back
+  const [told, setTold] = useState<{ text: string } | null>(null);
+  useEffect(() => {
+    if (!told) return;
+    const timer = window.setTimeout(() => setTold(null), UNDO_TIME);
+    return () => window.clearTimeout(timer);
+  }, [told]);
 
   if (!pages) return null;
+
+  // Undone or done again: the page it changed comes into view, with the pad it changed
+  const cameBack = (next: CustomPage[]) => {
+    const was = (id: string) => pages.find((page) => page.id === id);
+    const page = next.find((one) => !same(one, was(one.id)));
+    if (!page) {
+      setSelected(null);
+      return;
+    }
+    const before = was(page.id);
+    const pad = page.pads.findIndex((one, i) => !same(one, before?.pads[i]));
+    setCurrent(page.id);
+    setSelected(before && pad >= 0 && page.pads[pad] ? pad : null);
+  };
+  const undoable = history(
+    pages,
+    (next, back) => {
+      saved.current = next;
+      savePages(next);
+      setTold(null);
+      if (back) cameBack(next);
+    },
+    String(changedElsewhere)
+  );
+  const save = undoable.change;
+  undoKeys.current = undoable;
+  const toast = told && (
+    <div className="toast" role="status">
+      {told.text}
+      <button type="button" onClick={undoable.undo}>
+        {texts.undoNow}
+      </button>
+    </div>
+  );
 
   const add = (page: CustomPage) => {
     save([...pages, page]);
@@ -235,6 +291,7 @@ export function PagesPage(props: PagesProps) {
       <>
         <EmptyPages onBlank={() => add(emptyPage(texts.pageNumber(1)))} onFromSoundboard={() => setStartingFrom(true)} />
         {chooser}
+        {toast}
       </>
     );
   }
@@ -274,6 +331,7 @@ export function PagesPage(props: PagesProps) {
 
   const clear = (pad: number) => {
     setPad(pad, null);
+    setTold({ text: texts.padCleared(pad + 1) });
     // Closing up, the pads after it move back one
     setSelected((shown) => (shown === pad ? null : page.compact && shown !== null && shown > pad ? shown - 1 : shown));
   };
@@ -327,6 +385,7 @@ export function PagesPage(props: PagesProps) {
           }}
           onDelete={() => {
             save(pages.filter((_, i) => i !== index));
+            setTold({ text: texts.pageDeleted(page.name) });
             setCurrent(pages[Math.max(0, index - 1)].id);
             setSelected(null);
           }}
@@ -396,8 +455,21 @@ export function PagesPage(props: PagesProps) {
         />
       )}
       {chooser}
+      {toast}
     </>
   );
+}
+
+function same(one: unknown, other: unknown): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
+/**
+ * Which pages there are and what their pads hold: a change from elsewhere alters it, while this window's own save, coming
+ * back, does not
+ */
+function padsOf(pages: CustomPage[]): string {
+  return JSON.stringify(pages.map((page) => [page.id, page.pads.map((pad) => pad && keyOf(pad))]));
 }
 
 /**

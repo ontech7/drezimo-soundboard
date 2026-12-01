@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Segmented, Toggle } from "../controls";
 import {
   ACTION_COLOURS,
@@ -21,6 +21,7 @@ import {
 } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { ColourPicker, RenameField } from "../editing";
+import { useHistory, useUndoKeys } from "../history";
 import { type Texts, useTexts } from "../i18n";
 import {
   BackgroundIcon,
@@ -79,15 +80,6 @@ import type { Status } from "../status";
 import { Dialog } from "./PadPicker";
 
 const MAX_NAME = 24;
-/** The changes a macro can go back through */
-const MAX_UNDO = 50;
-
-interface History {
-  /** The macro they belong to */
-  id: string;
-  past: Tracks[];
-  future: Tracks[];
-}
 const WAIT_COLOUR: Rgb = [161, 161, 170];
 
 const SWITCH_ICONS: Record<Switch, ReactNode> = {
@@ -193,7 +185,7 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   // One clip or action, or several with Shift+click
   const [selection, setSelection] = useState<Item[]>([]);
   // The macro's time lines before and after its changes, for undo and redo, until another macro is shown
-  const [history, setHistory] = useState<History>({ id: "", past: [], future: [] });
+  const history = useHistory<Tracks>();
   // Where a sound or an action added next goes, in milliseconds
   const [cursor, setCursor] = useState(0);
   // The clip whose sound is being chosen, or "new" for a sound to add
@@ -201,22 +193,8 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   // The track a sound added from the right-click menu goes on, if free there
   const [newTrack, setNewTrack] = useState<number | null>(null);
   const targets = useMemo(() => pageTargets(pages ?? [], library, shownPages, texts), [pages, library, shownPages, texts]);
-  // Undo and redo from anywhere on the page, but in a text field, which has its own
-  const undoKeys = useRef<{ undo: () => void; redo: () => void } | null>(null);
-  useEffect(() => {
-    const keys = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      if (!(event.ctrlKey || event.metaKey) || (key !== "z" && key !== "y")) return;
-      if ((event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]")) return;
-      // The guide's time line has its own, and the macro under it is out of sight
-      if (document.querySelector("dialog[open]")) return;
-      event.preventDefault();
-      if (key === "y" || event.shiftKey) undoKeys.current?.redo();
-      else undoKeys.current?.undo();
-    };
-    window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
-  }, []);
+  // Not while the guide is open: its time line has its own, and the macro under it is out of sight
+  const undoKeys = useUndoKeys();
 
   // The time line draws each sound as long as it is
   useEffect(() => readSoundLengths(), []);
@@ -273,34 +251,17 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   const item = macros[index];
   const saveMacro = (next: Macro) => save(macros.map((other, i) => (i === index ? next : other)));
   const timeline = timelineOf(item, library);
-  const kept = history.id === item.id ? history : { id: item.id, past: [], future: [] };
-  // Once edited, a macro from before the time line keeps only its time line
-  const store = (next: Tracks) => saveMacro({ ...item, steps: [], timeline: next });
-  const setTimeline = (next: Tracks) => {
-    // A change that changes nothing, as an arrow at the start, is no step to undo
-    if (JSON.stringify(next) === JSON.stringify(timeline)) return;
-    setHistory({ id: item.id, past: [...kept.past, timeline].slice(-MAX_UNDO), future: [] });
-    store(next);
-  };
-  const undoable = {
-    canUndo: kept.past.length > 0,
-    canRedo: kept.future.length > 0,
-    undo: () => {
-      const previous = kept.past[kept.past.length - 1];
-      if (!previous) return;
-      setHistory({ id: item.id, past: kept.past.slice(0, -1), future: [timeline, ...kept.future] });
-      store(previous);
-      // The indices may now point at other items
-      setSelection([]);
+  const undoable = history(
+    timeline,
+    (next, back) => {
+      // Once edited, a macro from before the time line keeps only its time line
+      saveMacro({ ...item, steps: [], timeline: next });
+      // Undone or done again, the indices may point at other items
+      if (back) setSelection([]);
     },
-    redo: () => {
-      const following = kept.future[0];
-      if (!following) return;
-      setHistory({ id: item.id, past: [...kept.past, timeline], future: kept.future.slice(1) });
-      store(following);
-      setSelection([]);
-    },
-  };
+    item.id
+  );
+  const setTimeline = undoable.change;
   undoKeys.current = undoable;
   const running = status.runningMacro?.id === item.id ? status.runningMacro : null;
   const playable = status.voicemod.state === "connected" && timeline.clips.length + timeline.actions.length > 0;
