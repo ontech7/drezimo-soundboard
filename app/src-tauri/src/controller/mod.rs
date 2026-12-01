@@ -309,8 +309,8 @@ pub struct Controller {
     /// Empty pads of the user's own pages record while held
     record_on_pads: bool,
     pad_hold: Option<pad_recording::PadHold>,
-    /// The pad whose recording is being saved, on its page
-    pad_saving: Option<(String, u8)>,
+    /// The pads whose recordings are being saved, on their pages: one let go while another still uploads
+    pad_saving: Vec<(String, u8)>,
     /// What the PC screen tells for a moment, as a replay saved, and until when
     notice: Option<(Notice, Instant)>,
     /// When `update` has something to do without any input
@@ -394,7 +394,7 @@ impl Default for Controller {
             replay_on: false,
             record_on_pads: false,
             pad_hold: None,
-            pad_saving: None,
+            pad_saving: Vec::new(),
             notice: None,
             next_update: None,
             outputs: Vec::new(),

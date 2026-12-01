@@ -3922,7 +3922,7 @@ fn a_tap_on_an_empty_pad_records_nothing() {
     );
     let released = press(&mut controller, 5, false, now + Duration::from_millis(300));
     assert_eq!(pad_recordings(&released), [&PadRecording::Cancel]);
-    assert!(controller.pad_saving.is_none());
+    assert!(controller.pad_saving.is_empty());
 }
 
 #[test]
@@ -3954,13 +3954,59 @@ fn holding_an_empty_pad_records_and_letting_go_saves_it_there() {
         page: "mine".into(),
         pad: 5,
     };
-    assert_eq!(pad_recordings(&released), [&PadRecording::Finish { place }]);
+    assert_eq!(
+        pad_recordings(&released),
+        [&PadRecording::Finish { place: place.clone() }]
+    );
     assert_eq!(controller.pad_led(5, recording).color, AMBER, "while it is saved");
 
     let placed = crate::own_sounds::pad::PadOutcome::Placed { seconds: 3.2, pad: 5 };
-    controller.pad_recorded(&placed, recording);
+    controller.pad_recorded(&place, &placed, recording);
     controller.update(recording);
     assert_eq!(home_name(&controller, recording), "On pad 6 · 3.2s");
+}
+
+#[test]
+fn each_pad_still_saving_stays_amber_until_its_own_outcome() {
+    use crate::own_sounds::pad::{PadOutcome, Place};
+    let place = |pad| Place {
+        page: "mine".into(),
+        pad,
+    };
+    for first_back in [5, 6] {
+        let (mut controller, now) = on_own_page_with_room();
+        let later = now + Duration::from_secs(2);
+        press(&mut controller, 5, true, now);
+        press(&mut controller, 5, false, later);
+        press(&mut controller, 6, true, later);
+        let saving = later + Duration::from_secs(2);
+        press(&mut controller, 6, false, saving);
+        assert_eq!(home_name(&controller, saving), "Saving…");
+        let amber = |controller: &Controller, pad| controller.pad_led(pad, saving).color == AMBER;
+        assert!(
+            amber(&controller, 5) && amber(&controller, 6),
+            "both while they are saved"
+        );
+
+        let second_back = if first_back == 5 { 6 } else { 5 };
+        let placed = PadOutcome::Placed {
+            seconds: 2.5,
+            pad: first_back,
+        };
+        controller.pad_recorded(&place(first_back), &placed, saving);
+        controller.update(saving);
+        assert!(!amber(&controller, first_back));
+        assert!(amber(&controller, second_back), "the other is still being saved");
+        assert_eq!(
+            home_name(&controller, saving),
+            format!("On pad {} · 2.5s", first_back + 1)
+        );
+
+        controller.pad_recorded(&place(second_back), &PadOutcome::Silent, saving);
+        controller.update(saving);
+        assert!(!amber(&controller, second_back));
+        assert_eq!(home_name(&controller, saving), ENGLISH.pad_recording.silent);
+    }
 }
 
 #[test]
