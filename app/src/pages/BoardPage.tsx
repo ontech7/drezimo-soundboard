@@ -23,6 +23,7 @@ interface Props {
   tab: BoardTab;
   onTab: (tab: BoardTab) => void;
   onOpenPages: () => void;
+  onOpenRecording: () => void;
 }
 
 export function BoardPage(props: Props) {
@@ -31,7 +32,12 @@ export function BoardPage(props: Props) {
   return (
     <Tabs label={texts.nav.board} tabs={TABS} names={texts.boardTabs} tab={tab} onTab={onTab}>
       {tab === "pad" && (
-        <PadTab settings={props.settings} singleStop={props.status.singleSoundStop} onOpenPages={props.onOpenPages} />
+        <PadTab
+          settings={props.settings}
+          singleStop={props.status.singleSoundStop}
+          onOpenPages={props.onOpenPages}
+          onOpenRecording={props.onOpenRecording}
+        />
       )}
       {tab === "knob" && <KnobTab settings={props.settings} status={props.status} />}
       {tab === "wheel" && <WheelTab settings={props.settings} status={props.status} onOpenKnob={() => onTab("knob")} />}

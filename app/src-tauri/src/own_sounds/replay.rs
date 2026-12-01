@@ -3,6 +3,7 @@
 //! reaches the disk until then.
 
 use super::audio::Frame;
+use super::quick::QuickRecording;
 use super::recorder::{self, Hears, Kind};
 use cpal::traits::HostTrait;
 use cpal::{FromSample, Sample};
@@ -24,34 +25,11 @@ const WATCH_EVERY: Duration = Duration::from_secs(3);
 /// A source refused, as a microphone the system keeps from the app, is tried again this often
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ReplaySources {
-    #[default]
-    Computer,
-    Microphone,
-    Both,
-}
-
-impl ReplaySources {
-    pub(super) fn kinds(self) -> Vec<Kind> {
-        match self {
-            ReplaySources::Computer => vec![Kind::Computer],
-            ReplaySources::Microphone => vec![Kind::Microphone],
-            ReplaySources::Both => vec![Kind::Microphone, Kind::Computer],
-        }
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ReplaySettings {
     pub enabled: bool,
     pub seconds: u16,
-    pub sources: ReplaySources,
-    /// The devices picked, None for the system's
-    pub microphone: Option<String>,
-    pub output: Option<String>,
     /// Straight to Voicemod once saved, rather than kept in the app to cut first
     pub send: bool,
     pub shortcut: Shortcut,
@@ -62,9 +40,6 @@ impl Default for ReplaySettings {
         Self {
             enabled: false,
             seconds: DEFAULT_LENGTH,
-            sources: ReplaySources::default(),
-            microphone: None,
-            output: None,
             send: false,
             shortcut: Shortcut::default(),
         }
@@ -82,12 +57,10 @@ impl ReplaySettings {
         self
     }
 
-    fn wanted(&self) -> Option<Wanted> {
+    fn wanted(&self, quick: &QuickRecording) -> Option<Wanted> {
         self.enabled.then(|| Wanted {
             seconds: self.seconds,
-            sources: self.sources,
-            microphone: self.microphone.clone(),
-            output: self.output.clone(),
+            quick: quick.clone(),
         })
     }
 }
@@ -114,9 +87,7 @@ impl Default for Shortcut {
 #[derive(Clone, Debug, PartialEq)]
 struct Wanted {
     seconds: u16,
-    sources: ReplaySources,
-    microphone: Option<String>,
-    output: Option<String>,
+    quick: QuickRecording,
 }
 
 /// One source's last seconds
@@ -338,8 +309,8 @@ pub struct Replay {
 
 impl Replay {
     /// Starts, changes or stops the replay as the settings say
-    pub fn apply(&self, app: &AppHandle, settings: &ReplaySettings) {
-        let wanted = settings.wanted();
+    pub fn apply(&self, app: &AppHandle, settings: &ReplaySettings, quick: &QuickRecording) {
+        let wanted = settings.wanted(quick);
         let current = self
             .running
             .lock()
@@ -458,6 +429,7 @@ fn start(wanted: &Wanted) -> Running {
     Running {
         wanted: wanted.clone(),
         sources: wanted
+            .quick
             .sources
             .kinds()
             .into_iter()
@@ -467,10 +439,7 @@ fn start(wanted: &Wanted) -> Running {
 }
 
 fn open(wanted: &Wanted, kind: Kind, now: Instant) -> Source {
-    let picked = match kind {
-        Kind::Microphone => wanted.microphone.as_deref(),
-        Kind::Computer => wanted.output.as_deref(),
-    };
+    let picked = wanted.quick.device(kind);
     let host = cpal::default_host();
     let started = recorder::open(&host, kind, picked).and_then(|(device, config)| {
         let ring = Arc::new(Ring::new(

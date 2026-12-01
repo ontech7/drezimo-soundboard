@@ -4,10 +4,10 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { Segmented, Toggle } from "../controls";
 import { useTexts } from "../i18n";
 import { ReplayIcon } from "../icons";
-import { SearchSelect } from "../SearchSelect";
 import { type Devices, drawPeaks, keyCaps, replayMemory, useReplayState } from "../ownSounds";
-import { REPLAY_LENGTHS, type ReplaySettings, type ReplaySources, type SettingsView, saveSettings } from "../settings";
+import { REPLAY_LENGTHS, type ReplaySettings, type SettingsView, saveSettings } from "../settings";
 import { Dialog } from "./PadPicker";
+import { recordedSources } from "./QuickRecording";
 
 const MAC = navigator.userAgent.includes("Mac");
 const LIVE_BARS = 90;
@@ -20,23 +20,17 @@ function emphasised(sentence: string): ReactNode[] {
   return sentence.split(/\{([^}]+)\}/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 }
 
-/** The Sounds page's card: the instant replay's switch, what it keeps, how to save it */
-export function ReplayCard({ settings, onOpenBoard }: { settings: SettingsView; onOpenBoard: () => void }) {
+/** The Quick recording tab's card: the instant replay's switch, how far back it keeps, how to save it */
+export function ReplayCard(props: { settings: SettingsView; devices: Devices | null; onOpenBoard: () => void }) {
+  const { settings, onOpenBoard } = props;
   const all = useTexts();
   const texts = all.sounds.replay;
   const replay = settings.replay;
   const state = useReplayState();
-  const [devices, setDevices] = useState<Devices | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [taken, setTaken] = useState(false);
 
   const change = (next: Partial<ReplaySettings>) => saveSettings({ ...settings, replay: { ...replay, ...next } });
-
-  useEffect(() => {
-    invoke<Devices>("recording_devices")
-      .then(setDevices)
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     const unlisten = listen<{ taken: boolean }>("shortcut", (event) => setTaken(event.payload.taken));
@@ -48,10 +42,8 @@ export function ReplayCard({ settings, onOpenBoard }: { settings: SettingsView; 
     };
   }, []);
 
-  const kinds = replay.sources === "both" ? (["microphone", "computer"] as const) : ([replay.sources] as const);
-  const computerAudio = devices?.computerAudio ?? true;
   const failed = state?.failed ?? [];
-  const megabytes = replayMemory(replay.seconds, replay.sources) / 1_000_000;
+  const megabytes = replayMemory(replay.seconds, recordedSources(settings.quickRecording, props.devices)) / 1_000_000;
 
   return (
     <section className="card replay-card">
@@ -95,40 +87,6 @@ export function ReplayCard({ settings, onOpenBoard }: { settings: SettingsView; 
                 onChange={(seconds) => change({ seconds })}
               />
               <p className="muted replay-note">{texts.memory(megabytes)}</p>
-            </div>
-            <div>
-              <p className="replay-label">{texts.keeps}</p>
-              <Segmented<ReplaySources>
-                label={texts.keeps}
-                options={(["computer", "microphone", "both"] as const)
-                  .filter((sources) => computerAudio || sources === "microphone")
-                  .map((sources) => ({ value: sources, label: texts.sources[sources] }))}
-                value={replay.sources}
-                onChange={(sources) => change({ sources })}
-              />
-              <div className="replay-devices">
-                {kinds.map((kind) => {
-                  const list = (kind === "microphone" ? devices?.microphones : devices?.outputs) ?? [];
-                  const chosen = kind === "microphone" ? replay.microphone : replay.output;
-                  const suggested = list.find((device) => device.suggested)?.id ?? "";
-                  return (
-                    <SearchSelect
-                      key={kind}
-                      label={all.sounds.recorder[kind]}
-                      options={list.map((device) => ({
-                        value: device.id,
-                        label: device.default ? all.sounds.recorder.systemDefault(device.name) : device.name,
-                      }))}
-                      value={chosen ?? suggested}
-                      onChange={(picked) => {
-                        // The suggested one stays the system's choice, so it follows a change of the default
-                        const device = picked === suggested ? null : picked;
-                        change(kind === "microphone" ? { microphone: device } : { output: device });
-                      }}
-                    />
-                  );
-                })}
-              </div>
             </div>
             <div>
               <p className="replay-label">{texts.then}</p>

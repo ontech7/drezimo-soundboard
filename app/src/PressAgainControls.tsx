@@ -1,9 +1,12 @@
+import { invoke } from "@tauri-apps/api/core";
 import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
-import { Row, Section, Segmented, Toggle } from "./controls";
+import { Row, Section, Toggle } from "./controls";
 import { useCustomPages, useLibrary } from "./customPages";
 import { useDismiss } from "./dismiss";
 import { useTexts } from "./i18n";
 import { BoardIcon, CheckIcon, PressAgainIcon } from "./icons";
+import type { Devices } from "./ownSounds";
+import { recordedDevice, recordedKinds, recordedSources } from "./pages/QuickRecording";
 import {
   CHOICES,
   choiceLabel,
@@ -20,7 +23,7 @@ import {
   usePressOutcomes,
 } from "./pressAgain";
 import { SearchSelect } from "./SearchSelect";
-import { type PressAgain, type PressAgainByMode, type ReplaySources, type SettingsView, saveSettings } from "./settings";
+import { type PressAgain, type PressAgainByMode, type SettingsView, saveSettings } from "./settings";
 
 const MARKS: Record<Reach, string> = { chosen: "✓", stopsAll: "!", instead: "→" };
 
@@ -29,17 +32,35 @@ const PadExplainer = lazy(() => import("./explain/Explainer").then((module) => (
 const NAMES_SHOWN = 3;
 
 /** The Drezimo page's choice for each kind of sound, and how many of the user's sounds are of that kind */
-export function PadTab(props: { settings: SettingsView; singleStop: boolean; onOpenPages: () => void }) {
+export function PadTab(props: {
+  settings: SettingsView;
+  singleStop: boolean;
+  onOpenPages: () => void;
+  onOpenRecording: () => void;
+}) {
   const texts = useTexts();
   const library = useLibrary();
   const [pages] = useCustomPages();
   const outcomes = usePressOutcomes(props.singleStop);
   const byMode = props.settings.pressAgainByMode;
   const recording = props.settings.padRecording;
+  const quick = props.settings.quickRecording;
+  const [devices, setDevices] = useState<Devices | null>(null);
+  const sources = recordedSources(quick, devices);
+  const recordedFrom = recordedKinds(sources)
+    .map((kind) => recordedDevice(quick, devices, kind)?.name)
+    .filter(Boolean)
+    .join(", ");
   // Before Voicemod first sends its soundboards there is nothing to count
   const sounds = library?.soundboards.length ? soundNamesByMode(library) : null;
   const ownChoices = (pages ?? []).flatMap((page) => page.pads).filter((pad) => pad?.kind === "sound" && pad.pressAgain).length;
   const [explained, setExplained] = useState<[KindMode, keyof PressAgainByMode] | null>(null);
+
+  useEffect(() => {
+    invoke<Devices>("recording_devices")
+      .then(setDevices)
+      .catch(() => {});
+  }, []);
 
   const choose = (key: keyof PressAgainByMode, choice: PressAgain) =>
     saveSettings({ ...props.settings, pressAgainByMode: { ...byMode, [key]: choice } });
@@ -97,17 +118,14 @@ export function PadTab(props: { settings: SettingsView; singleStop: boolean; onO
             onChange={(enabled) => saveSettings({ ...props.settings, padRecording: { ...recording, enabled } })}
           />
         </Row>
-        <Row label={texts.recordOnPadsWhat} disabled={!recording.enabled}>
-          <Segmented<ReplaySources>
-            label={texts.recordOnPadsWhat}
-            options={(["microphone", "computer", "both"] as const).map((sources) => ({
-              value: sources,
-              label: texts.sounds.replay.sources[sources],
-            }))}
-            value={recording.sources}
-            disabled={!recording.enabled}
-            onChange={(sources) => saveSettings({ ...props.settings, padRecording: { ...recording, sources } })}
-          />
+        <Row
+          label={texts.recordOnPadsWhat}
+          text={[texts.sounds.quick.sources[sources], recordedFrom].filter(Boolean).join(" · ")}
+          disabled={!recording.enabled}
+        >
+          <button type="button" className="button secondary" onClick={props.onOpenRecording}>
+            {texts.recordOnPadsChange}
+          </button>
         </Row>
       </Section>
       {explained && (

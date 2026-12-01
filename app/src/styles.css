@@ -5977,6 +5977,16 @@ button.wheel-label {
   height: 22px;
 }
 
+.replay-icon.sources {
+  background: color-mix(in srgb, var(--ok) 14%, var(--card));
+  color: var(--ok);
+}
+
+.replay-icon.pad {
+  background: color-mix(in srgb, var(--amber) 14%, var(--card));
+  color: var(--amber);
+}
+
 .replay-live {
   display: flex;
   align-items: center;

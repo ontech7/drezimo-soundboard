@@ -18,7 +18,7 @@ const METER_EVERY: Duration = Duration::from_millis(50);
 const MAX_GAIN: f32 = 2.0;
 
 // Why a source cannot record, as the window words them; any other reason is the system's own
-const GONE: &str = "gone";
+pub(super) const GONE: &str = "gone";
 const NO_MICROPHONE: &str = "noMicrophone";
 const NO_OUTPUT: &str = "noOutput";
 const MACOS_TOO_OLD: &str = "macosTooOld";
@@ -582,7 +582,7 @@ pub fn devices() -> Devices {
 
 /// Core Audio taps came with macOS 14.2, and record reliably from 14.6; the app links them weakly (build.rs)
 #[cfg(target_os = "macos")]
-fn computer_audio() -> bool {
+pub(super) fn computer_audio() -> bool {
     let mut version = [0u8; 32];
     let mut length = version.len();
     let read = unsafe {
@@ -604,7 +604,7 @@ fn computer_audio() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn computer_audio() -> bool {
+pub(super) fn computer_audio() -> bool {
     true
 }
 

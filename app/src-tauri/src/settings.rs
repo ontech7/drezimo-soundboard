@@ -4,6 +4,7 @@
 use crate::display::texts::{ENGLISH, ITALIAN, Texts};
 use crate::knob::KnobSettings;
 use crate::own_sounds::pad::PadRecordingSettings;
+use crate::own_sounds::quick::QuickRecording;
 use crate::own_sounds::replay::ReplaySettings;
 use crate::press_again::{ByMode, PressAgain};
 use crate::soundboard::ShownPages;
@@ -252,6 +253,8 @@ pub struct Settings {
     pub replay: ReplaySettings,
     /// Recording on an empty pad of the user's own pages, held down
     pub pad_recording: PadRecordingSettings,
+    /// What the replay and a pad held to record take
+    pub quick_recording: QuickRecording,
 }
 
 impl Default for Settings {
@@ -276,6 +279,7 @@ impl Default for Settings {
             style: StyleSettings::default(),
             replay: ReplaySettings::default(),
             pad_recording: PadRecordingSettings::default(),
+            quick_recording: QuickRecording::default(),
         }
     }
 }
@@ -336,7 +340,8 @@ pub fn load(app: &AppHandle) -> SettingsState {
     SettingsState(Mutex::new(settings))
 }
 
-/// A settings file, the single choice for every pad of the apps before the choice by mode included.
+/// A settings file, the choices of older apps included: a single one for every pad before the choice by mode, the
+/// replay's sources and devices and a pad's sources before they were shared.
 pub fn read(text: &str) -> Result<Settings, serde_json::Error> {
     let mut value: Value = serde_json::from_str(text)?;
     if let Some(fields) = value.as_object_mut()
@@ -346,6 +351,12 @@ pub fn read(text: &str) -> Result<Settings, serde_json::Error> {
     {
         let by_mode = serde_json::to_value(ByMode::from_one(one))?;
         fields.insert("pressAgainByMode".into(), by_mode);
+    }
+    if let Some(fields) = value.as_object_mut()
+        && !fields.contains_key("quickRecording")
+    {
+        let quick = QuickRecording::from_before(fields.get("replay"), fields.get("padRecording"));
+        fields.insert("quickRecording".into(), quick);
     }
     let mut settings = Settings::deserialize(value)?;
     settings.press_again_by_mode = settings.press_again_by_mode.normalized();
@@ -388,7 +399,7 @@ pub fn apply(app: &AppHandle, settings: Settings) -> Result<SettingsView, String
     *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
     crate::device::apply_settings(app, settings.clone());
     app.state::<crate::own_sounds::replay::Replay>()
-        .apply(app, &settings.replay);
+        .apply(app, &settings.replay, &settings.quick_recording);
     crate::shortcut::apply(app, &settings.replay);
     crate::tray::set_replay(app, settings.replay.enabled);
     crate::tray::set_language(app, settings.language);
@@ -688,6 +699,44 @@ mod tests {
         // Both present: the new one wins
         let both = read(r#"{"pressAgain": "stop", "pressAgainByMode": {}}"#).unwrap();
         assert_eq!(both.press_again_by_mode, ByMode::default());
+    }
+
+    #[test]
+    fn the_replay_and_a_pad_held_share_what_they_record() {
+        use crate::own_sounds::quick::QuickSources;
+        let quick = |text: &str| read(text).unwrap().quick_recording;
+        assert_eq!(Settings::default().quick_recording.sources, QuickSources::Computer);
+        let replay_on = quick(
+            r#"{"replay": {"enabled": true, "sources": "both", "microphone": "mic-1", "output": null},
+                "padRecording": {"sources": "computer"}}"#,
+        );
+        assert_eq!(replay_on.sources, QuickSources::Both, "the replay's, when on");
+        assert_eq!(replay_on.microphone.as_deref(), Some("mic-1"));
+        assert_eq!(replay_on.output, None);
+        let replay_off =
+            quick(r#"{"replay": {"sources": "microphone", "output": "out-1"}, "padRecording": {"sources": "both"}}"#);
+        assert_eq!(
+            replay_off.sources,
+            QuickSources::Both,
+            "the pad's, when the replay is off"
+        );
+        assert_eq!(
+            replay_off.output.as_deref(),
+            Some("out-1"),
+            "the devices are the replay's either way"
+        );
+        assert_eq!(
+            quick(r#"{"padRecording": {"enabled": true, "sources": "microphone"}}"#).sources,
+            QuickSources::Computer,
+            "the pad's microphone was the old default"
+        );
+        assert_eq!(quick(r#"{"ledBrightness": 30}"#), QuickRecording::default());
+        assert_eq!(
+            quick(r#"{"quickRecording": {"sources": "microphone"}, "replay": {"enabled": true, "sources": "both"}}"#)
+                .sources,
+            QuickSources::Microphone,
+            "a shared choice is never read again from the old ones"
+        );
     }
 
     #[test]

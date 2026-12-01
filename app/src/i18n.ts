@@ -136,9 +136,10 @@ const ENGLISH = {
   seeInPages: "See in Pages",
   recordOnPads: "Record on an empty pad",
   recordOnPadsText:
-    "On your own pages, hold an empty pad and talk: let go and the sound is saved, sent to Voicemod and put on that pad. A tap does nothing.",
+    "On your own pages, hold an empty pad while something plays: let go and the sound is saved, sent to Voicemod and put on that pad. A tap does nothing.",
   recordOnPadsRow: "Hold an empty pad to record",
   recordOnPadsWhat: "What it records",
+  recordOnPadsChange: "Change in Sounds",
   holdToRecord: "Hold to record a sound here",
   games: {
     locale: "en-GB",
@@ -1121,7 +1122,7 @@ const ENGLISH = {
   },
   sounds: {
     intro: "The sounds you made. Those in Voicemod can go on the pads.",
-    tabs: { sounds: "Your sounds", replay: "Instant replay" },
+    tabs: { sounds: "Your sounds", quick: "Quick recording" },
     savedReplays: "Saved replays",
     packs: {
       exportButton: "Export a pack",
@@ -1222,6 +1223,11 @@ const ENGLISH = {
     deleteSound: "Delete",
     fresh: "NEW",
     origins: { recorded: "", replay: "from the replay", pad: "recorded on a pad" } as Record<string, string>,
+    quick: {
+      title: "What it records",
+      text: "The instant replay and an empty pad held down both record this.",
+      sources: { computer: "Computer audio", microphone: "Microphone", both: "Both" },
+    },
     replay: {
       title: "Instant replay",
       text: "Something good just happened? Save the last seconds as a sound. They stay in memory only, never on disk, until you save.",
@@ -1230,8 +1236,6 @@ const ENGLISH = {
       howLong: "How far back",
       length: (seconds: number) => (seconds < 60 ? `${seconds} s` : `${seconds / 60} min`),
       memory: (megabytes: number) => `About ${Math.round(megabytes)} MB of memory while it is on`,
-      keeps: "What it keeps",
-      sources: { computer: "Computer audio", microphone: "Microphone", both: "Both" },
       then: "Once saved",
       keep: "Keep it here to cut",
       send: "Send it to Voicemod as it is",
@@ -1402,7 +1406,7 @@ const ENGLISH = {
       },
       {
         title: "Your own sounds",
-        text: `On the Sounds page, record what the computer plays, your microphone or both, or import a file, cut out the part you want and save it: it goes into your soundboard in Voicemod and onto a pad in a click. The Instant replay tab keeps the last seconds, and ${MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"} saves them from any program. On your own pages, hold an empty pad and talk: the sound goes onto that pad.`,
+        text: `On the Sounds page, record what the computer plays, your microphone or both, or import a file, cut out the part you want and save it: it goes into your soundboard in Voicemod and onto a pad in a click. In the Quick recording tab, turn on the instant replay: it keeps the last seconds, and ${MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"} saves them from any program. On your own pages, hold an empty pad while something plays: the sound goes onto that pad.`,
       },
       {
         title: "Macros",
@@ -1598,9 +1602,10 @@ const ITALIAN: Texts = {
   seeInPages: "Vedi nelle Pagine",
   recordOnPads: "Registra su un pad vuoto",
   recordOnPadsText:
-    "Sulle tue pagine tieni premuto un pad vuoto e parla: quando lo lasci il suono viene salvato, mandato a Voicemod e messo su quel pad. Un tocco non fa niente.",
+    "Sulle tue pagine tieni premuto un pad vuoto mentre qualcosa suona: quando lo lasci il suono viene salvato, mandato a Voicemod e messo su quel pad. Un tocco non fa niente.",
   recordOnPadsRow: "Tieni premuto un pad vuoto per registrare",
   recordOnPadsWhat: "Cosa registra",
+  recordOnPadsChange: "Cambia in Suoni",
   holdToRecord: "Tieni premuto per registrare un suono qui",
   games: {
     locale: "it-IT",
@@ -2585,7 +2590,7 @@ const ITALIAN: Texts = {
   },
   sounds: {
     intro: "I suoni che hai creato. Quelli in Voicemod si possono mettere sui pad.",
-    tabs: { sounds: "I tuoi suoni", replay: "Replay istantaneo" },
+    tabs: { sounds: "I tuoi suoni", quick: "Registrazione rapida" },
     savedReplays: "Replay salvati",
     packs: {
       exportButton: "Esporta un pacchetto",
@@ -2687,6 +2692,11 @@ const ITALIAN: Texts = {
     deleteSound: "Cancella",
     fresh: "NUOVO",
     origins: { recorded: "", replay: "dal replay", pad: "registrato su un pad" } as Record<string, string>,
+    quick: {
+      title: "Cosa registra",
+      text: "Lo registrano sia il Replay istantaneo sia un pad vuoto tenuto premuto.",
+      sources: { computer: "Audio del computer", microphone: "Microfono", both: "Entrambi" },
+    },
     replay: {
       title: "Replay istantaneo",
       text: "È appena successo qualcosa di bello? Salva gli ultimi secondi come suono. Restano solo in memoria, mai sul disco, finché non salvi.",
@@ -2695,8 +2705,6 @@ const ITALIAN: Texts = {
       howLong: "Quanto indietro",
       length: (seconds: number) => (seconds < 60 ? `${seconds} s` : `${seconds / 60} min`),
       memory: (megabytes: number) => `Circa ${Math.round(megabytes)} MB di memoria mentre è acceso`,
-      keeps: "Cosa tiene",
-      sources: { computer: "Audio del computer", microphone: "Microfono", both: "Entrambi" },
       then: "Una volta salvato",
       keep: "Tienilo qui da tagliare",
       send: "Mandalo a Voicemod così com'è",
@@ -2868,7 +2876,7 @@ const ITALIAN: Texts = {
       },
       {
         title: "I tuoi suoni",
-        text: `Nella pagina Suoni registri l'audio del computer, il microfono o entrambi, o importi un file, ritagli il pezzo che vuoi e lo salvi: finisce nella tua soundboard di Voicemod e su un pad con un clic. La scheda Replay istantaneo tiene gli ultimi secondi, e ${MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"} li salva da qualsiasi programma. Sulle tue pagine tieni premuto un pad vuoto e parla: il suono finisce su quel pad.`,
+        text: `Nella pagina Suoni registri l'audio del computer, il microfono o entrambi, o importi un file, ritagli il pezzo che vuoi e lo salvi: finisce nella tua soundboard di Voicemod e su un pad con un clic. Nella tab Registrazione rapida accendi il Replay istantaneo: tiene gli ultimi secondi, e ${MAC ? "⌃⌥F9" : "Ctrl+Alt+F9"} li salva da qualsiasi programma. Sulle tue pagine tieni premuto un pad vuoto mentre qualcosa suona: il suono finisce su quel pad.`,
       },
       {
         title: "Macro",

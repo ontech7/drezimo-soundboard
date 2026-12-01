@@ -830,6 +830,7 @@ mod tests {
             },
             replay: Default::default(),
             pad_recording: Default::default(),
+            quick_recording: Default::default(),
         }
     }
 

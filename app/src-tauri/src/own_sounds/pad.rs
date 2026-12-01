@@ -3,8 +3,7 @@
 
 use super::audio::Frame;
 use super::audio::{self, Cut};
-use super::recorder::{Recorder, Source};
-use super::replay::ReplaySources;
+use super::recorder::{self, Kind, Recorder, Source};
 use super::{Origin, OwnSoundsState, blocking};
 use crate::custom_pages::{Content, CustomPad, CustomPagesState};
 use serde::{Deserialize, Serialize};
@@ -13,19 +12,16 @@ use std::thread;
 use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
 
+/// What it records is the instant replay's choice too (`quick.rs`)
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PadRecordingSettings {
     pub enabled: bool,
-    pub sources: ReplaySources,
 }
 
 impl Default for PadRecordingSettings {
     fn default() -> Self {
-        Self {
-            enabled: true,
-            sources: ReplaySources::Microphone,
-        }
+        Self { enabled: true }
     }
 }
 
@@ -89,7 +85,26 @@ fn work(jobs: &mpsc::Receiver<Job>) {
         match job {
             Job::Start(sources) => {
                 // The recorder tells the sources that cannot start in Diagnostics
-                recorder.open(None, &sources);
+                let gone: Vec<Kind> = recorder
+                    .open(None, &sources)
+                    .into_iter()
+                    .filter(|(_, reason)| reason == recorder::GONE)
+                    .map(|(kind, _)| kind)
+                    .collect();
+                // A device picked and since unplugged gives way to the system's
+                if !gone.is_empty() {
+                    let sources: Vec<Source> = sources
+                        .into_iter()
+                        .map(|source| {
+                            if gone.contains(&source.kind) {
+                                Source { device: None, ..source }
+                            } else {
+                                source
+                            }
+                        })
+                        .collect();
+                    recorder.open(None, &sources);
+                }
                 recorder.record();
             }
             Job::Cancel => recorder.close(),
@@ -101,16 +116,14 @@ fn work(jobs: &mpsc::Receiver<Job>) {
 }
 
 pub fn start(app: &AppHandle) {
-    let sources = app
-        .state::<crate::settings::SettingsState>()
-        .get()
-        .pad_recording
+    let quick = app.state::<crate::settings::SettingsState>().get().quick_recording;
+    let sources = quick
         .sources
         .kinds()
         .into_iter()
         .map(|kind| Source {
             kind,
-            device: None,
+            device: quick.device(kind).map(str::to_string),
             gain: 1.0,
         })
         .collect();

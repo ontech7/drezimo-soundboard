@@ -254,6 +254,10 @@ export default function App() {
               tab={boardTab}
               onTab={setBoardTab}
               onOpenPages={() => open("pages")}
+              onOpenRecording={() => {
+                setSoundsTab("quick");
+                open("sounds");
+              }}
             />
           )}
           {shown === "overlay" && <OverlayPage settings={settings} status={status} tab={overlayTab} onTab={setOverlayTab} />}

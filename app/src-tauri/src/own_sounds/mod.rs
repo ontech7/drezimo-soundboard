@@ -6,6 +6,7 @@ pub mod audio;
 mod import;
 mod pack;
 pub mod pad;
+pub mod quick;
 pub mod recorder;
 pub mod replay;
 

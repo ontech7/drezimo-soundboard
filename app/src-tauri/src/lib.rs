@@ -203,10 +203,11 @@ pub fn run() {
             wrapped::keep_saving(app.handle());
             tray::create(app.handle())?;
             device::start(app.handle().clone());
-            let replay = app.state::<settings::SettingsState>().get().replay;
-            app.state::<own_sounds::replay::Replay>().apply(app.handle(), &replay);
-            shortcut::apply(app.handle(), &replay);
-            tray::set_replay(app.handle(), replay.enabled);
+            let settings = app.state::<settings::SettingsState>().get();
+            app.state::<own_sounds::replay::Replay>()
+                .apply(app.handle(), &settings.replay, &settings.quick_recording);
+            shortcut::apply(app.handle(), &settings.replay);
+            tray::set_replay(app.handle(), settings.replay.enabled);
             // A build made here does not replace itself with a published one
             if updates::OFFICIAL {
                 updates::start(app.handle());

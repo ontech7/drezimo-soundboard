@@ -7,11 +7,21 @@ import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
 import { SearchSelect } from "../SearchSelect";
 import { DotsIcon, EditIcon, ImportIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
-import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import {
+  type Devices,
+  drawPeaks,
+  type OwnSound,
+  type ReplayOutcome,
+  type Sources,
+  soundAudio,
+  useOwnSounds,
+  usePlayer,
+} from "../ownSounds";
 import { useSettings } from "../settings";
 import type { Status } from "../status";
 import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
+import { PadRecordingCard, SourcesCard } from "./QuickRecording";
 import { ReplayCard } from "./ReplayCard";
 import { LookDialog, lookClass, lookStyle } from "./SoundLook";
 import { ExportPackDialog, ImportPackDialog, isPack, PACK_EXTENSION, type PackSummary } from "./SoundPacks";
@@ -34,8 +44,8 @@ interface Imported {
   cutShort: boolean;
 }
 
-export type SoundsTab = "sounds" | "replay";
-const TABS: SoundsTab[] = ["sounds", "replay"];
+export type SoundsTab = "sounds" | "quick";
+const TABS: SoundsTab[] = ["sounds", "quick"];
 
 const TOAST_TIME = 4000;
 
@@ -64,6 +74,14 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pack, setPack] = useState<PackSummary | null>(null);
+  const [devices, setDevices] = useState<Devices | null>(null);
+  // Listed each time the tab opens, so a device plugged in meanwhile shows
+  useEffect(() => {
+    if (tab !== "quick") return;
+    invoke<Devices>("recording_devices")
+      .then(setDevices)
+      .catch(() => {});
+  }, [tab]);
   // A pack still open when the page goes is let go
   const packNow = useRef(pack);
   packNow.current = pack;
@@ -270,7 +288,7 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         {tab === "sounds" && mine && mine.length > 0 && <div className="page-tools">{tools}</div>}
       </header>
 
-      <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ replay: freshReplays }}>
+      <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ quick: freshReplays }}>
         {tab === "sounds" && (
           <>
             {mine && mine.length === 0 && (
@@ -284,9 +302,15 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
             {mine && list(mine)}
           </>
         )}
-        {tab === "replay" && (
+        {tab === "quick" && (
           <>
-            {settings && <ReplayCard settings={settings} onOpenBoard={onOpenBoard} />}
+            {settings && (
+              <>
+                <SourcesCard settings={settings} devices={devices} />
+                <ReplayCard settings={settings} devices={devices} onOpenBoard={onOpenBoard} />
+                <PadRecordingCard settings={settings} />
+              </>
+            )}
             {replays && (
               <section className="saved-replays">
                 <h2>{texts.savedReplays}</h2>
