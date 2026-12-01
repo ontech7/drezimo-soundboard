@@ -13,7 +13,7 @@ import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
 import { LeaveRecordingDialog } from "./pages/SoundRecorder";
-import { SoundsPage, type SoundsTab, takeOf, useSoundsView } from "./pages/SoundsPage";
+import { type Batch, NO_BATCH, SoundsPage, type SoundsTab, takeOf, useSoundsView } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
 import type { MacroForPad } from "./macros";
@@ -47,9 +47,10 @@ export default function App() {
   const [overlayTab, setOverlayTab] = useState<OverlayTab>("sounds");
   const [soundsTab, setSoundsTab] = useState<SoundsTab>("sounds");
   const [soundsView, setSoundsView] = useSoundsView();
-  // While Sounds records, leaving the page asks first: the page it would go to
+  const [soundsBatch, setSoundsBatch] = useState<Batch>(NO_BATCH);
+  // While Sounds records, leaving the page asks first: the page it would go to, and what follows once there
   const [recording, setRecording] = useState(false);
-  const [leaving, setLeaving] = useState<PageId | null>(null);
+  const [leaving, setLeaving] = useState<{ page: PageId; then?: () => void } | null>(null);
   // The style meter just found: a toast leads to it for a while
   const [styleFound, setStyleFound] = useState(false);
   // A page of the user's own to open in the Pages editor, from the Soundboard page, and a pad of it to select
@@ -186,16 +187,17 @@ export default function App() {
   const shown = page === "settings" || pages.includes(page) ? page : "soundboard";
   const boardOwnPage = view && view.page < view.own ? view.ids[view.page] : null;
   const macroGuideShown = shown === "macros" && !tourShown && (macroGuide ?? !settings.macroGuideSeen);
-  const go = (next: PageId) => {
+  const go = (next: PageId, then?: () => void) => {
     setEditing(null);
     setMacroFor(null);
     setPage(next);
     // Only a recording or a file not saved yet waits in Sounds: it opens on the list otherwise, as before
     if (next !== "sounds") setSoundsView((view) => takeOf(view) ?? { kind: "list" });
+    then?.();
   };
-  const open = (next: PageId) => {
-    if (recording && next !== "sounds") setLeaving(next);
-    else go(next);
+  const open = (next: PageId, then?: () => void) => {
+    if (recording && next !== "sounds") setLeaving({ page: next, then });
+    else go(next, then);
   };
   const sidebarLines = connections(texts, status);
   if (settings.replay.enabled) {
@@ -248,6 +250,8 @@ export default function App() {
               onTab={setSoundsTab}
               view={soundsView}
               onView={setSoundsView}
+              batch={soundsBatch}
+              onBatch={setSoundsBatch}
               onRecording={setRecording}
               onOpenBoard={() => open("board")}
             />
@@ -293,6 +297,11 @@ export default function App() {
               onOpenPages={() => open("pages")}
               onOpenRecording={() => {
                 setSoundsTab("quick");
+                // A sound not saved yet would take the page: it waits behind the tab instead
+                setSoundsView((view) => {
+                  const take = takeOf(view);
+                  return take ? { kind: "list", take } : view;
+                });
                 open("sounds");
               }}
             />
@@ -323,7 +332,7 @@ export default function App() {
           onStay={() => setLeaving(null)}
           onStop={() => {
             setLeaving(null);
-            go(leaving);
+            go(leaving.page, leaving.then);
           }}
         />
       )}
@@ -384,11 +393,13 @@ export default function App() {
           {texts.wrapped.won(won.map((trophy) => texts.wrapped.names[trophy][0]).join(", "))}
           <button
             type="button"
-            onClick={() => {
-              setWon([]);
-              setSettingsTab("trophies");
-              open("settings");
-            }}
+            // Once there: a recording may keep the page instead
+            onClick={() =>
+              open("settings", () => {
+                setWon([]);
+                setSettingsTab("trophies");
+              })
+            }
           >
             {texts.wrapped.see}
           </button>
@@ -399,11 +410,12 @@ export default function App() {
           {texts.styleMeter.found}
           <button
             type="button"
-            onClick={() => {
-              setStyleFound(false);
-              setOverlayTab("style");
-              open("overlay");
-            }}
+            onClick={() =>
+              open("overlay", () => {
+                setStyleFound(false);
+                setOverlayTab("style");
+              })
+            }
           >
             {texts.styleMeter.open}
           </button>

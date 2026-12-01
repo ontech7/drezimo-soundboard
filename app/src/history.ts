@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 const MAX_UNDO = 50;
 /** Where what is typed is saved at each letter */
 const TEXT_FIELDS = "input[type=text], input:not([type]), textarea";
+/** Where text is typed, with an undo of its own; a slider or a tick box has none, though it keeps the focus once clicked */
+const OWN_UNDO = "textarea, [contenteditable], input:not([type=range], [type=checkbox], [type=radio])";
 
 export interface Undoable {
   canUndo: boolean;
@@ -82,7 +84,7 @@ export function useUndoKeys(inDialog = false) {
     const keys = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
       if (!(event.ctrlKey || event.metaKey) || (key !== "z" && key !== "y")) return;
-      if ((event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]")) return;
+      if ((event.target as HTMLElement | null)?.closest(OWN_UNDO)) return;
       if (!inDialog && document.querySelector("dialog[open]")) return;
       event.preventDefault();
       if (key === "y" || event.shiftKey) history.current?.redo();

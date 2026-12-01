@@ -222,15 +222,6 @@ export function PagesPage(props: PagesProps) {
   // The pages before and after each change, for undo and redo
   const history = useHistory<CustomPage[]>();
   const undoKeys = useUndoKeys();
-  // Changed elsewhere since last saved here, as by a sound recorded from Drezimo, the pages start a new history: undo
-  // would take that change back too
-  const saved = useRef<CustomPage[] | null>(null);
-  const [changedElsewhere, setChangedElsewhere] = useState(0);
-  useEffect(() => {
-    if (!pages || !saved.current || pages === saved.current) return;
-    if (padsOf(pages) !== padsOf(saved.current)) setChangedElsewhere((count) => count + 1);
-    saved.current = pages;
-  }, [pages]);
   // A pad cleared or a page deleted, for a moment: the toast takes it back
   const [told, setTold] = useState<{ text: string } | null>(null);
   useEffect(() => {
@@ -238,6 +229,18 @@ export function PagesPage(props: PagesProps) {
     const timer = window.setTimeout(() => setTold(null), UNDO_TIME);
     return () => window.clearTimeout(timer);
   }, [told]);
+  // Changed elsewhere since last saved here, as by a sound recorded from Drezimo, the pages start a new history: undo
+  // would take that change back too. The toast goes with the old one, as it has nothing left to take back
+  const saved = useRef<CustomPage[] | null>(null);
+  const [changedElsewhere, setChangedElsewhere] = useState(0);
+  useEffect(() => {
+    if (!pages || !saved.current || pages === saved.current) return;
+    if (padsOf(pages) !== padsOf(saved.current)) {
+      setChangedElsewhere((count) => count + 1);
+      setTold(null);
+    }
+    saved.current = pages;
+  }, [pages]);
 
   if (!pages) return null;
 

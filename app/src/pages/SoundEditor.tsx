@@ -12,6 +12,8 @@ const CLOSEST = 0.25;
 /** One bar of the wave every few pixels */
 const BAR_WIDTH = 3;
 const AMBER = "#ffb020";
+/** How long the editor is left still before what it holds is kept, in milliseconds */
+const DRAFT_PAUSE = 500;
 
 interface View {
   from: number;
@@ -45,8 +47,8 @@ interface Props {
   /** A line under the title, as for a file of which only the start was kept */
   note?: string;
   onSaved: (id: string, toVoicemod: boolean, onPad: boolean) => void;
-  /** As the editor goes, however it goes */
-  onLeave?: (draft: Draft) => void;
+  /** What it was left with, a moment after each change and as the editor goes, however it goes */
+  onDraft?: (draft: Draft) => void;
 }
 
 export function SoundEditor({
@@ -59,7 +61,7 @@ export function SoundEditor({
   onRecordAgain,
   note,
   onSaved,
-  onLeave,
+  onDraft,
 }: Props) {
   const all = useTexts();
   const texts = all.sounds.editor;
@@ -84,10 +86,15 @@ export function SoundEditor({
   cutNow.current = cut;
   const left = useRef({ name, cut, toVoicemod });
   left.current = { name, cut, toVoicemod };
-  const leave = useRef(onLeave);
-  leave.current = onLeave;
+  const tell = useRef(onDraft);
+  tell.current = onDraft;
 
-  useEffect(() => () => leave.current?.(left.current), []);
+  // Not only as it goes: a window destroyed while hidden, or the app quit from the tray, unmounts nothing
+  useEffect(() => {
+    const timer = window.setTimeout(() => tell.current?.(left.current), DRAFT_PAUSE);
+    return () => window.clearTimeout(timer);
+  }, [name, cut, toVoicemod]);
+  useEffect(() => () => tell.current?.(left.current), []);
 
   // The wave follows the editor's width; the recording it read goes with it
   useEffect(() => {

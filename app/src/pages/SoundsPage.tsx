@@ -38,7 +38,8 @@ interface Editing {
 }
 
 export type SoundsView =
-  | { kind: "list" }
+  // A tab opened from elsewhere, as Quick recording from Drezimo's page: the take waits behind it, and a notice leads back
+  | { kind: "list"; take?: Editing }
   // Recording again: the take before waits until a new one takes its place
   | { kind: "record"; take?: Editing }
   | Editing;
@@ -71,10 +72,10 @@ export function useSoundsView(): [SoundsView, Dispatch<SetStateAction<SoundsView
   return [view, setView];
 }
 
-/** A recording or a file not saved yet, in the editor or recorded again */
+/** A recording or a file not saved yet, in the editor, recorded again or waiting behind a tab */
 export function takeOf(view: SoundsView): Editing | null {
   if (view.kind === "edit") return view.sound ? null : view;
-  return view.kind === "record" ? (view.take ?? null) : null;
+  return view.take ?? null;
 }
 
 /** What the open dialog offers; a file dropped is tried whatever its name */
@@ -105,6 +106,15 @@ interface ImportReport {
   pack: Source | null;
 }
 
+/** Several files being imported, kept by the window: the page can be left before they are all in */
+export interface Batch {
+  progress: { at: number; count: number } | null;
+  /** What came of them, waiting to be read on the list */
+  report: ImportReport | null;
+}
+
+export const NO_BATCH: Batch = { progress: null, report: null };
+
 export type SoundsTab = "sounds" | "quick";
 const TABS: SoundsTab[] = ["sounds", "quick"];
 
@@ -117,11 +127,14 @@ interface Props {
   onTab: (tab: SoundsTab) => void;
   view: SoundsView;
   onView: Dispatch<SetStateAction<SoundsView>>;
+  batch: Batch;
+  onBatch: (batch: Batch) => void;
   onRecording: (recording: boolean) => void;
   onOpenBoard: () => void;
 }
 
-export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecording, onOpenBoard }: Props) {
+export function SoundsPage(props: Props) {
+  const { status, tab, onTab, view, onView: setView, batch, onBatch, onRecording, onOpenBoard } = props;
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
@@ -133,10 +146,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // One file; several go one after the other, with their progress kept by the window
   const [importing, setImporting] = useState(false);
-  // Several files, one after the other
-  const [progress, setProgress] = useState<{ at: number; count: number } | null>(null);
-  const [report, setReport] = useState<ImportReport | null>(null);
+  const { progress, report } = batch;
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pack, setPack] = useState<PackSummary | null>(null);
@@ -159,6 +171,14 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   );
   const textsNow = useRef(texts);
   textsNow.current = texts;
+  // Until the page or its list is left: several files imported meanwhile are told on return instead
+  const listShown = useRef(false);
+  useEffect(() => {
+    listShown.current = view.kind === "list";
+    return () => {
+      listShown.current = false;
+    };
+  }, [view.kind]);
   const voicemodOpen = status.voicemod.state === "connected";
   const ownSoundboard = library?.soundboards.find((soundboard) => soundboard.custom) ?? null;
 
@@ -245,9 +265,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   // among them opens after
   const importAll = async (sources: Source[]) => {
     const tooBig = (source: Source) => typeof source !== "string" && source.size > MAX_DROPPED;
-    setImporting(true);
     if (sources.length === 1) {
       const [source] = sources;
+      setImporting(true);
       if (tooBig(source)) setToast(texts.importer.tooBig);
       else await (isPack(nameOf(source)) ? openPack(source) : openSound(source)).catch(notOpened);
       setImporting(false);
@@ -262,7 +282,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
     };
     const files = sources.filter((source) => !isPack(nameOf(source)));
     for (const [index, source] of files.entries()) {
-      setProgress({ at: index + 1, count: files.length });
+      onBatch({ progress: { at: index + 1, count: files.length }, report: null });
       const name = nameOf(source);
       if (tooBig(source)) {
         outcome.failed.push({ name, reason: texts.importer.tooBig });
@@ -275,14 +295,13 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         outcome.failed.push({ name, reason: reasonOf(reason) });
       }
     }
-    setProgress(null);
-    setImporting(false);
     if (pack && tooBig(pack)) outcome.failed.push({ name: nameOf(pack), reason: texts.importer.tooBig });
     else if (pack) outcome.pack = pack;
-    if (outcome.failed.length > 0 || outcome.cutShort.length > 0) {
-      setReport(outcome);
+    if (outcome.failed.length > 0 || outcome.cutShort.length > 0 || !listShown.current) {
+      onBatch({ progress: null, report: outcome });
       return;
     }
+    onBatch(NO_BATCH);
     if (outcome.added > 0) setToast(texts.importer.imported(outcome.added));
     if (outcome.pack) openPack(outcome.pack).catch(notOpened);
   };
@@ -296,6 +315,11 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
     if (paths && paths.length > 0) importAll(paths);
   };
 
+  // A take waiting behind the tabs: what would open the editor or the recorder waits until it is saved or discarded, as
+  // a recording or a file opened takes its place
+  const takeAside = view.kind === "list" ? (view.take ?? null) : null;
+  const refused = importing || progress !== null || takeAside !== null;
+
   // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
   const forUs = (event: DragEvent) =>
     event.dataTransfer.types.includes("Files") && !(event.target as Element).closest?.("dialog, [role=dialog]");
@@ -304,8 +328,8 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       if (!forUs(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      event.dataTransfer.dropEffect = importing ? "none" : "copy";
-      setDropping(!importing);
+      event.dataTransfer.dropEffect = refused ? "none" : "copy";
+      setDropping(!refused);
     },
     onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
@@ -316,7 +340,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       event.stopPropagation();
       setDropping(false);
       const files = Array.from(event.dataTransfer.files);
-      if (files.length > 0 && !importing) importAll(files);
+      if (files.length > 0 && !refused) importAll(files);
     },
   };
 
@@ -350,7 +374,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           if (!toVoicemod) setToast(texts.toasts.saved);
           else setWaiting({ id, onPad });
         }}
-        onLeave={(draft) => setView((current) => (current.kind === "edit" && !current.sound ? { ...current, draft } : current))}
+        onDraft={(draft) => setView((current) => (current.kind === "edit" && !current.sound ? { ...current, draft } : current))}
       />
     );
   }
@@ -369,10 +393,14 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           sound={sound}
           library={library}
           pages={pages ?? []}
-          onEdit={() => {
-            if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
-            setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
-          }}
+          onEdit={
+            takeAside
+              ? undefined
+              : () => {
+                  if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
+                  setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
+                }
+          }
           onPlace={() => setPlacing(sound.id)}
           onDelete={() => setDeleting(sound.id)}
           onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
@@ -392,11 +420,11 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           {texts.packs.exportButton}
         </button>
       )}
-      <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
+      <button type="button" className="button secondary with-icon" disabled={refused} onClick={importFile}>
         <ImportIcon />
         {importLabel}
       </button>
-      <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+      <button type="button" className="button with-icon" disabled={!!takeAside} onClick={() => setView({ kind: "record" })}>
         <PlusIcon />
         {texts.newSound}
       </button>
@@ -412,6 +440,21 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         </div>
         {tab === "sounds" && mine && mine.length > 0 && <div className="page-tools">{tools}</div>}
       </header>
+
+      {takeAside && (
+        <div className="notice warning">
+          <span className="dot warning" />
+          <p>
+            <strong>{texts.takeWaiting.title}</strong>
+            <span className="muted">{texts.takeWaiting.text}</span>
+          </p>
+          <div className="notice-actions">
+            <button type="button" className="button" onClick={() => setView(takeAside)}>
+              {texts.takeWaiting.open}
+            </button>
+          </div>
+        </div>
+      )}
 
       <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ quick: freshReplays }}>
         {tab === "sounds" && (
@@ -509,7 +552,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         <ImportReportDialog
           report={report}
           onClose={() => {
-            setReport(null);
+            onBatch(NO_BATCH);
             if (report.pack) openPack(report.pack).catch(notOpened);
           }}
         />
@@ -566,7 +609,8 @@ interface RowProps {
   sound: OwnSound;
   library: Library | null;
   pages: CustomPage[];
-  onEdit: () => void;
+  /** None while it cannot be cut again */
+  onEdit?: () => void;
   onPlace: () => void;
   onDelete: () => void;
   onExported: (done: boolean) => void;
@@ -681,7 +725,14 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
       </span>
       <div className="own-sound-actions">
         {action}
-        <button type="button" className="icon-button" aria-label={texts.cutAgain} title={texts.cutAgain} onClick={onEdit}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={texts.cutAgain}
+          title={texts.cutAgain}
+          disabled={!onEdit}
+          onClick={onEdit}
+        >
           <EditIcon />
         </button>
         <div className="anchor" ref={menu}>
@@ -746,11 +797,12 @@ function made(created: number, texts: Texts["sounds"]): string {
 /** Which of several files were imported, which not and why */
 function ImportReportDialog({ report, onClose }: { report: ImportReport; onClose: () => void }) {
   const texts = useTexts().sounds.importer.report;
+  const subtitle = [report.added > 0 && texts.text, report.pack && texts.packNext].filter(Boolean).join(" ");
   return (
     <Dialog
       label={texts.title(report.added)}
       title={texts.title(report.added)}
-      subtitle={report.added > 0 ? texts.text : undefined}
+      subtitle={subtitle || undefined}
       className="compact pack-dialog"
       onClose={onClose}
     >
