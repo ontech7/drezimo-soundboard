@@ -13,7 +13,7 @@ import { OverlayPage, type OverlayTab } from "./pages/OverlayPage";
 import { PagesPage } from "./pages/PagesPage";
 import { SoundboardPage, SoundboardTitle } from "./pages/SoundboardPage";
 import { LeaveRecordingDialog } from "./pages/SoundRecorder";
-import { isTake, SoundsPage, type SoundsTab, useSoundsView } from "./pages/SoundsPage";
+import { SoundsPage, type SoundsTab, takeOf, useSoundsView } from "./pages/SoundsPage";
 import { DisplayButton } from "./DisplayPreview";
 import { HelpIcon } from "./icons";
 import { useReplayState } from "./ownSounds";
@@ -188,7 +188,7 @@ export default function App() {
     setEditing(null);
     setPage(next);
     // Only a recording or a file not saved yet waits in Sounds: it opens on the list otherwise, as before
-    if (next !== "sounds") setSoundsView((view) => (isTake(view) ? view : { kind: "list" }));
+    if (next !== "sounds") setSoundsView((view) => takeOf(view) ?? { kind: "list" });
   };
   const open = (next: PageId) => {
     if (recording && next !== "sounds") setLeaving(next);

@@ -40,8 +40,8 @@ interface Props {
   };
   /** For the latest recording, only once the user agrees to lose it */
   onBack: () => void;
-  /** Only for a new recording */
-  onRecordAgain?: () => void;
+  /** Only for a new recording: as it was left, to come back to */
+  onRecordAgain?: (draft: Draft) => void;
   /** A line under the title, as for a file of which only the start was kept */
   note?: string;
   onSaved: (id: string, toVoicemod: boolean, onPad: boolean) => void;
@@ -319,7 +319,7 @@ export function SoundEditor({
         </button>
         <h1>{texts.title}</h1>
         {onRecordAgain && (
-          <button type="button" className="button secondary" onClick={onRecordAgain}>
+          <button type="button" className="button secondary" onClick={() => onRecordAgain({ name, cut, toVoicemod })}>
             {texts.again}
           </button>
         )}

@@ -28,17 +28,20 @@ import { ExportPackDialog, ImportPackDialog, isPack, PACK_EXTENSION, type PackSu
 import { type Draft, SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
+interface Editing {
+  kind: "edit";
+  sound: OwnSound | null;
+  recorded: number;
+  name: string;
+  imported?: { cutShort: boolean };
+  draft?: Draft;
+}
+
 export type SoundsView =
   | { kind: "list" }
-  | { kind: "record" }
-  | {
-      kind: "edit";
-      sound: OwnSound | null;
-      recorded: number;
-      name: string;
-      imported?: { cutShort: boolean };
-      draft?: Draft;
-    };
+  // Recording again: the take before waits until a new one takes its place
+  | { kind: "record"; take?: Editing }
+  | Editing;
 
 const TAKE_KEY = "drezimo.take";
 
@@ -58,7 +61,8 @@ export function useSoundsView(): [SoundsView, Dispatch<SetStateAction<SoundsView
   });
   useEffect(() => {
     try {
-      if (isTake(view)) localStorage.setItem(TAKE_KEY, JSON.stringify(view));
+      const take = takeOf(view);
+      if (take) localStorage.setItem(TAKE_KEY, JSON.stringify(take));
       else localStorage.removeItem(TAKE_KEY);
     } catch {
       // Kept while the window is open only
@@ -67,9 +71,10 @@ export function useSoundsView(): [SoundsView, Dispatch<SetStateAction<SoundsView
   return [view, setView];
 }
 
-/** A recording or a file in the editor, not saved yet */
-export function isTake(view: SoundsView): boolean {
-  return view.kind === "edit" && !view.sound;
+/** A recording or a file not saved yet, in the editor or recorded again */
+export function takeOf(view: SoundsView): Editing | null {
+  if (view.kind === "edit") return view.sound ? null : view;
+  return view.kind === "record" ? (view.take ?? null) : null;
 }
 
 /** What the open dialog offers; a file dropped is tried whatever its name */
@@ -318,7 +323,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   if (view.kind === "record") {
     return (
       <SoundRecorder
-        onBack={() => setView({ kind: "list" })}
+        onBack={() => setView(view.take ?? { kind: "list" })}
         onRecorded={(recorded, sources: Sources) =>
           setView({ kind: "edit", sound: null, recorded, name: texts.editor.names[sources] })
         }
@@ -336,7 +341,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
         draft={view.draft}
         voicemod={{ open: voicemodOpen, soundboard: ownSoundboard?.name ?? null }}
         onBack={() => setView({ kind: "list" })}
-        onRecordAgain={view.sound || view.imported ? undefined : () => setView({ kind: "record" })}
+        onRecordAgain={
+          view.sound || view.imported ? undefined : (draft) => setView({ kind: "record", take: { ...view, draft } })
+        }
         note={view.imported?.cutShort ? texts.importer.cutShort : undefined}
         onSaved={(id, toVoicemod, onPad) => {
           setView({ kind: "list" });
