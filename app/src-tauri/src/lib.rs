@@ -37,6 +37,7 @@ mod updates;
 mod voicemod;
 mod voicemod_bridge;
 mod voicemod_log;
+mod voicemod_program;
 mod wheel;
 mod window;
 mod wrapped;
@@ -182,6 +183,8 @@ pub fn run() {
             updates::update_state,
             updates::check_for_updates,
             updates::install_update,
+            voicemod_program::can_open_voicemod,
+            voicemod_program::open_voicemod,
             tour::tour_pictures,
             window::window_ready
         ])

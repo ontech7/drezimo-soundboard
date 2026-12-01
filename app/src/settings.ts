@@ -139,6 +139,8 @@ export interface ShownPages {
   voices: boolean;
   /** Only the soundboards the user made in Voicemod */
   onlyMine: boolean;
+  /** Only the sounds in the user's licence on the soundboards' and the Favourites' pages */
+  onlyLicensed: boolean;
   /** Soundboards left out, by id */
   hidden: string[];
 }

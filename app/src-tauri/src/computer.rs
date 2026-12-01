@@ -342,16 +342,30 @@ pub fn open_accessibility_settings() {
 
 /// As a double click in the system's file browser would, or the link in the default browser. Neither the program nor
 /// the link goes into the error list, which the support report copies.
-#[cfg(target_os = "macos")]
 fn open(target: &str) {
-    let opened = std::process::Command::new("/usr/bin/open").arg(target).status();
-    if !opened.is_ok_and(|status| status.success()) {
-        crate::errors::log("a program or link of a Drezimo pad could not be opened");
+    if let Err(error) = try_open(target) {
+        crate::errors::log(format!(
+            "a program or link of a Drezimo pad could not be opened ({error})"
+        ));
+    }
+}
+
+/// As `open`, on a thread of its own: why it did not open, if it did not
+#[cfg(target_os = "macos")]
+pub fn try_open(target: &str) -> Result<(), String> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg(target)
+        .status()
+        .map_err(|error| crate::errors::in_english(&error))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(status.to_string())
     }
 }
 
 #[cfg(windows)]
-fn open(target: &str) {
+pub fn try_open(target: &str) -> Result<(), String> {
     use windows_sys::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
     };
@@ -392,15 +406,15 @@ fn open(target: &str) {
     }
     // Above 32 means it worked
     if result as usize <= 32 {
-        crate::errors::log(format!(
-            "a program or link of a Drezimo pad could not be opened (error {})",
-            result as usize
-        ));
+        return Err(format!("error {}", result as usize));
     }
+    Ok(())
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn open(_target: &str) {}
+pub fn try_open(_target: &str) -> Result<(), String> {
+    Err("not available on this system".into())
+}
 
 #[cfg(test)]
 mod tests {

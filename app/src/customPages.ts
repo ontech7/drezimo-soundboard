@@ -166,13 +166,20 @@ export function pageTargets(pages: CustomPage[], library: Library | null, shown:
     ...pages.map((page) => ({ id: page.id, name: page.name })),
     ...(shown.favourites && library?.favourites ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }] : []),
     ...(voices ? [{ id: VOICES_ID, name: texts.voicesPage }] : []),
-    ...shownSoundboards(library, shown).map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
+    ...shownSoundboards(library, shown)
+      .filter((soundboard) => !emptiedByLicence(shown, soundboard))
+      .map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
   ];
 }
 
 /** The soundboards left on in Shown pages: the ones turned off are not offered anywhere */
 export function shownSoundboards(library: Library | null, shown: ShownPages): Library["soundboards"] {
   return (library?.soundboards ?? []).filter((soundboard) => showsSoundboard(shown, soundboard));
+}
+
+/** A soundboard with no page on the board, as none of its sounds is in the licence and only those show */
+export function emptiedByLicence(shown: ShownPages, soundboard: Library["soundboards"][number]): boolean {
+  return shown.onlyLicensed && soundboard.sounds.length > 0 && !soundboard.sounds.some((sound) => sound.enabled);
 }
 
 export function rgb(colour: Rgb): string {

@@ -649,7 +649,7 @@ impl Controller {
                     .map(|(id, seconds)| (id, Duration::from_secs_f32(seconds)))
                     .collect();
             }
-            VoicemodEvent::Picture { .. } | VoicemodEvent::Version(_) => {}
+            VoicemodEvent::Picture { .. } | VoicemodEvent::Version(_) | VoicemodEvent::Program(_) => {}
         }
     }
 
