@@ -1,5 +1,5 @@
 import { Row, Section, Toggle } from "./controls";
-import { useCustomPages, useLibrary } from "./customPages";
+import { emptiedByLicence, useCustomPages, useLibrary } from "./customPages";
 import { useTexts } from "./i18n";
 import { type SettingsView, saveSettings, type ShownPages } from "./settings";
 
@@ -31,21 +31,23 @@ export function ShownPagesTab({ settings, onOpenPages }: { settings: SettingsVie
         <Row label={tab.onlyMine} text={tab.onlyMineText}>
           <Toggle label={tab.onlyMine} checked={shown.onlyMine} onChange={(onlyMine) => save({ onlyMine })} />
         </Row>
+        <Row label={tab.onlyLicensed} text={tab.onlyLicensedText}>
+          <Toggle label={tab.onlyLicensed} checked={shown.onlyLicensed} onChange={(onlyLicensed) => save({ onlyLicensed })} />
+        </Row>
       </Section>
 
       <Section title={tab.soundboards} text={soundboards.length ? tab.soundboardsText : texts.voicemodNeeded}>
         {soundboards.map((soundboard) => {
-          // Left out by "only mine", whatever its own switch says
-          const blocked = shown.onlyMine && !soundboard.custom;
+          // Left out by "only mine", or by the licence, whatever its own switch says
+          const blocked = (shown.onlyMine && !soundboard.custom) || emptiedByLicence(shown, soundboard);
           const on = !blocked && !shown.hidden.includes(soundboard.id);
           const kind = soundboard.custom ? tab.madeByYou : tab.voicemods;
+          const count = texts.soundCount(soundboard.sounds.length);
+          const licensed = soundboard.sounds.filter((sound) => sound.enabled).length;
+          const sounds =
+            shown.onlyLicensed && licensed < soundboard.sounds.length ? `${count}, ${tab.inLicence(licensed)}` : count;
           return (
-            <Row
-              key={soundboard.id}
-              label={soundboard.name}
-              text={`${kind} · ${texts.soundCount(soundboard.sounds.length)}`}
-              disabled={blocked}
-            >
+            <Row key={soundboard.id} label={soundboard.name} text={`${kind} · ${sounds}`} disabled={blocked}>
               <Toggle
                 label={soundboard.name}
                 checked={on}

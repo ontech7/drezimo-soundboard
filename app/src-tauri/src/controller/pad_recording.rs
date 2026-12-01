@@ -77,7 +77,7 @@ impl Controller {
             self.outputs.push(Output::PadRecording(PadRecording::Cancel));
             return;
         }
-        self.pad_saving = Some((page.clone(), pad));
+        self.pad_saving.push((page.clone(), pad));
         self.last = Some((self.texts.pad_recording.saving.to_string(), now));
         self.outputs.push(Output::PadRecording(PadRecording::Finish {
             place: Place { page, pad },
@@ -127,9 +127,9 @@ impl Controller {
             });
         }
         self.pad_saving
-            .as_ref()
-            .filter(|(saving, at)| *at == pad && saving == page)
-            .map(|_| Led {
+            .iter()
+            .any(|(saving, at)| *at == pad && saving == page)
+            .then_some(Led {
                 color: AMBER,
                 effect: Effect::Breathe,
             })
@@ -161,8 +161,15 @@ impl Controller {
         })
     }
 
-    pub fn pad_recorded(&mut self, outcome: &PadOutcome, now: Instant) {
-        self.pad_saving = None;
+    /// What the recording held on `place` became: the others still being saved stay amber
+    pub fn pad_recorded(&mut self, place: &Place, outcome: &PadOutcome, now: Instant) {
+        let saved = self
+            .pad_saving
+            .iter()
+            .position(|(page, pad)| *page == place.page && *pad == place.pad);
+        if let Some(saved) = saved {
+            self.pad_saving.remove(saved);
+        }
         let words = &self.texts.pad_recording;
         let length = |seconds: f32| self.texts.seconds(Duration::from_secs_f32(seconds));
         if matches!(

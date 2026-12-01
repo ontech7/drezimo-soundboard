@@ -671,6 +671,117 @@ const V1_5_0: Record<Shown, Changelog> = {
   },
 };
 
+const V1_5_1: Record<Shown, Changelog> = {
+  english: {
+    highlights: [
+      {
+        scene: "padRecording",
+        title: "Hold a pad: the computer's sound",
+        text: (
+          <>
+            Holding an empty pad now records <strong>what the computer plays</strong>, a video, a game or a call, not your
+            microphone. What it records and from which devices is chosen once, for it and the instant replay, in{" "}
+            <em>Sounds › Quick recording</em>: computer audio, microphone or both.
+          </>
+        ),
+      },
+      {
+        scene: "ownSounds",
+        title: "Nothing gets lost",
+        text: (
+          <>
+            Leaving the page while recording <strong>asks first</strong>, and a recording not saved yet waits for you in the
+            editor, even after closing the app. <strong>Several files</strong> are imported at once. In Pages,{" "}
+            <strong className="news-key">{KEY}Z</strong> takes back a change, a cleared pad or a deleted page too.
+          </>
+        ),
+      },
+    ],
+    fixes: [
+      <>
+        With <strong>Voicemod closed</strong>, an <em>Open Voicemod</em> button; saving a setting no longer sends Drezimo back
+        to the first page; macros of shortcuts, texts, programs and waits still work, Try included.
+      </>,
+      <>
+        A macro's <strong>shortcuts in a row</strong> no longer press together: Ctrl+A then Delete was Ctrl+Delete.
+      </>,
+      <>
+        The knob's <strong>long press</strong> opens the action wheel, also where it did nothing.
+      </>,
+      <>
+        In the pad picker, <strong>▶ plays a sound</strong> before you choose it and a double click puts it on the pad;{" "}
+        <em>Make a macro</em> puts the new macro on the pad you were filling; a pad not finished yet says what it needs.
+      </>,
+      <>
+        New in <em>Drezimo › Pages</em>: <strong>only the sounds in your licence</strong>, without the dim red pads on
+        Voicemod's soundboards.
+      </>,
+      <>
+        One of your sounds cut again stays in the <strong>random sounds</strong>; two pads recorded one after the other are both
+        saved; Settings shows Drezimo's firmware and Voicemod's version; importing is much faster.
+      </>,
+      <>
+        On the Mac, a <strong>headset</strong> records what it plays, not its microphone, and Drezimo starts with the Mac.
+      </>,
+    ],
+    words: NO_WORDS,
+  },
+  italian: {
+    highlights: [
+      {
+        scene: "padRecording",
+        title: "Tieni premuto un pad: l'audio del computer",
+        text: (
+          <>
+            Tenendo premuto un pad vuoto ora registri <strong>quello che suona il computer</strong>, un video, un gioco o una
+            chiamata, non il microfono. Cosa registra e da quali dispositivi si sceglie una volta sola, per lui e per il replay
+            istantaneo, in <em>Suoni › Registrazione rapida</em>: audio del computer, microfono o entrambi.
+          </>
+        ),
+      },
+      {
+        scene: "ownSounds",
+        title: "Non si perde niente",
+        text: (
+          <>
+            Se lasci la pagina mentre registri <strong>te lo chiede prima</strong>, e una registrazione non ancora salvata ti
+            aspetta nell'editor, anche dopo aver chiuso l'app. Si importano <strong>più file insieme</strong>. Nelle Pagine,{" "}
+            <strong className="news-key">{KEY}Z</strong> annulla una modifica, anche un pad svuotato o una pagina eliminata.
+          </>
+        ),
+      },
+    ],
+    fixes: [
+      <>
+        Con <strong>Voicemod chiuso</strong>, un pulsante <em>Apri Voicemod</em>; salvare un'impostazione non riporta più
+        Drezimo alla prima pagina; le macro di scorciatoie, testi, programmi e attese funzionano lo stesso, Prova compreso.
+      </>,
+      <>
+        Le <strong>scorciatoie di fila</strong> in una macro non si premono più insieme: Ctrl+A e poi Canc diventava Ctrl+Canc.
+      </>,
+      <>
+        La <strong>pressione lunga</strong> della manopola apre la ruota delle azioni, anche dove non faceva niente.
+      </>,
+      <>
+        Nella scelta per un pad, <strong>▶ fa sentire un suono</strong> prima di sceglierlo e un doppio clic lo mette sul pad;{" "}
+        <em>Crea una macro</em> mette la nuova macro sul pad che stavi riempiendo; un pad non ancora finito dice cosa gli manca.
+      </>,
+      <>
+        Nuovo in <em>Drezimo › Pagine</em>: <strong>solo i suoni della tua licenza</strong>, senza i pad rosso tenue nelle
+        soundboard di Voicemod.
+      </>,
+      <>
+        Un tuo suono ritagliato di nuovo resta nei <strong>suoni a caso</strong>; due pad registrati uno dopo l'altro si salvano
+        entrambi; le Impostazioni mostrano il firmware di Drezimo e la versione di Voicemod; l'importazione è molto più veloce.
+      </>,
+      <>
+        Sul Mac, una <strong>cuffia</strong> registra quello che suona, non il suo microfono, e Drezimo parte con il Mac.
+      </>,
+    ],
+    words: NO_WORDS,
+  },
+};
+
 /** By version, in each language the window speaks: a version without news shows only the line of its release */
 const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.2.0": V1_2_0,
@@ -679,6 +790,7 @@ const CHANGELOGS: Record<string, Record<Shown, Changelog>> = {
   "1.4.0": V1_4_0,
   "1.4.1": V1_4_1,
   "1.5.0": V1_5_0,
+  "1.5.1": V1_5_1,
 };
 
 export function hasChangelog(version: string): boolean {

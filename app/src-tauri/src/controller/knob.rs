@@ -214,7 +214,9 @@ impl Controller {
             PressAction::Background => self.knob_act(Action::Background, now),
             PressAction::RandomVoice => self.knob_act(Action::RandomVoice, now),
             // One deleted since does nothing
-            PressAction::Macro { macro_id } if self.voicemod == VoicemodStatus::Connected => {
+            PressAction::Macro { macro_id }
+                if self.voicemod == VoicemodStatus::Connected || self.macro_works_offline(&macro_id) =>
+            {
                 self.press_macro(&macro_id, now)
             }
             PressAction::Page { page } => self.act(Action::GoToPage, Some(&page), now),

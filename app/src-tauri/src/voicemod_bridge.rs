@@ -8,6 +8,7 @@ use crate::mixer::Channel;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -263,10 +264,13 @@ async fn keep_connected(
     let mut refused = Refused::new();
     // Until the link to Voicemod ends, as in a build without a client key
     while !jobs.is_closed() {
-        if let Some(socket) = find(&mut refused).await {
+        if let Some((socket, process)) = find(&mut refused).await {
             // Asked while it was away: stale
             while jobs.try_recv().is_ok() {}
             connected.store(true, Ordering::Relaxed);
+            if let Some(program) = program(process) {
+                on_event(BridgeEvent::Program(program));
+            }
             on_event(BridgeEvent::Found(true));
             let result = serve(socket, &mut jobs, &on_event).await;
             connected.store(false, Ordering::Relaxed);
@@ -684,6 +688,8 @@ fn make_soundboard_request(message_id: &str, name: &str) -> Message {
 pub enum BridgeEvent {
     /// Whether the bridge is there
     Found(bool),
+    /// The program of Voicemod's that serves the bridge, by its full path, each time it is found
+    Program(PathBuf),
     /// A mixer channel's gain, and whether it is on when Voicemod tells. `ours`: the app's own change coming back
     Gain {
         channel: Channel,
@@ -850,8 +856,8 @@ fn data(text: &str) -> Option<Value> {
     Some(message.get_mut("bridgeData")?.get_mut("data")?.take())
 }
 
-/// The bridge among the ports Voicemod listens on, if any.
-async fn find(refused: &mut Refused) -> Option<Socket> {
+/// The bridge among the ports Voicemod listens on, if any, and the process it is in.
+async fn find(refused: &mut Refused) -> Option<(Socket, u32)> {
     let listeners = tauri::async_runtime::spawn_blocking(listeners)
         .await
         .unwrap_or_default();
@@ -871,7 +877,7 @@ async fn find(refused: &mut Refused) -> Option<Socket> {
         };
         if is_bridge(&mut socket).await {
             refused.remove(&key);
-            return Some(socket);
+            return Some((socket, listener.process));
         }
         refused.entry(key).or_insert_with(Instant::now);
     }
@@ -957,6 +963,16 @@ fn listeners() -> Vec<Listener> {
 
 #[cfg(windows)]
 fn is_voicemod(process: u32) -> bool {
+    program(process).is_some_and(|path| {
+        path.file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("voicemod.exe"))
+    })
+}
+
+/// The full path of the program a process runs
+#[cfg(windows)]
+fn program(process: u32) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -964,16 +980,13 @@ fn is_voicemod(process: u32) -> bool {
 
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process) };
     if handle.is_null() {
-        return false;
+        return None;
     }
     let mut path = [0u16; 1024];
     let mut length = path.len() as u32;
     let read = unsafe { QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut length) };
     unsafe { CloseHandle(handle) };
-    read != 0
-        && String::from_utf16_lossy(&path[..length as usize])
-            .to_lowercase()
-            .ends_with("\\voicemod.exe")
+    (read != 0).then(|| PathBuf::from(std::ffi::OsString::from_wide(&path[..length as usize])))
 }
 
 /// Voicemod's only, and none while it is closed: lsof is a program to start, and looks at every process otherwise.
@@ -1042,15 +1055,21 @@ fn processes() -> Vec<u32> {
 
 #[cfg(target_os = "macos")]
 fn is_voicemod(process: u32) -> bool {
+    program(process).is_some_and(|path| is_voicemod_path(&path))
+}
+
+#[cfg(target_os = "macos")]
+fn program(process: u32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
     let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     let length = unsafe { libc::proc_pidpath(process as i32, path.as_mut_ptr().cast(), path.len() as u32) };
-    length > 0 && is_voicemod_path(&path[..length as usize])
+    (length > 0).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(&path[..length as usize])))
 }
 
 /// Voicemod's launcher in Applications, and the app it keeps up to date in Application Support
 #[cfg(target_os = "macos")]
-fn is_voicemod_path(path: &[u8]) -> bool {
-    path.ends_with(b"/Voicemod.app/Contents/MacOS/Voicemod")
+fn is_voicemod_path(path: &std::path::Path) -> bool {
+    path.ends_with("Voicemod.app/Contents/MacOS/Voicemod")
 }
 
 /// Not looked for on other systems: the pads stop every sound there
@@ -1062,6 +1081,11 @@ fn listeners() -> Vec<Listener> {
 #[cfg(not(any(target_os = "macos", windows)))]
 fn is_voicemod(_process: u32) -> bool {
     false
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn program(_process: u32) -> Option<PathBuf> {
+    None
 }
 
 #[cfg(test)]
@@ -1622,17 +1646,13 @@ mod tests {
     #[test]
     fn knows_voicemod_by_its_path() {
         let support = "/Users/me/Library/Application Support/VoicemodV3/app/last/Voicemod.app";
-        assert!(is_voicemod_path(b"/Applications/Voicemod.app/Contents/MacOS/Voicemod"));
-        assert!(is_voicemod_path(
-            format!("{support}/Contents/MacOS/Voicemod").as_bytes()
-        ));
-        assert!(!is_voicemod_path(
-            format!("{support}/Contents/MacOS/crashpad_handler").as_bytes()
-        ));
         let helper = "/Contents/Frameworks/QtWebEngineCore.framework/Helpers/QtWebEngineProcess.app/Contents/MacOS";
-        assert!(!is_voicemod_path(
-            format!("{support}{helper}/QtWebEngineProcess").as_bytes()
-        ));
+        let is_voicemod = |path: &str| is_voicemod_path(std::path::Path::new(path));
+        assert!(is_voicemod("/Applications/Voicemod.app/Contents/MacOS/Voicemod"));
+        assert!(is_voicemod(&format!("{support}/Contents/MacOS/Voicemod")));
+        assert!(!is_voicemod(&format!("{support}/Contents/MacOS/crashpad_handler")));
+        assert!(!is_voicemod("/Applications/NotVoicemod.app/Contents/MacOS/Voicemod"));
+        assert!(!is_voicemod(&format!("{support}{helper}/QtWebEngineProcess")));
     }
 
     #[cfg(target_os = "macos")]

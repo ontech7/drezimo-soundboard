@@ -3,8 +3,7 @@
 
 use super::audio::Frame;
 use super::audio::{self, Cut};
-use super::recorder::{Recorder, Source};
-use super::replay::ReplaySources;
+use super::recorder::{self, Kind, Recorder, Source};
 use super::{Origin, OwnSoundsState, blocking};
 use crate::custom_pages::{Content, CustomPad, CustomPagesState};
 use serde::{Deserialize, Serialize};
@@ -13,23 +12,20 @@ use std::thread;
 use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
 
+/// What it records is the instant replay's choice too (`quick.rs`)
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PadRecordingSettings {
     pub enabled: bool,
-    pub sources: ReplaySources,
 }
 
 impl Default for PadRecordingSettings {
     fn default() -> Self {
-        Self {
-            enabled: true,
-            sources: ReplaySources::Microphone,
-        }
+        Self { enabled: true }
     }
 }
 
-/// Where a sound recorded on a pad goes once Voicemod has it
+/// Where a sound goes once Voicemod has it: recorded on a pad, or put on one in the window while Voicemod was closed
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Place {
@@ -89,7 +85,26 @@ fn work(jobs: &mpsc::Receiver<Job>) {
         match job {
             Job::Start(sources) => {
                 // The recorder tells the sources that cannot start in Diagnostics
-                recorder.open(None, &sources);
+                let gone: Vec<Kind> = recorder
+                    .open(None, &sources)
+                    .into_iter()
+                    .filter(|(_, reason)| reason == recorder::GONE)
+                    .map(|(kind, _)| kind)
+                    .collect();
+                // A device picked and since unplugged gives way to the system's
+                if !gone.is_empty() {
+                    let sources: Vec<Source> = sources
+                        .into_iter()
+                        .map(|source| {
+                            if gone.contains(&source.kind) {
+                                Source { device: None, ..source }
+                            } else {
+                                source
+                            }
+                        })
+                        .collect();
+                    recorder.open(None, &sources);
+                }
                 recorder.record();
             }
             Job::Cancel => recorder.close(),
@@ -101,16 +116,14 @@ fn work(jobs: &mpsc::Receiver<Job>) {
 }
 
 pub fn start(app: &AppHandle) {
-    let sources = app
-        .state::<crate::settings::SettingsState>()
-        .get()
-        .pad_recording
+    let quick = app.state::<crate::settings::SettingsState>().get().quick_recording;
+    let sources = quick
         .sources
         .kinds()
         .into_iter()
         .map(|kind| Source {
             kind,
-            device: None,
+            device: quick.device(kind).map(str::to_string),
             gain: 1.0,
         })
         .collect();
@@ -121,11 +134,16 @@ pub fn cancel(app: &AppHandle) {
     app.state::<OwnSoundsState>().pad.send(Job::Cancel);
 }
 
-/// The hold's recording as a sound on `place`
-pub async fn finish(app: &AppHandle, place: Place) -> PadOutcome {
+/// The hold's recording as a sound on `place`. The recorder is asked for it at once, in the order the board's loop
+/// asks: a hold that starts right after does not overtake it.
+pub fn finish(app: &AppHandle, place: Place) -> impl Future<Output = PadOutcome> + use<> {
     let (answer, answered) = oneshot::channel();
     app.state::<OwnSoundsState>().pad.send(Job::Finish(answer));
-    let frames = answered.await.ok().flatten();
+    let app = app.clone();
+    async move { save(&app, place, answered.await.ok().flatten()).await }
+}
+
+async fn save(app: &AppHandle, place: Place, frames: Option<Vec<Frame>>) -> PadOutcome {
     let Some(frames) = frames.filter(|frames| !frames.is_empty()) else {
         crate::errors::log("a recording on a pad has nothing: its sources did not start");
         return PadOutcome::Failed;
@@ -169,20 +187,22 @@ pub async fn finish(app: &AppHandle, place: Place) -> PadOutcome {
     }
 }
 
-/// Once in Voicemod, a sound recorded on a pad goes on it, or on the page's first empty pad if it was filled meanwhile
-pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name: &str, colour: Option<[u8; 3]>) {
+/// Once in Voicemod, a sound goes on its pad, or on the page's first empty pad if it was filled meanwhile: the pad it
+/// went on, if any
+pub(super) fn put_on_pad(
+    app: &AppHandle,
+    place: &Place,
+    voicemod_id: &str,
+    name: &str,
+    colour: Option<[u8; 3]>,
+) -> Option<u8> {
     let mut pages = app.state::<CustomPagesState>().get();
-    let Some(page) = pages.iter_mut().find(|page| page.id == place.page) else {
-        return;
-    };
+    let page = pages.iter_mut().find(|page| page.id == place.page)?;
     let wanted = usize::from(place.pad);
     let free = if page.pads.get(wanted).is_some_and(Option::is_none) {
         wanted
     } else {
-        let Some(free) = page.pads.iter().position(Option::is_none) else {
-            return;
-        };
-        free
+        page.pads.iter().position(Option::is_none)?
     };
     page.pads[free] = Some(CustomPad {
         content: Content::Sound {
@@ -196,6 +216,7 @@ pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name
         volume: None,
     });
     let _ = crate::custom_pages::apply(app, pages);
+    pad_of(app, &place.page, voicemod_id)
 }
 
 /// The pad of a page that plays a sound: a page kept without gaps may have moved it up

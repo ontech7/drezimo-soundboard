@@ -4,13 +4,13 @@
 use crate::custom_pages::LibraryState;
 use crate::settings::SettingsState;
 use crate::stats::{Event, Ranked, Stats, Wrapped};
-use chrono::Local;
+use chrono::{Local, NaiveDateTime};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const FILE_NAME: &str = "stats.json";
@@ -18,12 +18,30 @@ const SAVE_EVERY: Duration = Duration::from_secs(60);
 
 pub struct StatsState(Mutex<Keeper>);
 
+/// One write at a time, so older counts never land over newer ones
+static WRITING: Mutex<()> = Mutex::new(());
+
 struct Keeper {
     stats: Stats,
     dirty: bool,
-    saved: Instant,
     /// The file could not be read: never written over, so nothing in it is lost
     writable: bool,
+}
+
+impl Keeper {
+    fn record(&mut self, event: Event, at: NaiveDateTime) -> Vec<&'static str> {
+        self.dirty = true;
+        self.stats.record(event, at)
+    }
+
+    /// The counts to write, when they changed since they were last taken
+    fn unsaved(&mut self) -> Option<Stats> {
+        if !self.dirty || !self.writable {
+            return None;
+        }
+        self.dirty = false;
+        Some(self.stats.clone())
+    }
 }
 
 /// The counts so far; the first time, with the plays Voicemod's log still has from before.
@@ -62,12 +80,7 @@ pub fn load(app: &AppHandle) -> StatsState {
             stats.import(&plays);
         }
     }
-    StatsState(Mutex::new(Keeper {
-        stats,
-        dirty,
-        saved: Instant::now(),
-        writable,
-    }))
+    StatsState(Mutex::new(Keeper { stats, dirty, writable }))
 }
 
 /// Whether the file is out of the way, so a new one can be written
@@ -88,19 +101,14 @@ pub fn keep_saving(app: &AppHandle) {
     });
 }
 
-/// Counts something that just happened; the trophies it won go to the window.
+/// Counts something that just happened; the trophies it won go to the window. The disk is left to `keep_saving`, so a
+/// pad's sound never waits for it.
 pub fn count(app: &AppHandle, event: Event) {
     let Some(state) = app.try_state::<StatsState>() else {
         return;
     };
-    let mut keeper = state.0.lock().unwrap();
     let game = matches!(event, Event::Game { .. });
-    let won = keeper.stats.record(event, Local::now().naive_local());
-    keeper.dirty = true;
-    if keeper.saved.elapsed() >= SAVE_EVERY {
-        save(app, &mut keeper);
-    }
-    drop(keeper);
+    let won = state.0.lock().unwrap().record(event, Local::now().naive_local());
     if !won.is_empty() {
         let _ = app.emit("trophies-won", won);
     }
@@ -117,6 +125,7 @@ pub fn current(app: &AppHandle) -> Option<Stats> {
 /// Counts from a backup in place of these: on disk first, so that a failure leaves everything as it was
 pub fn apply(app: &AppHandle, stats: Stats) -> Result<(), String> {
     let state = app.try_state::<StatsState>().ok_or("no counts yet")?;
+    let _writing = WRITING.lock().unwrap();
     let mut keeper = state.0.lock().unwrap();
     // A file that could not be read is put aside, not written over
     if !keeper.writable {
@@ -126,7 +135,6 @@ pub fn apply(app: &AppHandle, stats: Stats) -> Result<(), String> {
     *keeper = Keeper {
         stats,
         dirty: false,
-        saved: Instant::now(),
         writable: true,
     };
     let bests = keeper
@@ -141,21 +149,19 @@ pub fn apply(app: &AppHandle, stats: Stats) -> Result<(), String> {
     Ok(())
 }
 
-/// When the app quits
+/// Once a minute, and when the app quits
 pub fn save_now(app: &AppHandle) {
-    if let Some(state) = app.try_state::<StatsState>() {
-        save(app, &mut state.0.lock().unwrap());
-    }
-}
-
-fn save(app: &AppHandle, keeper: &mut Keeper) {
-    if !keeper.dirty || !keeper.writable {
+    let Some(state) = app.try_state::<StatsState>() else {
         return;
-    }
-    keeper.saved = Instant::now();
-    match write(app, &keeper.stats) {
-        Ok(()) => keeper.dirty = false,
-        Err(error) => crate::errors::log(format!("cannot keep the Wrapped counts: {error}")),
+    };
+    let _writing = WRITING.lock().unwrap();
+    // Written with the counts free, so a press meanwhile does not wait for the disk
+    let Some(stats) = state.0.lock().unwrap().unsaved() else {
+        return;
+    };
+    if let Err(error) = write(app, &stats) {
+        crate::errors::log(format!("cannot keep the Wrapped counts: {error}"));
+        state.0.lock().unwrap().dirty = true;
     }
 }
 
@@ -285,4 +291,40 @@ pub fn trophies(state: State<StatsState>) -> Vec<Trophy> {
             won: keeper.stats.trophies.get(id).cloned(),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keeper(writable: bool) -> Keeper {
+        Keeper {
+            stats: Stats::default(),
+            dirty: false,
+            writable,
+        }
+    }
+
+    fn now() -> NaiveDateTime {
+        Local::now().naive_local()
+    }
+
+    #[test]
+    fn counts_are_taken_once_to_be_written() {
+        let mut keeper = keeper(true);
+        assert_eq!(keeper.unsaved(), None, "nothing counted yet");
+        keeper.record(Event::Pad(3), now());
+        let taken = keeper.unsaved().unwrap();
+        assert_eq!(taken, keeper.stats);
+        assert_eq!(keeper.unsaved(), None, "already taken");
+        keeper.record(Event::Pad(4), now());
+        assert!(keeper.unsaved().is_some(), "a later count goes at the next save");
+    }
+
+    #[test]
+    fn counts_over_an_unreadable_file_are_never_written() {
+        let mut keeper = keeper(false);
+        keeper.record(Event::Pad(3), now());
+        assert_eq!(keeper.unsaved(), None);
+    }
 }

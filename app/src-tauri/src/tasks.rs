@@ -166,6 +166,24 @@ impl Task {
         matches!(self, Self::RandomSound { .. } | Self::Roulette { .. })
     }
 
+    /// Points a random pick at a sound's new copy in Voicemod: whether it had the old one
+    pub fn replace_sound(&mut self, old: &str, new_id: &str, new_name: &str) -> bool {
+        let Self::RandomSound {
+            from: Pool::Sounds { sounds },
+            ..
+        } = self
+        else {
+            return false;
+        };
+        let mut replaced = false;
+        for picked in sounds.iter_mut().filter(|picked| picked.id == old) {
+            picked.id = new_id.to_string();
+            picked.name = new_name.to_string();
+            replaced = true;
+        }
+        replaced
+    }
+
     /// As the editor names it, for the window's icons
     pub fn kind(&self) -> &'static str {
         match self {
@@ -341,5 +359,36 @@ mod tests {
                 spin: Spin::Medium
             }
         );
+    }
+
+    #[test]
+    fn a_random_pick_follows_a_sound_sent_again() {
+        let picked = |id: &str, name: &str| Picked {
+            id: id.into(),
+            name: name.into(),
+        };
+        let mut task = Task::RandomSound {
+            from: Pool::Sounds {
+                sounds: vec![picked("old", "Laugh"), picked("other", "Horn")],
+            },
+            no_repeat: true,
+        };
+        assert!(task.replace_sound("old", "new", "Laugh 2"));
+        assert_eq!(
+            task,
+            Task::RandomSound {
+                from: Pool::Sounds {
+                    sounds: vec![picked("new", "Laugh 2"), picked("other", "Horn")],
+                },
+                no_repeat: true,
+            }
+        );
+        assert!(!task.replace_sound("old", "newer", "Laugh 3"), "already replaced");
+        let mut page = Task::RandomSound {
+            from: Pool::Page { id: "old".into() },
+            no_repeat: false,
+        };
+        assert!(!page.replace_sound("old", "new", "Laugh 2"), "a page is no sound");
+        assert!(!shortcut(&["A"]).replace_sound("old", "new", "Laugh 2"));
     }
 }

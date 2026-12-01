@@ -85,6 +85,8 @@ export interface Library {
   voices: LibraryItem[];
   /** Whether the board has a Favourites page */
   favourites: boolean;
+  /** Whether it still has one with only the sounds in the licence shown */
+  licensedFavourites: boolean;
 }
 
 export const PAD_COUNT = 36;
@@ -164,15 +166,24 @@ export function pageTargets(pages: CustomPage[], library: Library | null, shown:
   const voices = shown.voices && library?.voices.some((voice) => voice.enabled);
   return [
     ...pages.map((page) => ({ id: page.id, name: page.name })),
-    ...(shown.favourites && library?.favourites ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }] : []),
+    ...(shown.favourites && (shown.onlyLicensed ? library?.licensedFavourites : library?.favourites)
+      ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }]
+      : []),
     ...(voices ? [{ id: VOICES_ID, name: texts.voicesPage }] : []),
-    ...shownSoundboards(library, shown).map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
+    ...shownSoundboards(library, shown)
+      .filter((soundboard) => !emptiedByLicence(shown, soundboard))
+      .map((soundboard) => ({ id: soundboard.id, name: soundboard.name })),
   ];
 }
 
 /** The soundboards left on in Shown pages: the ones turned off are not offered anywhere */
 export function shownSoundboards(library: Library | null, shown: ShownPages): Library["soundboards"] {
   return (library?.soundboards ?? []).filter((soundboard) => showsSoundboard(shown, soundboard));
+}
+
+/** A soundboard with no page on the board, as none of its sounds is in the licence and only those show */
+export function emptiedByLicence(shown: ShownPages, soundboard: Library["soundboards"][number]): boolean {
+  return shown.onlyLicensed && soundboard.sounds.length > 0 && !soundboard.sounds.some((sound) => sound.enabled);
 }
 
 export function rgb(colour: Rgb): string {
@@ -187,6 +198,13 @@ export function padsFrom(pads: (CustomPad | null)[], start: number): number[] {
   const free = (i: number) => i !== start && !pads[i];
   const indices = [...pads.keys()];
   return [start, ...indices.filter((i) => i > start && free(i)), ...indices.filter((i) => i < start && free(i))];
+}
+
+/** The page with `pad` put on one of its pads, and where it went: a page without gaps takes it on its first free pad */
+export function placedOn(page: CustomPage, at: number, pad: CustomPad): { page: CustomPage; at: number } {
+  const placed = page.pads.map((old, i) => (i === at ? pad : old));
+  const pads = page.compact ? closedUp(placed) : placed;
+  return { page: { ...page, pads }, at: pads.indexOf(pad) };
 }
 
 export function emptyPage(name: string): CustomPage {
@@ -204,10 +222,9 @@ export function shortened(text: string, max: number): string {
 
 const PAGES_STORE = { event: "custom-pages", read: "custom_pages", write: "set_custom_pages", argument: "pages" };
 
-/** The user's pages, saved a moment after the last change, and why the last save failed, if it did */
-export function useCustomPages(): [CustomPage[] | null, (pages: CustomPage[]) => void, string | null] {
-  const [pages, save, error] = useSaved<CustomPage>(PAGES_STORE);
-  return [pages, save, error];
+/** The user's pages, saved a moment after the last change, why the last save failed, if it did, and a way to save at once */
+export function useCustomPages(): [CustomPage[] | null, (pages: CustomPage[]) => void, string | null, () => Promise<void>] {
+  return useSaved<CustomPage>(PAGES_STORE);
 }
 
 export function useLibrary(): Library | null {

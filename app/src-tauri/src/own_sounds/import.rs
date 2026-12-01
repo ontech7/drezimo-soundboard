@@ -14,6 +14,8 @@ use symphonia::core::meta::MetadataOptions;
 pub const UNSUPPORTED: &str = "unsupported";
 pub const NO_AUDIO: &str = "noAudio";
 pub const DAMAGED: &str = "damaged";
+/// Nothing heard in it, for a file added straight as a sound
+pub const SILENT: &str = "silent";
 
 pub struct Decoded {
     pub frames: Vec<Frame>,

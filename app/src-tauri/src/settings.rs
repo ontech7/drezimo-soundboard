@@ -2,8 +2,9 @@
 //! they follow it to another computer (docs/project.md, section 4).
 
 use crate::display::texts::{ENGLISH, ITALIAN, Texts};
-use crate::knob::KnobSettings;
+use crate::knob::{KnobSettings, PressAction};
 use crate::own_sounds::pad::PadRecordingSettings;
+use crate::own_sounds::quick::QuickRecording;
 use crate::own_sounds::replay::ReplaySettings;
 use crate::press_again::{ByMode, PressAgain};
 use crate::soundboard::ShownPages;
@@ -11,7 +12,8 @@ use crate::wheel::WheelSettings;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::fs;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -252,6 +254,10 @@ pub struct Settings {
     pub replay: ReplaySettings,
     /// Recording on an empty pad of the user's own pages, held down
     pub pad_recording: PadRecordingSettings,
+    /// What the replay and a pad held to record take
+    pub quick_recording: QuickRecording,
+    /// Starting with the system was set once, by the app on a Mac or by the user: the app never sets it again
+    pub login_item_offered: bool,
 }
 
 impl Default for Settings {
@@ -276,6 +282,8 @@ impl Default for Settings {
             style: StyleSettings::default(),
             replay: ReplaySettings::default(),
             pad_recording: PadRecordingSettings::default(),
+            quick_recording: QuickRecording::default(),
+            login_item_offered: false,
         }
     }
 }
@@ -324,19 +332,32 @@ impl SettingsState {
 
 /// The saved settings, or the defaults.
 pub fn load(app: &AppHandle) -> SettingsState {
-    let saved = path(app).and_then(|path| fs::read_to_string(path).ok());
-    let settings = match saved.map(|text| read(&text)) {
-        Some(Ok(settings)) => settings.checked(),
-        Some(Err(error)) => {
-            crate::errors::log(format!("unreadable settings, using the defaults: {error}"));
-            Settings::default()
-        }
-        None => Settings::default(),
-    };
-    SettingsState(Mutex::new(settings))
+    SettingsState(Mutex::new(path(app).map(|path| load_from(&path)).unwrap_or_default()))
 }
 
-/// A settings file, the single choice for every pad of the apps before the choice by mode included.
+fn load_from(path: &Path) -> Settings {
+    // No file is no error: a first start
+    let text =
+        fs::read_to_string(path).map_err(|error| (error.kind() != ErrorKind::NotFound).then(|| error.to_string()));
+    match text.and_then(|text| read(&text).map_err(|error| Some(error.to_string()))) {
+        Ok(settings) => settings.checked(),
+        Err(None) => Settings::default(),
+        Err(Some(error)) => {
+            crate::errors::log(format!("unreadable settings, using the defaults: {error}"));
+            set_aside(path);
+            Settings::default()
+        }
+    }
+}
+
+/// Kept rather than written over at the next save, each under its own name so an earlier one stays too
+fn set_aside(path: &Path) {
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let _ = fs::rename(path, path.with_extension(format!("json.{stamp}.unreadable")));
+}
+
+/// A settings file, the choices of older apps included: a single one for every pad before the choice by mode, the
+/// replay's sources and devices and a pad's sources before they were shared.
 pub fn read(text: &str) -> Result<Settings, serde_json::Error> {
     let mut value: Value = serde_json::from_str(text)?;
     if let Some(fields) = value.as_object_mut()
@@ -346,6 +367,21 @@ pub fn read(text: &str) -> Result<Settings, serde_json::Error> {
     {
         let by_mode = serde_json::to_value(ByMode::from_one(one))?;
         fields.insert("pressAgainByMode".into(), by_mode);
+    }
+    // A file from 1.5.0 or before
+    if let Some(fields) = value.as_object_mut()
+        && !fields.contains_key("quickRecording")
+    {
+        let quick = QuickRecording::from_before(fields.get("replay"), fields.get("padRecording"));
+        fields.insert("quickRecording".into(), quick);
+        // A long press left to do nothing opens the wheel, as it does for a new user
+        if let Some(knob) = fields.get_mut("knob").and_then(Value::as_object_mut)
+            && knob
+                .get("longPress")
+                .is_some_and(|action| matches!(PressAction::deserialize(action), Ok(PressAction::Nothing)))
+        {
+            knob.insert("longPress".into(), serde_json::to_value(PressAction::Wheel)?);
+        }
     }
     let mut settings = Settings::deserialize(value)?;
     settings.press_again_by_mode = settings.press_again_by_mode.normalized();
@@ -362,14 +398,26 @@ fn path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
-    let path = path(app).ok_or("no config folder")?;
+    write(&path(app).ok_or("no config folder")?, settings)
+}
+
+fn write(path: &Path, settings: &Settings) -> Result<(), String> {
+    // One at a time: two saves at once would share the file written aside
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let folder = path.parent().ok_or("no config folder")?;
     fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
     let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
     // Written aside first, so a crash never leaves half a file
     let written = path.with_extension("json.new");
-    fs::write(&written, text).map_err(|error| crate::errors::in_english(&error))?;
-    fs::rename(&written, &path).map_err(|error| crate::errors::in_english(&error))
+    let on_disk = || -> std::io::Result<()> {
+        let mut file = fs::File::create(&written)?;
+        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        // On the disk before it takes the old one's place, so a power cut leaves one or the other whole
+        file.sync_all()?;
+        fs::rename(&written, path)
+    };
+    on_disk().map_err(|error| crate::errors::in_english(&error))
 }
 
 #[tauri::command]
@@ -384,11 +432,17 @@ pub fn set_settings(app: AppHandle, settings: Settings) -> Result<SettingsView, 
 
 /// The settings in use at once, everywhere, then saved
 pub fn apply(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
-    let settings = settings.checked();
-    *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
+    let mut settings = settings.checked();
+    {
+        let state = app.state::<SettingsState>();
+        let mut current = state.0.lock().unwrap();
+        // A window that had the settings from before it was set does not undo it
+        settings.login_item_offered |= current.login_item_offered;
+        current.clone_from(&settings);
+    }
     crate::device::apply_settings(app, settings.clone());
     app.state::<crate::own_sounds::replay::Replay>()
-        .apply(app, &settings.replay);
+        .apply(app, &settings.replay, &settings.quick_recording);
     crate::shortcut::apply(app, &settings.replay);
     crate::tray::set_replay(app, settings.replay.enabled);
     crate::tray::set_language(app, settings.language);
@@ -420,8 +474,48 @@ pub fn start_at_login() -> Option<bool> {
 }
 
 #[tauri::command]
-pub fn set_start_at_login(enabled: bool) -> Result<(), String> {
+pub fn set_start_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
+    mark_login_item_offered(&app);
     login::set(enabled)
+}
+
+/// On a Mac the app starts with the system from its first start, as the installer has it on Windows; a build made here
+/// would start from its build folder, so only the published one
+#[cfg(target_os = "macos")]
+pub fn offer_login_item(app: &AppHandle) {
+    let offered = app.state::<SettingsState>().get().login_item_offered;
+    let exe = std::env::current_exe().unwrap_or_default();
+    if !offers_login_item(offered, crate::updates::OFFICIAL, &exe.to_string_lossy()) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || match login::set(true) {
+        Ok(()) => mark_login_item_offered(&app),
+        // Tried again at the next start
+        Err(error) => crate::errors::log(error),
+    });
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn offers_login_item(offered: bool, official: bool, exe: &str) -> bool {
+    !offered && official && stays_in_place(exe)
+}
+
+/// Kept, so the app never turns starting with the system on again
+fn mark_login_item_offered(app: &AppHandle) {
+    let state = app.state::<SettingsState>();
+    let settings = {
+        let mut current = state.0.lock().unwrap();
+        if current.login_item_offered {
+            return;
+        }
+        current.login_item_offered = true;
+        current.clone()
+    };
+    let _ = app.emit("settings", SettingsView::from(settings.clone()));
+    if let Err(error) = save(app, &settings) {
+        crate::errors::log(format!("cannot save the settings: {error}"));
+    }
 }
 
 /// The login item the installer adds (windows/hooks.nsh), which Windows' startup apps can also turn off.
@@ -636,6 +730,29 @@ mod tests {
     }
 
     #[test]
+    fn the_published_app_starts_with_the_mac_from_its_first_start_only() {
+        let installed = "/Applications/Drezimo Soundboard.app/Contents/MacOS/drezimo";
+        assert!(offers_login_item(false, true, installed));
+        assert!(
+            !offers_login_item(true, true, installed),
+            "set once already: the user's choice stays"
+        );
+        assert!(!offers_login_item(false, false, installed), "a build made here");
+        assert!(!offers_login_item(
+            false,
+            true,
+            "/Volumes/Drezimo Soundboard/Drezimo Soundboard.app/Contents/MacOS/drezimo"
+        ));
+    }
+
+    #[test]
+    fn the_login_item_set_once_is_kept_in_the_file() {
+        assert!(!Settings::default().login_item_offered);
+        assert!(!read("{}").unwrap().login_item_offered, "an older file");
+        assert!(read(r#"{"loginItemOffered": true}"#).unwrap().login_item_offered);
+    }
+
+    #[test]
     fn a_screen_name_longer_than_any_screens_is_the_mouses() {
         let named = |length: usize| OverlaySettings {
             screen: OverlayScreen::Named("s".repeat(length)),
@@ -691,10 +808,131 @@ mod tests {
     }
 
     #[test]
+    fn the_replay_and_a_pad_held_share_what_they_record() {
+        use crate::own_sounds::quick::QuickSources;
+        let quick = |text: &str| read(text).unwrap().quick_recording;
+        assert_eq!(Settings::default().quick_recording.sources, QuickSources::Computer);
+        let replay_on = quick(
+            r#"{"replay": {"enabled": true, "sources": "both", "microphone": "mic-1", "output": null},
+                "padRecording": {"sources": "computer"}}"#,
+        );
+        assert_eq!(replay_on.sources, QuickSources::Both, "the replay's, when on");
+        assert_eq!(replay_on.microphone.as_deref(), Some("mic-1"));
+        assert_eq!(replay_on.output, None);
+        let replay_off =
+            quick(r#"{"replay": {"sources": "microphone", "output": "out-1"}, "padRecording": {"sources": "both"}}"#);
+        assert_eq!(
+            replay_off.sources,
+            QuickSources::Both,
+            "the pad's, when the replay is off"
+        );
+        assert_eq!(
+            replay_off.output.as_deref(),
+            Some("out-1"),
+            "the devices are the replay's either way"
+        );
+        assert_eq!(
+            quick(r#"{"padRecording": {"enabled": true, "sources": "microphone"}}"#).sources,
+            QuickSources::Computer,
+            "the pad's microphone was the old default"
+        );
+        assert_eq!(quick(r#"{"ledBrightness": 30}"#), QuickRecording::default());
+        assert_eq!(
+            quick(r#"{"quickRecording": {"sources": "microphone"}, "replay": {"enabled": true, "sources": "both"}}"#)
+                .sources,
+            QuickSources::Microphone,
+            "a shared choice is never read again from the old ones"
+        );
+    }
+
+    #[test]
+    fn a_long_press_that_did_nothing_before_opens_the_wheel() {
+        assert_eq!(Settings::default().knob.long_press, PressAction::Wheel);
+        assert_eq!(Settings::default().wheel, WheelSettings::default(), "with its slices");
+        let long_press = |long_press: PressAction, since: bool| {
+            let mut file = serde_json::json!({ "knob": { "longPress": long_press } });
+            if since {
+                file["quickRecording"] = serde_json::to_value(QuickRecording::default()).unwrap();
+            }
+            read(&file.to_string()).unwrap().knob.long_press
+        };
+        assert_eq!(
+            long_press(PressAction::Nothing, false),
+            PressAction::Wheel,
+            "from 1.5.0"
+        );
+        assert_eq!(
+            long_press(PressAction::MuteMic, false),
+            PressAction::MuteMic,
+            "picked then"
+        );
+        assert_eq!(
+            long_press(PressAction::Nothing, true),
+            PressAction::Nothing,
+            "picked since"
+        );
+        assert_eq!(read("{}").unwrap().knob.long_press, PressAction::Wheel);
+    }
+
+    #[test]
     fn a_choice_by_mode_reads_as_the_window_offers_it() {
         let settings = read(r#"{"pressAgainByMode": {"playRestart": "restart", "playPause": "stop"}}"#).unwrap();
         assert_eq!(settings.press_again_by_mode.play_restart, PressAgain::Voicemod);
         assert_eq!(settings.press_again_by_mode.play_pause, PressAgain::Stop);
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("drezimo-settings-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn an_unreadable_file_is_kept_aside_not_written_over() {
+        let folder = folder("unreadable");
+        let path = folder.join(FILE_NAME);
+        fs::write(&path, "{ not quite json").unwrap();
+        assert_eq!(load_from(&path), Settings::default());
+        let aside = || {
+            fs::read_dir(&folder)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.to_string_lossy().ends_with(".unreadable"))
+                .map(|path| fs::read_to_string(path).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(aside(), ["{ not quite json"]);
+        write(&path, &Settings::default()).unwrap();
+        assert_eq!(aside(), ["{ not quite json"], "still there after a save");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_file_that_is_not_text_is_kept_aside_too() {
+        let folder = folder("not-text");
+        let path = folder.join(FILE_NAME);
+        fs::write(&path, [0xff, 0xfe, 0x7b]).unwrap();
+        assert_eq!(load_from(&path), Settings::default());
+        assert!(!path.exists());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "kept under another name");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn saved_settings_load_again() {
+        let folder = folder("saved");
+        let path = folder.join(FILE_NAME);
+        assert_eq!(load_from(&path), Settings::default(), "none yet");
+        let settings = Settings {
+            led_brightness: 30,
+            tour_seen: true,
+            ..Settings::default()
+        };
+        write(&path, &settings).unwrap();
+        assert_eq!(load_from(&path), settings);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "nothing left aside");
+        let _ = fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -61,25 +61,31 @@ export interface Settings {
   style: StyleSettings;
   replay: ReplaySettings;
   padRecording: PadRecordingSettings;
+  quickRecording: QuickRecording;
+  /** Starting with the system was set once, by the app on a Mac or by the user: the app never sets it again */
+  loginItemOffered: boolean;
 }
 
 /** Recording on an empty pad of the user's own pages, held down (src-tauri/src/own_sounds/pad.rs) */
 export interface PadRecordingSettings {
   enabled: boolean;
-  sources: ReplaySources;
 }
 
-export type ReplaySources = "computer" | "microphone" | "both";
+export type QuickSources = "computer" | "microphone" | "both";
+
+/** What the instant replay and a pad held to record take (src-tauri/src/own_sounds/quick.rs) */
+export interface QuickRecording {
+  sources: QuickSources;
+  /** The devices picked, null for the system's */
+  microphone: string | null;
+  output: string | null;
+}
 
 /** The instant replay (src-tauri/src/own_sounds/replay.rs) */
 export interface ReplaySettings {
   enabled: boolean;
   /** One of REPLAY_LENGTHS */
   seconds: number;
-  sources: ReplaySources;
-  /** The devices picked, null for the system's */
-  microphone: string | null;
-  output: string | null;
   /** Straight to Voicemod once saved, rather than kept to cut first */
   send: boolean;
   shortcut: { enabled: boolean; keys: string };
@@ -133,6 +139,8 @@ export interface ShownPages {
   voices: boolean;
   /** Only the soundboards the user made in Voicemod */
   onlyMine: boolean;
+  /** Only the sounds in the user's licence on the soundboards' and the Favourites' pages */
+  onlyLicensed: boolean;
   /** Soundboards left out, by id */
   hidden: string[];
 }
@@ -235,7 +243,7 @@ export function saveSettings(view: Settings): void {
   // Only the settings themselves: the view's own fields stay out
   const { language, ledBrightness, pressAgainByMode, overlay, screenDisplay, diagnostics, tourSeen, macroGuideSeen } = view;
   const { muteForMeNoticeSeen, newsSeen, knob, wheel, shownPages, style, replay, padRecording, wrapped, wrappedSeen } = view;
-  const { gameSounds } = view;
+  const { gameSounds, quickRecording, loginItemOffered } = view;
   const settings = {
     language,
     ledBrightness,
@@ -256,6 +264,8 @@ export function saveSettings(view: Settings): void {
     style,
     replay,
     padRecording,
+    quickRecording,
+    loginItemOffered,
   };
   invoke("set_settings", { settings }).catch((error) => console.error("cannot save the settings", error));
 }

@@ -3,6 +3,7 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import { useTexts } from "../i18n";
 import { ChevronLeft, PlayIcon, PlusIcon, StopIcon } from "../icons";
 import { type Cut, drawPeaks, MAX_NAME, type OwnSound, soundAudio, soundPeaks, usePlayer } from "../ownSounds";
+import { Dialog } from "./PadPicker";
 
 /** The shortest sound the app saves, in seconds */
 const SHORTEST = 0.05;
@@ -11,10 +12,19 @@ const CLOSEST = 0.25;
 /** One bar of the wave every few pixels */
 const BAR_WIDTH = 3;
 const AMBER = "#ffb020";
+/** How long the editor is left still before what it holds is kept, in milliseconds */
+const DRAFT_PAUSE = 500;
 
 interface View {
   from: number;
   to: number;
+}
+
+/** What the editor was left with */
+export interface Draft {
+  name: string;
+  cut: Cut;
+  toVoicemod: boolean;
 }
 
 interface Props {
@@ -23,26 +33,43 @@ interface Props {
   /** The whole recording's length, in seconds */
   recorded: number;
   name: string;
+  /** Where it was left, to go on from there */
+  draft?: Draft;
   voicemod: {
     open: boolean;
     /** The user's own soundboard's name, where the sound goes */
     soundboard: string | null;
   };
+  /** For the latest recording, only once the user agrees to lose it */
   onBack: () => void;
-  /** Only for a new recording */
-  onRecordAgain?: () => void;
+  /** Only for a new recording: as it was left, to come back to */
+  onRecordAgain?: (draft: Draft) => void;
   /** A line under the title, as for a file of which only the start was kept */
   note?: string;
   onSaved: (id: string, toVoicemod: boolean, onPad: boolean) => void;
+  /** What it was left with, a moment after each change and as the editor goes, however it goes */
+  onDraft?: (draft: Draft) => void;
 }
 
-export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack, onRecordAgain, note, onSaved }: Props) {
+export function SoundEditor({
+  sound,
+  recorded,
+  name: firstName,
+  draft,
+  voicemod,
+  onBack,
+  onRecordAgain,
+  note,
+  onSaved,
+  onDraft,
+}: Props) {
   const all = useTexts();
   const texts = all.sounds.editor;
-  const [cut, setCut] = useState<Cut>(sound?.cut ?? { start: 0, end: recorded, fade: true, even: true });
-  const [name, setName] = useState(firstName);
+  const [cut, setCut] = useState<Cut>(draft?.cut ?? sound?.cut ?? { start: 0, end: recorded, fade: true, even: true });
+  const [name, setName] = useState(draft?.name ?? firstName);
   // A sound kept only here, by choice, stays so unless asked again
-  const [toVoicemod, setToVoicemod] = useState(sound ? !!sound.voicemod || sound.pending : true);
+  const [toVoicemod, setToVoicemod] = useState(draft?.toVoicemod ?? (sound ? !!sound.voicemod || sound.pending : true));
+  const [discarding, setDiscarding] = useState(false);
   const [view, setView] = useState<View>({ from: 0, to: recorded });
   const [peaks, setPeaks] = useState<number[]>([]);
   const [at, setAt] = useState(cut.start);
@@ -57,6 +84,17 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
   // For a drag, which reads it between renders
   const cutNow = useRef(cut);
   cutNow.current = cut;
+  const left = useRef({ name, cut, toVoicemod });
+  left.current = { name, cut, toVoicemod };
+  const tell = useRef(onDraft);
+  tell.current = onDraft;
+
+  // Not only as it goes: a window destroyed while hidden, or the app quit from the tray, unmounts nothing
+  useEffect(() => {
+    const timer = window.setTimeout(() => tell.current?.(left.current), DRAFT_PAUSE);
+    return () => window.clearTimeout(timer);
+  }, [name, cut, toVoicemod]);
+  useEffect(() => () => tell.current?.(left.current), []);
 
   // The wave follows the editor's width; the recording it read goes with it
   useEffect(() => {
@@ -269,16 +307,26 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
   const ticks = Array.from({ length: 7 }, (_, i) => view.from + (span * i) / 6);
   const inVoicemod = !!sound?.voicemod;
 
+  // A recording or a file not saved yet would be gone for good
+  const back = () => {
+    if (sound) {
+      onBack();
+    } else {
+      stop();
+      setDiscarding(true);
+    }
+  };
+
   return (
     <div className="sounds-view">
       <div className="sounds-subheader">
-        <button type="button" className="button ghost back-button" onClick={onBack}>
+        <button type="button" className="button ghost back-button" onClick={back}>
           <ChevronLeft />
           {all.sounds.back}
         </button>
         <h1>{texts.title}</h1>
         {onRecordAgain && (
-          <button type="button" className="button secondary" onClick={onRecordAgain}>
+          <button type="button" className="button secondary" onClick={() => onRecordAgain({ name, cut, toVoicemod })}>
             {texts.again}
           </button>
         )}
@@ -413,6 +461,27 @@ export function SoundEditor({ sound, recorded, name: firstName, voicemod, onBack
           {texts.savePad}
         </button>
       </div>
+
+      {discarding && (
+        <Dialog
+          label={texts.discard.title}
+          title={texts.discard.title}
+          subtitle={texts.discard.text}
+          className="compact"
+          onClose={() => setDiscarding(false)}
+        >
+          <div className="dialog-body" />
+          <footer>
+            <p />
+            <button type="button" className="button secondary" data-autofocus onClick={() => setDiscarding(false)}>
+              {texts.discard.keep}
+            </button>
+            <button type="button" className="button danger" onClick={onBack}>
+              {texts.discard.confirm}
+            </button>
+          </footer>
+        </Dialog>
+      )}
     </div>
   );
 

@@ -1,27 +1,82 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { type DragEvent, useEffect, useRef, useState } from "react";
-import { closedUp, type CustomPage, emptyPage, type Library, PAD_COUNT, useCustomPages, useLibrary } from "../customPages";
+import { type Dispatch, type DragEvent, type SetStateAction, useEffect, useRef, useState } from "react";
+import { type CustomPage, type Library, useCustomPages, useLibrary } from "../customPages";
 import { useDismiss } from "../dismiss";
 import { type Texts, useTexts } from "../i18n";
-import { SearchSelect } from "../SearchSelect";
 import { DotsIcon, EditIcon, ImportIcon, PlayIcon, PlusIcon, StopIcon } from "../icons";
-import { drawPeaks, type OwnSound, type ReplayOutcome, type Sources, soundAudio, useOwnSounds, usePlayer } from "../ownSounds";
+import {
+  type Devices,
+  drawPeaks,
+  type OwnSound,
+  type ReplayOutcome,
+  type Sources,
+  soundAudio,
+  useOwnSounds,
+  usePlayer,
+} from "../ownSounds";
 import { useSettings } from "../settings";
 import type { Status } from "../status";
 import { Tabs } from "../Tabs";
 import { Dialog } from "./PadPicker";
+import { PadPlacer } from "./PadPlacer";
+import { PadRecordingCard, SourcesCard } from "./QuickRecording";
 import { ReplayCard } from "./ReplayCard";
 import { LookDialog, lookClass, lookStyle } from "./SoundLook";
 import { ExportPackDialog, ImportPackDialog, isPack, PACK_EXTENSION, type PackSummary } from "./SoundPacks";
-import { SoundEditor } from "./SoundEditor";
+import { type Draft, SoundEditor } from "./SoundEditor";
 import { SoundRecorder } from "./SoundRecorder";
 
-type View =
-  | { kind: "list" }
-  | { kind: "record" }
-  | { kind: "edit"; sound: OwnSound | null; recorded: number; name: string; imported?: { cutShort: boolean } };
+interface Editing {
+  kind: "edit";
+  sound: OwnSound | null;
+  recorded: number;
+  name: string;
+  imported?: { cutShort: boolean };
+  draft?: Draft;
+}
+
+export type SoundsView =
+  // A tab opened from elsewhere, as Quick recording from Drezimo's page: the take waits behind it, and a notice leads back
+  | { kind: "list"; take?: Editing }
+  // Recording again: the take before waits until a new one takes its place
+  | { kind: "record"; take?: Editing }
+  | Editing;
+
+const TAKE_KEY = "drezimo.take";
+
+/**
+ * What the page shows, kept by the window. A recording or a file not saved yet waits in the editor, also for the next
+ * time the window opens: until then it stays the latest recording on disk.
+ */
+export function useSoundsView(): [SoundsView, Dispatch<SetStateAction<SoundsView>>] {
+  const [view, setView] = useState<SoundsView>(() => {
+    try {
+      const take = JSON.parse(localStorage.getItem(TAKE_KEY) ?? "null");
+      if (take) return { ...take, kind: "edit", sound: null };
+    } catch {
+      // As if there were none
+    }
+    return { kind: "list" };
+  });
+  useEffect(() => {
+    try {
+      const take = takeOf(view);
+      if (take) localStorage.setItem(TAKE_KEY, JSON.stringify(take));
+      else localStorage.removeItem(TAKE_KEY);
+    } catch {
+      // Kept while the window is open only
+    }
+  }, [view]);
+  return [view, setView];
+}
+
+/** A recording or a file not saved yet, in the editor, recorded again or waiting behind a tab */
+export function takeOf(view: SoundsView): Editing | null {
+  if (view.kind === "edit") return view.sound ? null : view;
+  return view.take ?? null;
+}
 
 /** What the open dialog offers; a file dropped is tried whatever its name */
 const IMPORTED = ["mp3", "wav", "ogg", "flac", "m4a", "aac", "mp4", "m4v", "mov", "mkv", "webm", "aiff"];
@@ -34,8 +89,34 @@ interface Imported {
   cutShort: boolean;
 }
 
-export type SoundsTab = "sounds" | "replay";
-const TABS: SoundsTab[] = ["sounds", "replay"];
+/** A file picked, by its path, or dropped */
+type Source = string | File;
+
+function nameOf(source: Source): string {
+  return typeof source === "string" ? (source.split(/[\\/]/).pop() ?? source) : source.name;
+}
+
+/** Several files imported at once */
+interface ImportReport {
+  added: number;
+  failed: { name: string; reason: string }[];
+  /** Of which only the first minutes were kept */
+  cutShort: string[];
+  /** One among them, opened once the report is read */
+  pack: Source | null;
+}
+
+/** Several files being imported, kept by the window: the page can be left before they are all in */
+export interface Batch {
+  progress: { at: number; count: number } | null;
+  /** What came of them, waiting to be read on the list */
+  report: ImportReport | null;
+}
+
+export const NO_BATCH: Batch = { progress: null, report: null };
+
+export type SoundsTab = "sounds" | "quick";
+const TABS: SoundsTab[] = ["sounds", "quick"];
 
 const TOAST_TIME = 4000;
 
@@ -44,26 +125,41 @@ interface Props {
   /** Kept by the window, so the page opens again on it */
   tab: SoundsTab;
   onTab: (tab: SoundsTab) => void;
+  view: SoundsView;
+  onView: Dispatch<SetStateAction<SoundsView>>;
+  batch: Batch;
+  onBatch: (batch: Batch) => void;
+  onRecording: (recording: boolean) => void;
   onOpenBoard: () => void;
 }
 
-export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
+export function SoundsPage(props: Props) {
+  const { status, tab, onTab, view, onView: setView, batch, onBatch, onRecording, onOpenBoard } = props;
   const all = useTexts();
   const texts = all.sounds;
   const sounds = useOwnSounds();
   const settings = useSettings();
   const library = useLibrary();
-  const [pages, savePages] = useCustomPages();
-  const [view, setView] = useState<View>({ kind: "list" });
+  const [pages, savePages, , savePagesNow] = useCustomPages();
   const [placing, setPlacing] = useState<string | null>(null);
-  // Just saved for Voicemod: once it is there, the pad picker opens, or a toast says so
+  // Just saved for Voicemod: once it is there, or waits for it, the pad picker opens, or a toast says so
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // One file; several go one after the other, with their progress kept by the window
   const [importing, setImporting] = useState(false);
+  const { progress, report } = batch;
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pack, setPack] = useState<PackSummary | null>(null);
+  const [devices, setDevices] = useState<Devices | null>(null);
+  // Listed each time the tab opens, so a device plugged in meanwhile shows
+  useEffect(() => {
+    if (tab !== "quick") return;
+    invoke<Devices>("recording_devices")
+      .then(setDevices)
+      .catch(() => {});
+  }, [tab]);
   // A pack still open when the page goes is let go
   const packNow = useRef(pack);
   packNow.current = pack;
@@ -75,6 +171,14 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
   );
   const textsNow = useRef(texts);
   textsNow.current = texts;
+  // Until the page or its list is left: several files imported meanwhile are told on return instead
+  const listShown = useRef(false);
+  useEffect(() => {
+    listShown.current = view.kind === "list";
+    return () => {
+      listShown.current = false;
+    };
+  }, [view.kind]);
   const voicemodOpen = status.voicemod.state === "connected";
   const ownSoundboard = library?.soundboards.find((soundboard) => soundboard.custom) ?? null;
 
@@ -109,7 +213,8 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       setWaiting(null);
     } else if (sound.pending) {
       setWaiting(null);
-      setToast(texts.toasts.pending);
+      if (waiting.onPad) setPlacing(sound.id);
+      else setToast(texts.toasts.pending);
     } else if (sound.voicemod && !sound.outdated) {
       setWaiting(null);
       if (waiting.onPad) setPlacing(sound.id);
@@ -125,42 +230,95 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       name: imported.name || texts.importer.untitled,
       imported: { cutShort: imported.cutShort },
     });
-  const notOpened = (reason: unknown) =>
-    setToast(texts.importer.reasons[String(reason)] ?? texts.packs.reasons[String(reason)] ?? texts.importer.reasons.damaged);
+  const reasonOf = (reason: unknown) =>
+    texts.importer.reasons[String(reason)] ?? texts.packs.reasons[String(reason)] ?? texts.importer.reasons.damaged;
+  const notOpened = (reason: unknown) => setToast(reasonOf(reason));
 
-  // A sound or video opens in the editor; a pack of sounds says what it adds
+  const openPack = (source: Source) =>
+    (typeof source === "string"
+      ? invoke<PackSummary>("open_pack_file", { path: source })
+      : source.arrayBuffer().then((buffer) => invoke<PackSummary>("open_pack_data", new Uint8Array(buffer)))
+    ).then(setPack);
+
+  // In the editor, as the latest recording
+  const openSound = (source: Source) =>
+    (typeof source === "string"
+      ? invoke<Imported>("import_sound_file", { path: source })
+      : source.arrayBuffer().then((buffer) =>
+          invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
+            headers: { name: encodeURIComponent(source.name) },
+          })
+        )
+    ).then(opened);
+
+  // Straight into the list: whether only its first minutes were kept
+  const addSound = (source: Source) =>
+    typeof source === "string"
+      ? invoke<boolean>("add_sound_file", { path: source, untitled: texts.importer.untitled })
+      : source.arrayBuffer().then((buffer) =>
+          invoke<boolean>("add_sound_data", new Uint8Array(buffer), {
+            headers: { name: encodeURIComponent(source.name), untitled: encodeURIComponent(texts.importer.untitled) },
+          })
+        );
+
+  // One file opens in the editor, or says what its pack adds. Several go into the list one after the other, and a pack
+  // among them opens after
+  const importAll = async (sources: Source[]) => {
+    const tooBig = (source: Source) => typeof source !== "string" && source.size > MAX_DROPPED;
+    if (sources.length === 1) {
+      const [source] = sources;
+      setImporting(true);
+      if (tooBig(source)) setToast(texts.importer.tooBig);
+      else await (isPack(nameOf(source)) ? openPack(source) : openSound(source)).catch(notOpened);
+      setImporting(false);
+      return;
+    }
+    const [pack, ...morePacks] = sources.filter((source) => isPack(nameOf(source)));
+    const outcome: ImportReport = {
+      added: 0,
+      failed: morePacks.map((source) => ({ name: nameOf(source), reason: texts.importer.reasons.onePack })),
+      cutShort: [],
+      pack: null,
+    };
+    const files = sources.filter((source) => !isPack(nameOf(source)));
+    for (const [index, source] of files.entries()) {
+      onBatch({ progress: { at: index + 1, count: files.length }, report: null });
+      const name = nameOf(source);
+      if (tooBig(source)) {
+        outcome.failed.push({ name, reason: texts.importer.tooBig });
+        continue;
+      }
+      try {
+        if (await addSound(source)) outcome.cutShort.push(name);
+        outcome.added++;
+      } catch (reason) {
+        outcome.failed.push({ name, reason: reasonOf(reason) });
+      }
+    }
+    if (pack && tooBig(pack)) outcome.failed.push({ name: nameOf(pack), reason: texts.importer.tooBig });
+    else if (pack) outcome.pack = pack;
+    if (outcome.failed.length > 0 || outcome.cutShort.length > 0 || !listShown.current) {
+      onBatch({ progress: null, report: outcome });
+      return;
+    }
+    onBatch(NO_BATCH);
+    if (outcome.added > 0) setToast(texts.importer.imported(outcome.added));
+    if (outcome.pack) openPack(outcome.pack).catch(notOpened);
+  };
+
   const importFile = async () => {
-    const path = await open({
-      multiple: false,
+    const paths = await open({
+      multiple: true,
       directory: false,
       filters: [{ name: texts.importer.files, extensions: [...IMPORTED, PACK_EXTENSION] }],
     });
-    if (typeof path !== "string") return;
-    setImporting(true);
-    const reading = isPack(path)
-      ? invoke<PackSummary>("open_pack_file", { path }).then(setPack)
-      : invoke<Imported>("import_sound_file", { path }).then(opened);
-    reading.catch(notOpened).finally(() => setImporting(false));
+    if (paths && paths.length > 0) importAll(paths);
   };
 
-  const importDropped = (file: File) => {
-    if (file.size > MAX_DROPPED) {
-      setToast(texts.importer.tooBig);
-      return;
-    }
-    setImporting(true);
-    file
-      .arrayBuffer()
-      .then((buffer) =>
-        isPack(file.name)
-          ? invoke<PackSummary>("open_pack_data", new Uint8Array(buffer)).then(setPack)
-          : invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
-              headers: { name: encodeURIComponent(file.name) },
-            }).then(opened)
-      )
-      .catch(notOpened)
-      .finally(() => setImporting(false));
-  };
+  // A take waiting behind the tabs: what would open the editor or the recorder waits until it is saved or discarded, as
+  // a recording or a file opened takes its place
+  const takeAside = view.kind === "list" ? (view.take ?? null) : null;
+  const refused = importing || progress !== null || takeAside !== null;
 
   // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
   const forUs = (event: DragEvent) =>
@@ -170,8 +328,8 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       if (!forUs(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      event.dataTransfer.dropEffect = importing ? "none" : "copy";
-      setDropping(!importing);
+      event.dataTransfer.dropEffect = refused ? "none" : "copy";
+      setDropping(!refused);
     },
     onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
@@ -181,18 +339,19 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
       event.preventDefault();
       event.stopPropagation();
       setDropping(false);
-      const file = event.dataTransfer.files[0];
-      if (file && !importing) importDropped(file);
+      const files = Array.from(event.dataTransfer.files);
+      if (files.length > 0 && !refused) importAll(files);
     },
   };
 
   if (view.kind === "record") {
     return (
       <SoundRecorder
-        onBack={() => setView({ kind: "list" })}
+        onBack={() => setView(view.take ?? { kind: "list" })}
         onRecorded={(recorded, sources: Sources) =>
           setView({ kind: "edit", sound: null, recorded, name: texts.editor.names[sources] })
         }
+        onRecording={onRecording}
       />
     );
   }
@@ -203,20 +362,24 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         sound={view.sound}
         recorded={view.recorded}
         name={view.name}
+        draft={view.draft}
         voicemod={{ open: voicemodOpen, soundboard: ownSoundboard?.name ?? null }}
         onBack={() => setView({ kind: "list" })}
-        onRecordAgain={view.sound || view.imported ? undefined : () => setView({ kind: "record" })}
+        onRecordAgain={
+          view.sound || view.imported ? undefined : (draft) => setView({ kind: "record", take: { ...view, draft } })
+        }
         note={view.imported?.cutShort ? texts.importer.cutShort : undefined}
         onSaved={(id, toVoicemod, onPad) => {
           setView({ kind: "list" });
           if (!toVoicemod) setToast(texts.toasts.saved);
           else setWaiting({ id, onPad });
         }}
+        onDraft={(draft) => setView((current) => (current.kind === "edit" && !current.sound ? { ...current, draft } : current))}
       />
     );
   }
 
-  const placingSound = sounds?.find((sound) => sound.id === placing && sound.voicemod);
+  const placingSound = sounds?.find((sound) => sound.id === placing);
   const deletingSound = sounds?.find((sound) => sound.id === deleting);
   const mine = sounds?.filter((sound) => sound.origin !== "replay") ?? null;
   const replays = sounds?.filter((sound) => sound.origin === "replay") ?? null;
@@ -230,10 +393,14 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
           sound={sound}
           library={library}
           pages={pages ?? []}
-          onEdit={() => {
-            if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
-            setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
-          }}
+          onEdit={
+            takeAside
+              ? undefined
+              : () => {
+                  if (sound.fresh) invoke("seen_own_sound", { id: sound.id }).catch(() => {});
+                  setView({ kind: "edit", sound, recorded: sound.recorded, name: sound.name });
+                }
+          }
           onPlace={() => setPlacing(sound.id)}
           onDelete={() => setDeleting(sound.id)}
           onExported={(done) => setToast(done ? texts.toasts.exported : texts.toasts.notExported)}
@@ -242,6 +409,10 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
     </ul>
   );
 
+  let importLabel = texts.importer.button;
+  if (progress) importLabel = texts.importer.progress(progress.at, progress.count);
+  else if (importing) importLabel = texts.importer.opening;
+
   const tools = (
     <>
       {sounds && sounds.length > 0 && (
@@ -249,11 +420,11 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
           {texts.packs.exportButton}
         </button>
       )}
-      <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
+      <button type="button" className="button secondary with-icon" disabled={refused} onClick={importFile}>
         <ImportIcon />
-        {importing ? texts.importer.opening : texts.importer.button}
+        {importLabel}
       </button>
-      <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
+      <button type="button" className="button with-icon" disabled={!!takeAside} onClick={() => setView({ kind: "record" })}>
         <PlusIcon />
         {texts.newSound}
       </button>
@@ -270,7 +441,22 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
         {tab === "sounds" && mine && mine.length > 0 && <div className="page-tools">{tools}</div>}
       </header>
 
-      <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ replay: freshReplays }}>
+      {takeAside && (
+        <div className="notice warning">
+          <span className="dot warning" />
+          <p>
+            <strong>{texts.takeWaiting.title}</strong>
+            <span className="muted">{texts.takeWaiting.text}</span>
+          </p>
+          <div className="notice-actions">
+            <button type="button" className="button" onClick={() => setView(takeAside)}>
+              {texts.takeWaiting.open}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <Tabs label={all.nav.sounds} tabs={TABS} names={texts.tabs} tab={tab} onTab={onTab} counts={{ quick: freshReplays }}>
         {tab === "sounds" && (
           <>
             {mine && mine.length === 0 && (
@@ -284,9 +470,15 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
             {mine && list(mine)}
           </>
         )}
-        {tab === "replay" && (
+        {tab === "quick" && (
           <>
-            {settings && <ReplayCard settings={settings} onOpenBoard={onOpenBoard} />}
+            {settings && (
+              <>
+                <SourcesCard settings={settings} devices={devices} />
+                <ReplayCard settings={settings} devices={devices} onOpenBoard={onOpenBoard} />
+                <PadRecordingCard settings={settings} />
+              </>
+            )}
             {replays && (
               <section className="saved-replays">
                 <h2>{texts.savedReplays}</h2>
@@ -299,12 +491,37 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
 
       {placingSound && (
         <PadPlacer
-          sound={placingSound}
+          name={placingSound.name}
+          pad={
+            placingSound.voicemod
+              ? {
+                  kind: "sound",
+                  id: placingSound.voicemod.id,
+                  name: placingSound.name,
+                  label: "",
+                  colour: placingSound.colour,
+                }
+              : null
+          }
           pages={pages ?? []}
           onPlace={(next, page, pad) => {
             savePages(next);
             setPlacing(null);
             setToast(texts.toasts.placed(page, pad + 1));
+          }}
+          onWait={async (page, pad, made) => {
+            setPlacing(null);
+            if (made) {
+              savePages(made);
+              await savePagesNow();
+            }
+            invoke<number | null>("set_own_sound_place", { id: placingSound.id, place: { page: page.id, pad } })
+              .then((placed) =>
+                setToast(
+                  placed === null ? texts.toasts.placeLater(page.name, pad + 1) : texts.toasts.placed(page.name, placed + 1)
+                )
+              )
+              .catch((reason) => console.error("cannot keep the sound's pad", reason));
           }}
           onClose={() => setPlacing(null)}
         />
@@ -328,6 +545,15 @@ export function SoundsPage({ status, tab, onTab, onOpenBoard }: Props) {
           onDone={(count) => {
             setExporting(false);
             setToast(count === null ? texts.packs.notExported : texts.packs.exported(count));
+          }}
+        />
+      )}
+      {report && (
+        <ImportReportDialog
+          report={report}
+          onClose={() => {
+            onBatch(NO_BATCH);
+            if (report.pack) openPack(report.pack).catch(notOpened);
           }}
         />
       )}
@@ -383,7 +609,8 @@ interface RowProps {
   sound: OwnSound;
   library: Library | null;
   pages: CustomPage[];
-  onEdit: () => void;
+  /** None while it cannot be cut again */
+  onEdit?: () => void;
   onPlace: () => void;
   onDelete: () => void;
   onExported: (done: boolean) => void;
@@ -401,6 +628,8 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const inVoicemod = stillInVoicemod(sound, library);
   const state = stateOf(sound, inVoicemod);
   const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
+  // Kept for when Voicemod has it
+  const waitsFor = sound.place && pages.find((page) => page.id === sound.place?.page);
 
   // Again when its size changes, or it shows empty
   useEffect(() => {
@@ -455,8 +684,10 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
         {texts.update}
       </button>
     );
-  } else if (state === "voicemod") {
-    const placeText = place ? texts.onPage(place.page, place.pad) : texts.onPad;
+  } else if (state === "voicemod" || state === "pending") {
+    let placeText = texts.onPad;
+    if (place) placeText = texts.onPage(place.page, place.pad);
+    else if (waitsFor) placeText = texts.goesOn(waitsFor.name, sound.place!.pad + 1);
     action = (
       <button type="button" className="button secondary" title={placeText} onClick={onPlace}>
         {placeText}
@@ -494,7 +725,14 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
       </span>
       <div className="own-sound-actions">
         {action}
-        <button type="button" className="icon-button" aria-label={texts.cutAgain} title={texts.cutAgain} onClick={onEdit}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={texts.cutAgain}
+          title={texts.cutAgain}
+          disabled={!onEdit}
+          onClick={onEdit}
+        >
           <EditIcon />
         </button>
         <div className="anchor" ref={menu}>
@@ -556,98 +794,38 @@ function made(created: number, texts: Texts["sounds"]): string {
   });
 }
 
-interface PlacerProps {
-  sound: OwnSound;
-  pages: CustomPage[];
-  /** The pages with the sound on its pad, and where it went */
-  onPlace: (pages: CustomPage[], page: string, pad: number) => void;
-  onClose: () => void;
-}
-
-/** Puts a sound in Voicemod on a pad of the user's own pages */
-function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
-  const texts = useTexts().sounds.picker;
-  const [pageId, setPageId] = useState(pages[0]?.id ?? "");
-  const page = pages.find((one) => one.id === pageId) ?? pages[0];
-  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: sound.colour };
-
-  // A page without gaps takes it on its first free pad
-  const placeAt = (index: number) => {
-    const placed = page.pads.map((old, i) => (i === index ? pad : old));
-    const pads = page.compact ? closedUp(placed) : placed;
-    onPlace(
-      pages.map((one) => (one.id === page.id ? { ...one, pads } : one)),
-      page.name,
-      pads.indexOf(pad)
-    );
-  };
-
+/** Which of several files were imported, which not and why */
+function ImportReportDialog({ report, onClose }: { report: ImportReport; onClose: () => void }) {
+  const texts = useTexts().sounds.importer.report;
+  const subtitle = [report.added > 0 && texts.text, report.pack && texts.packNext].filter(Boolean).join(" ");
   return (
     <Dialog
-      label={texts.title(sound.name)}
-      title={texts.title(sound.name)}
-      subtitle={texts.text}
-      className="placer"
+      label={texts.title(report.added)}
+      title={texts.title(report.added)}
+      subtitle={subtitle || undefined}
+      className="compact pack-dialog"
       onClose={onClose}
     >
       <div className="dialog-body">
-        {page ? (
+        {report.failed.length > 0 && (
           <>
-            {pages.length > 1 && (
-              <div className="placer-page">
-                {texts.page}
-                <SearchSelect
-                  label={texts.page}
-                  options={pages.map((one) => ({ value: one.id, label: one.name }))}
-                  value={page.id}
-                  autoFocus
-                  onChange={setPageId}
-                />
-              </div>
-            )}
-            <div className="pads placer-pads">
-              {Array.from({ length: PAD_COUNT }, (_, i) => {
-                const current = page.pads[i];
-                const currentName = current
-                  ? current.label || ("name" in current && current.name) || (current.kind === "action" ? "•" : "")
-                  : "";
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    className={current ? "pad placer-pad used" : "pad placer-pad empty"}
-                    title={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
-                    aria-label={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
-                    onClick={() => placeAt(i)}
-                  >
-                    {current ? <span>{currentName}</span> : <PlusIcon />}
-                  </button>
-                );
-              })}
-            </div>
+            <p>{texts.failed}</p>
+            <ul className="pack-names import-failed">
+              {report.failed.map(({ name, reason }, i) => (
+                <li key={i}>
+                  {name}
+                  <small>{reason}</small>
+                </li>
+              ))}
+            </ul>
           </>
-        ) : (
-          <div className="placer-none">
-            <p className="muted">{texts.noPages}</p>
-            <button
-              type="button"
-              className="button"
-              data-autofocus
-              onClick={() => {
-                const made = emptyPage(texts.pageName);
-                made.pads[0] = pad;
-                onPlace([made], made.name, 0);
-              }}
-            >
-              {texts.makePage}
-            </button>
-          </div>
         )}
+        {report.cutShort.length > 0 && <p className="muted">{texts.cutShort(report.cutShort.join(", "))}</p>}
       </div>
       <footer>
         <p />
-        <button type="button" className="button secondary" onClick={onClose}>
-          {texts.later}
+        <button type="button" className="button" data-autofocus onClick={onClose}>
+          {texts.close}
         </button>
       </footer>
     </Dialog>

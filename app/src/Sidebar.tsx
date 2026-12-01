@@ -17,6 +17,9 @@ import type { Status } from "./status";
 
 export type PageId = "soundboard" | "sounds" | "pages" | "macros" | "board" | "overlay" | "games" | "diagnostics" | "settings";
 
+/** The sidebar's list, as it starts: Diagnostics joins it once turned on */
+export const PAGES: PageId[] = ["soundboard", "sounds", "pages", "macros", "board", "overlay", "games"];
+
 const ICONS: Record<PageId, ReactNode> = {
   soundboard: <SoundboardIcon />,
   sounds: <MicrophoneIcon />,

@@ -1,6 +1,7 @@
 //! Records a microphone, what the computer plays, or both mixed. The streams run while the recorder is open, for its
 //! level meters; what they hear is kept only between Record and Stop. What the computer plays is recorded through
-//! the output device: WASAPI's loopback on Windows, a Core Audio tap on macOS 14.6 and later.
+//! the output device: WASAPI's loopback on Windows, a Core Audio tap of the app's own on macOS 14.6 and later
+//! (`tap.rs`).
 
 use super::audio::{self, Frame, RATE};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -18,12 +19,11 @@ const METER_EVERY: Duration = Duration::from_millis(50);
 const MAX_GAIN: f32 = 2.0;
 
 // Why a source cannot record, as the window words them; any other reason is the system's own
-const GONE: &str = "gone";
+pub(super) const GONE: &str = "gone";
 const NO_MICROPHONE: &str = "noMicrophone";
 const NO_OUTPUT: &str = "noOutput";
+#[cfg(target_os = "macos")]
 const MACOS_TOO_OLD: &str = "macosTooOld";
-/// cpal records such a device's own microphone instead of what it plays
-const ALSO_MICROPHONE: &str = "alsoMicrophone";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -276,7 +276,7 @@ pub(super) fn stereo(frame: &[f32]) -> [f32; 2] {
 
 struct Session {
     // Dropped to stop them
-    streams: Vec<cpal::Stream>,
+    streams: Vec<Stream>,
     captures: Vec<Arc<Capture>>,
     started: Option<Instant>,
     /// Lowered to end the meters' thread
@@ -451,59 +451,106 @@ fn meter(app: &AppHandle, captures: &[Arc<Capture>], open: &AtomicBool) {
     }
 }
 
-fn start(host: &cpal::Host, source: &Source) -> Result<(cpal::Stream, Arc<Capture>), String> {
-    let (device, config) = open(host, source.kind, source.device.as_deref())?;
+fn start(host: &cpal::Host, source: &Source) -> Result<(Stream, Arc<Capture>), String> {
+    let input = open(host, source.kind, source.device.as_deref())?;
     let capture = Arc::new(Capture {
         kind: source.kind,
-        rate: config.sample_rate(),
-        channels: usize::from(config.channels()).max(1),
+        rate: input.config.sample_rate(),
+        channels: usize::from(input.config.channels()).max(1),
         gain: AtomicU32::new(source.gain.clamp(0.0, MAX_GAIN).to_bits()),
         heard: Mutex::new(Heard::default()),
     });
-    let stream = stream(&device, &config, &capture)?;
+    let stream = stream(input, &capture)?;
     Ok((stream, capture))
+}
+
+/// A source's device, ready to record
+pub(super) struct Input {
+    pub device: cpal::Device,
+    pub config: cpal::SupportedStreamConfig,
+    #[cfg(target_os = "macos")]
+    tap: Option<super::tap::Tap>,
+}
+
+/// A source recording: dropped, it stops, then its tap goes
+pub(super) struct Stream {
+    _stream: cpal::Stream,
+    #[cfg(target_os = "macos")]
+    _tap: Option<super::tap::Tap>,
 }
 
 /// The device of a source, the system's when none is named, and the way it sends its sound. A microphone left to the
 /// system is the one the recorder suggests, so not another program's.
-pub(super) fn open(
-    host: &cpal::Host,
-    kind: Kind,
-    device: Option<&str>,
-) -> Result<(cpal::Device, cpal::SupportedStreamConfig), String> {
+pub(super) fn open(host: &cpal::Host, kind: Kind, device: Option<&str>) -> Result<Input, String> {
     let device = match (device, kind) {
         (Some(id), _) => id.parse().ok().and_then(|id| host.device_by_id(&id)).ok_or(GONE)?,
         (None, Kind::Microphone) => suggested_microphone(host).ok_or(NO_MICROPHONE)?,
         (None, Kind::Computer) => host.default_output_device().ok_or(NO_OUTPUT)?,
     };
-    let config = match kind {
-        Kind::Microphone => device.default_input_config(),
-        Kind::Computer => {
-            if !computer_audio() {
-                return Err(MACOS_TOO_OLD.into());
-            }
-            // A headset that is one device both ways: cpal's tap is only for an output without an input
-            if cfg!(target_os = "macos") && device.supports_input() {
-                return Err(ALSO_MICROPHONE.into());
-            }
-            device.default_output_config()
+    match kind {
+        Kind::Microphone => {
+            let config = device.default_input_config().map_err(|error| error.to_string())?;
+            Ok(Input {
+                device,
+                config,
+                #[cfg(target_os = "macos")]
+                tap: None,
+            })
         }
+        Kind::Computer => computer(host, device),
     }
-    .map_err(|error| error.to_string())?;
-    Ok((device, config))
+}
+
+/// What an output plays: cpal records it through WASAPI's loopback
+#[cfg(not(target_os = "macos"))]
+fn computer(_host: &cpal::Host, output: cpal::Device) -> Result<Input, String> {
+    let config = output.default_output_config().map_err(|error| error.to_string())?;
+    Ok(Input { device: output, config })
+}
+
+/// What an output plays, through a tap of the app's own
+#[cfg(target_os = "macos")]
+fn computer(host: &cpal::Host, output: cpal::Device) -> Result<Input, String> {
+    if !computer_audio() {
+        return Err(MACOS_TOO_OLD.into());
+    }
+    let (device, tap) = super::tap::Tap::of(host, &output)?;
+    let config = device.default_input_config().map_err(|error| error.to_string())?;
+    Ok(Input {
+        device,
+        config,
+        tap: Some(tap),
+    })
 }
 
 fn suggested_microphone(host: &cpal::Host) -> Option<cpal::Device> {
-    let found = devices().microphones.into_iter().find(|choice| choice.suggested)?;
-    found.id.parse().ok().and_then(|id| host.device_by_id(&id))
+    suggested_microphone_id(host)?
+        .parse()
+        .ok()
+        .and_then(|id| host.device_by_id(&id))
 }
 
-/// Starts a stream that gives `hearer` what it hears
-pub(super) fn stream<H: Hears>(
-    device: &cpal::Device,
-    config: &cpal::SupportedStreamConfig,
-    hearer: &Arc<H>,
-) -> Result<cpal::Stream, String> {
+/// The microphone `suggest` picks. The system's, when it is a voice, is that one: only then are all the devices listed,
+/// which takes a while on Windows.
+pub(super) fn suggested_microphone_id(host: &cpal::Host) -> Option<String> {
+    if let Some(device) = host.default_input_device().filter(|device| !is_tap(device))
+        && let Ok(id) = device.id()
+        && device
+            .description()
+            .is_ok_and(|description| is_a_voice(description.name()))
+    {
+        return Some(id.to_string());
+    }
+    devices()
+        .microphones
+        .into_iter()
+        .find(|choice| choice.suggested)
+        .map(|choice| choice.id)
+}
+
+/// Starts a stream that gives `hearer` what `input` hears
+pub(super) fn stream<H: Hears>(input: Input, hearer: &Arc<H>) -> Result<Stream, String> {
+    let (device, config) = (&input.device, &input.config);
     let stream = match config.sample_format() {
         SampleFormat::F32 => build::<f32, H>(device, config, hearer),
         SampleFormat::I16 => build::<i16, H>(device, config, hearer),
@@ -515,7 +562,11 @@ pub(super) fn stream<H: Hears>(
         other => return Err(format!("unsupported sample format {other}")),
     }?;
     stream.play().map_err(|error| error.to_string())?;
-    Ok(stream)
+    Ok(Stream {
+        _stream: stream,
+        #[cfg(target_os = "macos")]
+        _tap: input.tap,
+    })
 }
 
 fn build<T, H: Hears>(
@@ -567,7 +618,11 @@ pub fn devices() -> Devices {
             })
             .collect()
     };
-    let inputs = host.input_devices().map(Iterator::collect).unwrap_or_default();
+    // The app's own taps, while one records, are no microphone
+    let inputs = host
+        .input_devices()
+        .map(|inputs| inputs.filter(|device| !is_tap(device)).collect())
+        .unwrap_or_default();
     let outputs = host.output_devices().map(Iterator::collect).unwrap_or_default();
     let mut microphones = choices(inputs, &default_input);
     let mut outputs = choices(outputs, &default_output);
@@ -580,9 +635,21 @@ pub fn devices() -> Devices {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn is_tap(device: &cpal::Device) -> bool {
+    device
+        .id()
+        .is_ok_and(|id| id.to_string().contains(super::tap::ID_PREFIX))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_tap(_device: &cpal::Device) -> bool {
+    false
+}
+
 /// Core Audio taps came with macOS 14.2, and record reliably from 14.6; the app links them weakly (build.rs)
 #[cfg(target_os = "macos")]
-fn computer_audio() -> bool {
+pub(super) fn computer_audio() -> bool {
     let mut version = [0u8; 32];
     let mut length = version.len();
     let read = unsafe {
@@ -604,7 +671,7 @@ fn computer_audio() -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn computer_audio() -> bool {
+pub(super) fn computer_audio() -> bool {
     true
 }
 
@@ -667,6 +734,32 @@ mod tests {
             "Line (Voicemod Virtual Audio Device)",
             "where the computer plays"
         );
+    }
+
+    #[test]
+    fn the_systems_microphone_is_suggested_whenever_it_is_a_voice() {
+        // As `suggested_microphone_id` takes it without listing the others
+        for names in [
+            [
+                ("Voicemod Virtual Audio Device", false),
+                ("Headset (Logitech G435)", true),
+                ("Microfono (Realtek(R) Audio)", false),
+            ],
+            [
+                ("Microfono (Realtek(R) Audio)", false),
+                ("CABLE Output (VB-Audio Virtual Cable)", false),
+                ("Headset (Logitech G435)", true),
+            ],
+            [
+                ("Headset (Logitech G435)", true),
+                ("Microfono (Realtek(R) Audio)", false),
+                ("BlackHole 2ch", false),
+            ],
+        ] {
+            let mut microphones = choices(&names);
+            suggest(&mut microphones, true);
+            assert_eq!(suggested(&microphones), "Headset (Logitech G435)", "{names:?}");
+        }
     }
 
     fn capture(rate: u32, channels: usize) -> Capture {

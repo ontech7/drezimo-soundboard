@@ -340,8 +340,16 @@ p {
   line-height: 1.5;
 }
 
-.waiting-card .button {
+.waiting-card .button,
+.offline-card .button {
   margin-top: 14px;
+}
+
+/* Under Open Voicemod, when it did not open */
+.open-failed {
+  margin-top: 8px;
+  color: #ff8a8a;
+  font-size: 12.5px;
 }
 
 @keyframes waiting {
@@ -1853,6 +1861,12 @@ button:disabled {
   align-self: center;
 }
 
+/* On a line of its own at the foot of the bar, so the fields stay lined up */
+.inspector-note {
+  flex-basis: 100%;
+  order: 1;
+}
+
 .inspector .identity {
   align-self: center;
   width: 150px;
@@ -1871,6 +1885,14 @@ button:disabled {
 
 .inspector .identity .muted {
   font-size: 12px;
+}
+
+/* What an action pad still needs, above its options */
+.inspector-note {
+  flex-basis: 100%;
+  order: 9;
+  margin: 0;
+  font-size: 12.5px;
 }
 
 .field {
@@ -2330,6 +2352,62 @@ input::placeholder {
   color: #c9c9cf;
 }
 
+/* A sound in the pad picker, with its preview over its picture */
+.sound-choice {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.sound-choice:hover .choice:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.choice-preview {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 60%);
+  color: var(--text);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s;
+}
+
+.sound-choice:hover .choice-preview,
+.choice-preview:focus-visible,
+.choice-preview.playing {
+  opacity: 1;
+}
+
+.sound-choice:hover .choice-preview:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.choice-preview:hover:not(:disabled) {
+  background: var(--amber);
+  color: #111;
+}
+
+.choice-preview.playing {
+  background: var(--ok);
+  color: #111;
+}
+
+.choice-preview .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .macro-editor {
   display: flex;
   flex-direction: column;
@@ -2352,6 +2430,12 @@ input::placeholder {
   overflow: hidden;
   font-size: 12.5px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Why Try is off, beside it */
+.macro-head .try-needs {
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
@@ -4278,10 +4362,19 @@ main:focus {
   overflow: hidden;
 }
 
-/* Tighter, so that the settings at its foot fit the window's height */
+/* Tighter, and of fixed heights whatever the system's font, so that the settings at its foot fit the window's height */
 .tour-window .sidebar {
   --sidebar-gap: 12px;
-  padding-block: 14px;
+  padding-block: 12px;
+}
+
+.tour-window .sidebar button {
+  height: 28px;
+  padding-block: 0;
+}
+
+.tour-window .connections p {
+  line-height: 16px;
 }
 
 .tour-window .calling {
@@ -5789,6 +5882,13 @@ button.wheel-label {
   outline-offset: -2px;
 }
 
+/* Taken, for a sound that waits for Voicemod: it only goes on a free pad */
+.placer-pad:disabled {
+  outline: none;
+  cursor: default;
+  opacity: 0.45;
+}
+
 .placer-pad.empty .icon {
   width: 16px;
   height: 16px;
@@ -5975,6 +6075,16 @@ button.wheel-label {
 .replay-icon svg {
   width: 22px;
   height: 22px;
+}
+
+.replay-icon.sources {
+  background: color-mix(in srgb, var(--ok) 14%, var(--card));
+  color: var(--ok);
+}
+
+.replay-icon.pad {
+  background: color-mix(in srgb, var(--amber) 14%, var(--card));
+  color: var(--amber);
 }
 
 .replay-live {
@@ -6324,6 +6434,13 @@ button.wheel-label {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--raised);
+}
+
+/* Several files imported: why one was not, under its name */
+.import-failed small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .pack-dialog .dialog-body > .check-row:last-child {

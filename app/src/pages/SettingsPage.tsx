@@ -5,16 +5,17 @@ import { Row, Section, Segmented, Toggle } from "../controls";
 import { type Texts, useTexts } from "../i18n";
 import { type Language, type SettingsView, saveSettings } from "../settings";
 import { newsOfLine } from "../news/changelog";
-import type { Status } from "../status";
+import type { FirmwareUpdate, Status } from "../status";
 import { type UpdateState, useUpdateState } from "../updates";
 import { Tabs } from "../Tabs";
 import { TrophiesTab, WrappedTab } from "../wrapped/WrappedSettings";
 
 export type SettingsTab = "general" | "advanced" | "trophies";
-const TABS: SettingsTab[] = ["general", "advanced", "trophies"];
+export const SETTINGS_TABS: SettingsTab[] = ["general", "advanced", "trophies"];
 
 interface About {
   version: string;
+  /** The firmware the app gives Drezimo */
   firmware: string;
 }
 
@@ -78,7 +79,13 @@ function UpdateRow({ update }: { update: PublishedUpdateState }) {
   );
 }
 
-function languages(texts: Texts): { value: Language; label: string }[] {
+/** Under Drezimo's firmware: the update the app is giving it, or one that did not go through */
+function firmwareNote(texts: Texts, update: FirmwareUpdate | null, firmware: string): string | undefined {
+  if (!update) return undefined;
+  return update.state === "failed" ? texts.boardFirmwareFailed(firmware) : texts.boardFirmwareUpdating(update.to);
+}
+
+export function languages(texts: Texts): { value: Language; label: string }[] {
   return [
     { value: "system", label: texts.system },
     { value: "italian", label: "Italiano" },
@@ -120,8 +127,10 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
   };
   // Undefined until known; null where the app cannot change it
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>();
+  const [loginFailed, setLoginFailed] = useState(false);
   const [about, setAbout] = useState<About>();
   const update = useUpdateState();
+  const { board } = status;
 
   useEffect(() => {
     invoke<boolean | null>("start_at_login").then(setStartAtLogin);
@@ -129,14 +138,18 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
   }, []);
 
   const changeStartAtLogin = (enabled: boolean) => {
+    setLoginFailed(false);
     invoke("set_start_at_login", { enabled })
       .catch((error) => console.error("cannot change the login item", error))
       .then(() => invoke<boolean | null>("start_at_login"))
-      .then(setStartAtLogin);
+      .then((now) => {
+        setStartAtLogin(now);
+        setLoginFailed(now !== enabled);
+      });
   };
 
   return (
-    <Tabs label={texts.nav.settings} tabs={TABS} names={texts.settingsTabs} tab={tab} onTab={onTab}>
+    <Tabs label={texts.nav.settings} tabs={SETTINGS_TABS} names={texts.settingsTabs} tab={tab} onTab={onTab}>
       {tab === "general" && (
         <Section>
           <Row label={texts.language}>
@@ -151,6 +164,7 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
             <Row
               label={texts.startAtLogin}
               text={startAtLogin === null ? texts.onlyInstalled : texts.startAtLoginText}
+              note={loginFailed ? texts.startAtLoginFailed : undefined}
               disabled={startAtLogin === null}
             >
               <Toggle
@@ -184,8 +198,11 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
               </button>
             </Row>
           )}
-          <Row label={texts.boardFirmware}>
-            <span className="value">{about.firmware}</span>
+          <Row label={texts.boardFirmware} text={firmwareNote(texts, status.firmwareUpdate, about.firmware)}>
+            <span className="value">{board.state === "connected" ? board.firmware : "—"}</span>
+          </Row>
+          <Row label={texts.voicemodVersion}>
+            <span className="value">{status.voicemodVersion ?? "—"}</span>
           </Row>
           <Row label={texts.voicemodLicense}>
             <span className="value">{status.license ? texts.license(status.license) : "—"}</span>

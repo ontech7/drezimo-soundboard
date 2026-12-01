@@ -106,6 +106,7 @@ export function sampleMacro(texts: Texts): { steps: Step[]; library: Library } {
       soundboards: [{ id: "tour", name: texts.tour.page, custom: false, sounds: [drumroll, tada] }],
       voices: [robot],
       favourites: false,
+      licensedFavourites: false,
     },
   };
 }
