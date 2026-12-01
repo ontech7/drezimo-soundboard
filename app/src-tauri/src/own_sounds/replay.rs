@@ -277,14 +277,15 @@ impl Source {
     }
 
     /// Stopped, moved away from the system's default, or refused a while ago
-    fn needs_opening(&self, now: Instant) -> bool {
+    fn needs_opening(&self, now: Instant, defaults: &[(Kind, Option<String>)]) -> bool {
         match &self.started {
             Ok(started) => {
                 started.ring.data.lock().unwrap().failed.is_some()
-                    || started
-                        .default
-                        .as_ref()
-                        .is_some_and(|opened| *opened != default_device(self.kind))
+                    || started.default.as_ref().is_some_and(|opened| {
+                        defaults
+                            .iter()
+                            .any(|(kind, default)| *kind == self.kind && default != opened)
+                    })
             }
             Err(_) => now >= self.retry,
         }
@@ -393,16 +394,34 @@ impl Replay {
     /// Opens again each source whose device changed under it, that stopped, or that was refused a while ago
     fn refresh(&self, app: &AppHandle) {
         let now = Instant::now();
-        let (wanted, kinds): (Wanted, Vec<Kind>) = {
+        let current = self
+            .running
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|running| running.wanted.clone());
+        let Some(wanted) = current else { return };
+        // Looked up with the lock free: the window's polls wait on it
+        let defaults: Vec<(Kind, Option<String>)> = wanted
+            .quick
+            .sources
+            .kinds()
+            .into_iter()
+            .filter(|kind| wanted.quick.device(*kind).is_none())
+            .map(|kind| (kind, default_device(kind)))
+            .collect();
+        let kinds: Vec<Kind> = {
             let running = self.running.lock().unwrap();
-            let Some(running) = running.as_ref() else { return };
-            let kinds = running
+            // Turned off or changed meanwhile
+            let Some(running) = running.as_ref().filter(|running| running.wanted == wanted) else {
+                return;
+            };
+            running
                 .sources
                 .iter()
-                .filter(|source| source.needs_opening(now))
+                .filter(|source| source.needs_opening(now, &defaults))
                 .map(|source| source.kind)
-                .collect();
-            (running.wanted.clone(), kinds)
+                .collect()
         };
         if kinds.is_empty() {
             return;
@@ -466,13 +485,10 @@ fn open(wanted: &Wanted, kind: Kind, now: Instant) -> Source {
 
 /// The id of the device the system would give a source left to it
 fn default_device(kind: Kind) -> Option<String> {
+    let host = cpal::default_host();
     match kind {
-        Kind::Microphone => recorder::devices()
-            .microphones
-            .into_iter()
-            .find(|choice| choice.suggested)
-            .map(|choice| choice.id),
-        Kind::Computer => cpal::default_host()
+        Kind::Microphone => recorder::suggested_microphone_id(&host),
+        Kind::Computer => host
             .default_output_device()
             .and_then(|device| cpal::traits::DeviceTrait::id(&device).ok())
             .map(|id| id.to_string()),

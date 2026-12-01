@@ -524,8 +524,28 @@ fn computer(host: &cpal::Host, output: cpal::Device) -> Result<Input, String> {
 }
 
 fn suggested_microphone(host: &cpal::Host) -> Option<cpal::Device> {
-    let found = devices().microphones.into_iter().find(|choice| choice.suggested)?;
-    found.id.parse().ok().and_then(|id| host.device_by_id(&id))
+    suggested_microphone_id(host)?
+        .parse()
+        .ok()
+        .and_then(|id| host.device_by_id(&id))
+}
+
+/// The microphone `suggest` picks. The system's, when it is a voice, is that one: only then are all the devices listed,
+/// which takes a while on Windows.
+pub(super) fn suggested_microphone_id(host: &cpal::Host) -> Option<String> {
+    if let Some(device) = host.default_input_device().filter(|device| !is_tap(device))
+        && let Ok(id) = device.id()
+        && device
+            .description()
+            .is_ok_and(|description| is_a_voice(description.name()))
+    {
+        return Some(id.to_string());
+    }
+    devices()
+        .microphones
+        .into_iter()
+        .find(|choice| choice.suggested)
+        .map(|choice| choice.id)
 }
 
 /// Starts a stream that gives `hearer` what `input` hears
@@ -714,6 +734,32 @@ mod tests {
             "Line (Voicemod Virtual Audio Device)",
             "where the computer plays"
         );
+    }
+
+    #[test]
+    fn the_systems_microphone_is_suggested_whenever_it_is_a_voice() {
+        // As `suggested_microphone_id` takes it without listing the others
+        for names in [
+            [
+                ("Voicemod Virtual Audio Device", false),
+                ("Headset (Logitech G435)", true),
+                ("Microfono (Realtek(R) Audio)", false),
+            ],
+            [
+                ("Microfono (Realtek(R) Audio)", false),
+                ("CABLE Output (VB-Audio Virtual Cable)", false),
+                ("Headset (Logitech G435)", true),
+            ],
+            [
+                ("Headset (Logitech G435)", true),
+                ("Microfono (Realtek(R) Audio)", false),
+                ("BlackHole 2ch", false),
+            ],
+        ] {
+            let mut microphones = choices(&names);
+            suggest(&mut microphones, true);
+            assert_eq!(suggested(&microphones), "Headset (Logitech G435)", "{names:?}");
+        }
     }
 
     fn capture(rate: u32, channels: usize) -> Capture {
