@@ -2,7 +2,7 @@
 //! they follow it to another computer (docs/project.md, section 4).
 
 use crate::display::texts::{ENGLISH, ITALIAN, Texts};
-use crate::knob::KnobSettings;
+use crate::knob::{KnobSettings, PressAction};
 use crate::own_sounds::pad::PadRecordingSettings;
 use crate::own_sounds::quick::QuickRecording;
 use crate::own_sounds::replay::ReplaySettings;
@@ -358,11 +358,20 @@ pub fn read(text: &str) -> Result<Settings, serde_json::Error> {
         let by_mode = serde_json::to_value(ByMode::from_one(one))?;
         fields.insert("pressAgainByMode".into(), by_mode);
     }
+    // A file from 1.5.0 or before
     if let Some(fields) = value.as_object_mut()
         && !fields.contains_key("quickRecording")
     {
         let quick = QuickRecording::from_before(fields.get("replay"), fields.get("padRecording"));
         fields.insert("quickRecording".into(), quick);
+        // A long press left to do nothing opens the wheel, as it does for a new user
+        if let Some(knob) = fields.get_mut("knob").and_then(Value::as_object_mut)
+            && knob
+                .get("longPress")
+                .is_some_and(|action| matches!(PressAction::deserialize(action), Ok(PressAction::Nothing)))
+        {
+            knob.insert("longPress".into(), serde_json::to_value(PressAction::Wheel)?);
+        }
     }
     let mut settings = Settings::deserialize(value)?;
     settings.press_again_by_mode = settings.press_again_by_mode.normalized();
@@ -752,6 +761,35 @@ mod tests {
             QuickSources::Microphone,
             "a shared choice is never read again from the old ones"
         );
+    }
+
+    #[test]
+    fn a_long_press_that_did_nothing_before_opens_the_wheel() {
+        assert_eq!(Settings::default().knob.long_press, PressAction::Wheel);
+        assert_eq!(Settings::default().wheel, WheelSettings::default(), "with its slices");
+        let long_press = |long_press: PressAction, since: bool| {
+            let mut file = serde_json::json!({ "knob": { "longPress": long_press } });
+            if since {
+                file["quickRecording"] = serde_json::to_value(QuickRecording::default()).unwrap();
+            }
+            read(&file.to_string()).unwrap().knob.long_press
+        };
+        assert_eq!(
+            long_press(PressAction::Nothing, false),
+            PressAction::Wheel,
+            "from 1.5.0"
+        );
+        assert_eq!(
+            long_press(PressAction::MuteMic, false),
+            PressAction::MuteMic,
+            "picked then"
+        );
+        assert_eq!(
+            long_press(PressAction::Nothing, true),
+            PressAction::Nothing,
+            "picked since"
+        );
+        assert_eq!(read("{}").unwrap().knob.long_press, PressAction::Wheel);
     }
 
     #[test]

@@ -2501,7 +2501,24 @@ fn the_default_knob_is_todays_knob() {
     let later = now + Duration::from_secs(10);
     knob(&mut controller, true, later);
     knob(&mut controller, false, later + Duration::from_secs(2));
-    assert!(controller.menu.is_some(), "a long hold, let go, is a tap");
+    assert!(controller.wheel.is_some(), "a long hold, let go, opens the wheel");
+    assert!(controller.menu.is_none());
+}
+
+#[test]
+fn a_long_hold_is_a_tap_while_the_long_press_does_nothing() {
+    let (mut controller, now) = ready(three_soundboards());
+    with_knob(
+        &mut controller,
+        KnobSettings {
+            long_press: PressAction::Nothing,
+            ..KnobSettings::default()
+        },
+    );
+    knob(&mut controller, true, now);
+    knob(&mut controller, false, now + Duration::from_secs(2));
+    assert!(controller.menu.is_some());
+    assert!(controller.wheel.is_none());
 }
 
 #[test]
