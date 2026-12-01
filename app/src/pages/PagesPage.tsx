@@ -31,7 +31,7 @@ import { useDismiss } from "../dismiss";
 import { Slider } from "../controls";
 import { ColourPicker, RenameField } from "../editing";
 import { useHistory, useUndoKeys } from "../history";
-import { type Macro, useMacros } from "../macros";
+import { emptyMacro, type Macro, type MacroForPad, useMacros } from "../macros";
 import { MiniBoard } from "../MiniBoard";
 import { PadPicture } from "../PadPicture";
 import { type KindMode, type Outcomes, type PlaybackMode, typeChoice, usePressOutcomes } from "../pressAgain";
@@ -184,8 +184,9 @@ function look(pad: CustomPad, lookup: Lookup, texts: Texts): Look {
 interface PagesProps {
   /** The board as the app drives it: it shows the page open here */
   view: BoardView | null;
-  /** The page to open first, if the user has it */
+  /** The page to open first, if the user has it, and its pad to select */
   open: string | null;
+  openPad: number | null;
   shownPages: ShownPages;
   /** As set on the Drezimo page */
   pressAgainByMode: PressAgainByMode;
@@ -193,7 +194,8 @@ interface PagesProps {
   singleStop: boolean;
   /** The sound previewed, while it plays, and whether Voicemod is there to play one */
   preview: Preview;
-  onOpenMacros: () => void;
+  /** A new macro was made for a pad: the Macros editor opens on it */
+  onMakeMacro: (made: MacroForPad) => void;
 }
 
 export interface Preview {
@@ -202,18 +204,18 @@ export interface Preview {
 }
 
 export function PagesPage(props: PagesProps) {
-  const { view, open, shownPages, pressAgainByMode, singleStop, onOpenMacros } = props;
+  const { view, open, shownPages, pressAgainByMode, singleStop, onMakeMacro } = props;
   const texts = useTexts();
   const [pages, savePages, saveError] = useCustomPages();
   const library = useLibrary();
   const outcomes = usePressOutcomes(singleStop);
   const [current, setCurrent] = useState(open);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState(props.openPad);
   const [picking, setPicking] = useState<PickerStart | null>(null);
   const [startingFrom, setStartingFrom] = useState(false);
   // A pad being dragged: the space below the page becomes a bin for it
   const [dragging, setDragging] = useState<number | null>(null);
-  const [macros] = useMacros();
+  const [macros, saveMacros, , flushMacros] = useMacros();
   const lookup = useLookup(library, pages ?? [], macros ?? [], shownPages, texts);
   const shownId = pages?.find((page) => page.id === current)?.id ?? pages?.[0]?.id ?? null;
   useBoardFollows(view, shownId);
@@ -340,6 +342,14 @@ export function PagesPage(props: PagesProps) {
     setSelected((shown) => (shown === pad ? null : page.compact && shown !== null && shown > pad ? shown - 1 : shown));
   };
 
+  // A new macro for the pad, saved before the Macros editor opens on it
+  const makeMacro = (pad: number) => {
+    if (!macros) return;
+    const made = emptyMacro(texts.macroNumber(macros.length + 1));
+    saveMacros([...macros, made]);
+    flushMacros().then(() => onMakeMacro({ macro: made.id, page: page.id, pad }));
+  };
+
   // Two pads change places; on a page without gaps the pad goes in there instead, the others making room
   const move = (from: number, to: number) => {
     if (from === to) return;
@@ -454,7 +464,7 @@ export function PagesPage(props: PagesProps) {
           lookup={lookup}
           macros={macros ?? []}
           preview={props.preview}
-          onOpenMacros={onOpenMacros}
+          onMakeMacro={() => makeMacro(picking.pad)}
           onPlace={place}
           onClose={() => setPicking(null)}
         />

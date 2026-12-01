@@ -13,7 +13,7 @@ import {
 } from "../customPages";
 import { useTexts } from "../i18n";
 import { CheckIcon, CloseIcon, LockIcon, PlayIcon, PlusIcon, SearchIcon, StopIcon } from "../icons";
-import { type Macro, macroLength, stepsOf } from "../macros";
+import { type Macro, macroLength, MAX_MACROS, stepsOf } from "../macros";
 import { PadPicture } from "../PadPicture";
 import { SearchSelect } from "../SearchSelect";
 import type { ShownPages } from "../settings";
@@ -113,18 +113,20 @@ interface PickerProps {
   lookup: Lookup;
   macros: Macro[];
   preview: Preview;
-  onOpenMacros: () => void;
+  onMakeMacro: () => void;
   onPlace: (pad: number, contents: CustomPad[]) => void;
   onClose: () => void;
 }
 
 export function Picker(props: PickerProps) {
-  const { page, start, library, shownPages, lookup, macros, preview, onOpenMacros, onPlace, onClose } = props;
+  const { page, start, library, shownPages, lookup, macros, preview, onMakeMacro, onPlace, onClose } = props;
   const texts = useTexts();
   const [tab, setTab] = useState<Tab>(start.tab);
   const [chosen, setChosen] = useState<string[]>(start.chosen);
   const [query, setQuery] = useState("");
   const [soundboard, setSoundboard] = useState("");
+  // A macro on its way, made once
+  const [making, setMaking] = useState(false);
   const current = page.pads[start.pad];
   const soundboards = useMemo(() => shownSoundboards(library, shownPages), [library, shownPages]);
   // A preview started here stops with the picker, as a looping one would play on
@@ -369,7 +371,16 @@ export function Picker(props: PickerProps) {
               );
             })}
             {tab === "macros" && (
-              <button type="button" className="choice create" onClick={onOpenMacros}>
+              <button
+                type="button"
+                className="choice create"
+                disabled={macros.length >= MAX_MACROS || making}
+                title={macros.length >= MAX_MACROS ? texts.tooManyMacros : undefined}
+                onClick={() => {
+                  setMaking(true);
+                  onMakeMacro();
+                }}
+              >
                 <span className="picture">
                   <PlusIcon />
                 </span>

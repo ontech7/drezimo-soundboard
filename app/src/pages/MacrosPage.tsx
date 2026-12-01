@@ -9,6 +9,7 @@ import {
   MACRO_COLOUR,
   type PageTarget,
   pageTargets,
+  placedOn,
   type Rgb,
   rgb,
   shortened,
@@ -26,6 +27,7 @@ import { type Texts, useTexts } from "../i18n";
 import {
   BackgroundIcon,
   ClockIcon,
+  CloseIcon,
   DotsIcon,
   GoToIcon,
   HearMeIcon,
@@ -44,7 +46,9 @@ import {
 } from "../icons";
 import {
   clipLength,
+  emptyMacro,
   type Macro,
+  type MacroForPad,
   MAX_CLIPS,
   MAX_MACROS,
   MAX_STEPS,
@@ -175,14 +179,19 @@ interface Props {
   shownPages: ShownPages;
   guide: boolean;
   onGuideClose: () => void;
+  /** A macro just made from the pad picker, shown first, and the pad it can be put on */
+  forPad: MacroForPad | null;
+  /** Put on that pad: it goes back to the Pages editor */
+  onPlaced: (page: string, pad: number) => void;
+  onForget: () => void;
 }
 
-export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
+export function MacrosPage({ status, shownPages, guide, onGuideClose, forPad, onPlaced, onForget }: Props) {
   const texts = useTexts();
   const [macros, save, saveError, flush] = useMacros();
-  const [pages, savePages] = useCustomPages();
+  const [pages, savePages, , flushPages] = useCustomPages();
   const library = useLibrary();
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useState(forPad?.macro ?? null);
   // One clip or action, or several with Shift+click
   const [selection, setSelection] = useState<Item[]>([]);
   // The macro's time lines before and after its changes, for undo and redo, until another macro is shown
@@ -213,18 +222,10 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
 
   if (!macros) return <>{guideDialog}</>;
 
-  const blank = (): Macro => ({
-    id: newMacroId(),
-    name: texts.macroNumber(macros.length + 1),
-    colour: null,
-    again: "stop",
-    repeat: 1,
-    restore: true,
-    steps: [],
-  });
+  const blank = () => emptyMacro(texts.macroNumber(macros.length + 1));
   const add = (item: Macro) => {
     save([...macros, item]);
-    setCurrent(macros.length);
+    setCurrent(item.id);
     setSelection([]);
     setCursor(0);
   };
@@ -250,7 +251,10 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
     );
   }
 
-  const index = Math.min(current, macros.length - 1);
+  const index = Math.max(
+    0,
+    macros.findIndex((macro) => macro.id === current)
+  );
   const item = macros[index];
   const saveMacro = (next: Macro) => save(macros.map((other, i) => (i === index ? next : other)));
   const timeline = timelineOf(item, library);
@@ -271,6 +275,18 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   const only = selection.length === 1 ? selection[0] : null;
   const selectedClip = only?.kind === "clip" ? timeline.clips[only.index] : undefined;
   const selectedAction = only?.kind === "action" ? timeline.actions[only.index] : undefined;
+
+  // Only on the macro made for the pad
+  const forPage = forPad?.macro === item.id ? pages?.find((page) => page.id === forPad.page) : undefined;
+  const putThere = () => {
+    if (!forPad || !forPage || !pages) return;
+    // As the pad picker puts it there: the pad keeps the colour picked for it
+    const before = forPage.pads[forPad.pad];
+    const placed = placedOn(forPage, forPad.pad, { kind: "macro", id: item.id, label: "", colour: before?.colour ?? null });
+    savePages(pages.map((page) => (page.id === forPage.id ? placed.page : page)));
+    // Saved before the Pages editor reads them
+    Promise.all([flush(), flushPages()]).then(() => onPlaced(forPage.id, placed.at));
+  };
 
   const places = (pages ?? []).flatMap((page) =>
     page.pads.flatMap((pad, i) => (pad?.kind === "macro" && pad.id === item.id ? [`${page.name} ${i + 1}`] : []))
@@ -300,12 +316,29 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
     <>
       {guideDialog}
       {saveError && <p className="note">{texts.macrosSaveFailed(saveError)}</p>}
+      {forPad && forPage && (
+        <div className="notice warning">
+          <span className="dot" />
+          <p>
+            <strong>{texts.macroFor(forPage.name, forPad.pad + 1)}</strong>
+            <span className="muted">{texts.macroForText}</span>
+          </p>
+          <div className="notice-actions">
+            <button type="button" className="button" onClick={putThere}>
+              {texts.putItThere}
+            </button>
+            <button type="button" className="icon-button small" aria-label={texts.close} title={texts.close} onClick={onForget}>
+              <CloseIcon />
+            </button>
+          </div>
+        </div>
+      )}
       <section className="card macro-editor" aria-label={item.name}>
         <MacroTabs
           macros={macros}
           index={index}
           onSelect={(i) => {
-            setCurrent(i);
+            setCurrent(macros[i].id);
             setSelection([]);
             setCursor(0);
           }}
@@ -314,11 +347,11 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
           onDuplicate={() => {
             const copy = { ...item, id: newMacroId(), name: shortened(texts.copyOf(item.name), MAX_NAME) };
             save([...macros.slice(0, index + 1), copy, ...macros.slice(index + 1)]);
-            setCurrent(index + 1);
+            setCurrent(copy.id);
           }}
           onDelete={() => {
             save(macros.filter((_, i) => i !== index));
-            setCurrent(Math.max(0, index - 1));
+            setCurrent(macros[Math.max(0, index - 1)].id);
             setSelection([]);
           }}
         />

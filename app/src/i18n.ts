@@ -824,6 +824,9 @@ const ENGLISH = {
   usedOn: (count: number, places: string) =>
     count === 0 ? "Not on a pad yet" : `On ${count === 1 ? "1 pad" : `${count} pads`}: ${places}`,
   putOnAPad: "Put on a pad",
+  macroFor: (page: string, pad: number) => `For ${page}, pad ${pad}`,
+  macroForText: "Make it, then put it on that pad from here.",
+  putItThere: "Put it there",
   macroPlacer: {
     text: "Pick a page of yours and a pad: a free one, or one whose place it takes.",
     noPages: "You have no pages of your own yet: Drezimo makes one for your macros.",
@@ -2307,6 +2310,9 @@ const ITALIAN: Texts = {
   tooManyMacros: "Al massimo 100 macro",
   usedOn: (count, places) => (count === 0 ? "Non è ancora su un pad" : `Su ${count} pad: ${places}`),
   putOnAPad: "Metti su un pad",
+  macroFor: (page, pad) => `Per ${page}, pad ${pad}`,
+  macroForText: "Creala, poi mettila su quel pad da qui.",
+  putItThere: "Mettila lì",
   macroPlacer: {
     text: "Scegli una tua pagina e un pad: uno libero, o uno di cui prende il posto.",
     noPages: "Non hai ancora pagine tue: Drezimo ne crea una per le tue macro.",
