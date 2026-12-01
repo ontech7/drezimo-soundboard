@@ -29,6 +29,8 @@ export interface OwnSound {
   outdated: boolean;
   /** Sent once Voicemod opens */
   pending: boolean;
+  /** The pad it goes on once Voicemod has it: a page's id and a pad from 0 */
+  place?: { page: string; pad: number };
   origin: "recorded" | "replay" | "pad";
   /** Made without the editor, as a replay, and not opened in it since */
   fresh: boolean;

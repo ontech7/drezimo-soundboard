@@ -25,7 +25,7 @@ impl Default for PadRecordingSettings {
     }
 }
 
-/// Where a sound recorded on a pad goes once Voicemod has it
+/// Where a sound goes once Voicemod has it: recorded on a pad, or put on one in the window while Voicemod was closed
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Place {
@@ -187,20 +187,22 @@ async fn save(app: &AppHandle, place: Place, frames: Option<Vec<Frame>>) -> PadO
     }
 }
 
-/// Once in Voicemod, a sound recorded on a pad goes on it, or on the page's first empty pad if it was filled meanwhile
-pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name: &str, colour: Option<[u8; 3]>) {
+/// Once in Voicemod, a sound goes on its pad, or on the page's first empty pad if it was filled meanwhile: the pad it
+/// went on, if any
+pub(super) fn put_on_pad(
+    app: &AppHandle,
+    place: &Place,
+    voicemod_id: &str,
+    name: &str,
+    colour: Option<[u8; 3]>,
+) -> Option<u8> {
     let mut pages = app.state::<CustomPagesState>().get();
-    let Some(page) = pages.iter_mut().find(|page| page.id == place.page) else {
-        return;
-    };
+    let page = pages.iter_mut().find(|page| page.id == place.page)?;
     let wanted = usize::from(place.pad);
     let free = if page.pads.get(wanted).is_some_and(Option::is_none) {
         wanted
     } else {
-        let Some(free) = page.pads.iter().position(Option::is_none) else {
-            return;
-        };
-        free
+        page.pads.iter().position(Option::is_none)?
     };
     page.pads[free] = Some(CustomPad {
         content: Content::Sound {
@@ -214,6 +216,7 @@ pub(super) fn put_on_pad(app: &AppHandle, place: &Place, voicemod_id: &str, name
         volume: None,
     });
     let _ = crate::custom_pages::apply(app, pages);
+    pad_of(app, &place.page, voicemod_id)
 }
 
 /// The pad of a page that plays a sound: a page kept without gaps may have moved it up

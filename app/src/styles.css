@@ -5874,6 +5874,13 @@ button.wheel-label {
   outline-offset: -2px;
 }
 
+/* Taken, for a sound that waits for Voicemod: it only goes on a free pad */
+.placer-pad:disabled {
+  outline: none;
+  cursor: default;
+  opacity: 0.45;
+}
+
 .placer-pad.empty .icon {
   width: 16px;
   height: 16px;
@@ -6419,6 +6426,13 @@ button.wheel-label {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--raised);
+}
+
+/* Several files imported: why one was not, under its name */
+.import-failed small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .pack-dialog .dialog-body > .check-row:last-child {

@@ -9,18 +9,22 @@ import { Dialog } from "./PadPicker";
 interface Props {
   /** What goes on the pad, as the title calls it */
   name: string;
-  pad: CustomPad;
+  /** None for a sound still waiting for Voicemod: then only a free pad, kept for when it is there */
+  pad: CustomPad | null;
   pages: CustomPage[];
   /** The pages with it on its pad, and where it went */
   onPlace: (pages: CustomPage[], page: string, pad: number) => void;
+  /** Waiting for Voicemod: the free pad it goes on once there, and the pages to save first when one was made for it */
+  onWait?: (page: CustomPage, pad: number, made: CustomPage[] | null) => void;
   onClose: () => void;
 }
 
-/** Puts a sound in Voicemod, or a macro, on a pad of the user's own pages */
-export function PadPlacer({ name, pad, pages, onPlace, onClose }: Props) {
+/** Puts a sound in Voicemod, or a macro, on a pad of the user's own pages; a sound waiting for Voicemod, on a free pad
+ * once there */
+export function PadPlacer({ name, pad, pages, onPlace, onWait, onClose }: Props) {
   const all = useTexts();
   // A macro is no sound: its own words where they would say so
-  const texts = pad.kind === "macro" ? { ...all.sounds.picker, ...all.macroPlacer } : all.sounds.picker;
+  const texts = pad?.kind === "macro" ? { ...all.sounds.picker, ...all.macroPlacer } : all.sounds.picker;
   const [macros] = useMacros();
   const [pageId, setPageId] = useState(pages[0]?.id ?? "");
   const page = pages.find((one) => one.id === pageId) ?? pages[0];
@@ -33,6 +37,11 @@ export function PadPlacer({ name, pad, pages, onPlace, onClose }: Props) {
   };
 
   const placeAt = (index: number) => {
+    // A page without gaps takes it on its first free pad
+    if (!pad) {
+      onWait?.(page, page.compact ? page.pads.indexOf(null) : index, null);
+      return;
+    }
     const placed = placedOn(page, index, pad);
     onPlace(
       pages.map((one) => (one.id === page.id ? placed.page : one)),
@@ -42,7 +51,13 @@ export function PadPlacer({ name, pad, pages, onPlace, onClose }: Props) {
   };
 
   return (
-    <Dialog label={texts.title(name)} title={texts.title(name)} subtitle={texts.text} className="placer" onClose={onClose}>
+    <Dialog
+      label={texts.title(name)}
+      title={texts.title(name)}
+      subtitle={pad ? texts.text : all.sounds.picker.waitText}
+      className="placer"
+      onClose={onClose}
+    >
       <div className="dialog-body">
         {page ? (
           <>
@@ -62,13 +77,16 @@ export function PadPlacer({ name, pad, pages, onPlace, onClose }: Props) {
               {Array.from({ length: PAD_COUNT }, (_, i) => {
                 const current = page.pads[i];
                 const currentName = current ? nameOf(current) : "";
+                let label = texts.free(i + 1);
+                if (current) label = pad ? texts.replace(i + 1, currentName) : all.sounds.picker.used(i + 1, currentName);
                 return (
                   <button
                     key={i}
                     type="button"
                     className={current ? "pad placer-pad used" : "pad placer-pad empty"}
-                    title={current ? texts.replace(i + 1, currentName) : texts.free(i + 1)}
-                    aria-label={current ? texts.replace(i + 1, currentName) : texts.free(i + 1)}
+                    title={label}
+                    aria-label={label}
+                    disabled={!pad && !!current}
                     onClick={() => placeAt(i)}
                   >
                     {current ? <span>{currentName}</span> : <PlusIcon />}
@@ -86,8 +104,12 @@ export function PadPlacer({ name, pad, pages, onPlace, onClose }: Props) {
               data-autofocus
               onClick={() => {
                 const made = emptyPage(texts.pageName);
-                made.pads[0] = pad;
-                onPlace([made], made.name, 0);
+                if (pad) {
+                  made.pads[0] = pad;
+                  onPlace([made], made.name, 0);
+                } else {
+                  onWait?.(made, 0, [made]);
+                }
               }}
             >
               {texts.makePage}
