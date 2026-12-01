@@ -566,6 +566,8 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose, forPad, on
           onPlace={(next) => {
             savePages(next);
             setPlacing(false);
+            // Placed: the pad it was made for would get a second copy
+            if (forPad?.macro === item.id) onForget();
           }}
           onClose={() => setPlacing(false)}
         />
