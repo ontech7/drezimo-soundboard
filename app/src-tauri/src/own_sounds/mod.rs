@@ -22,7 +22,7 @@ use recorder::{Devices, Kind, Recorder, Source};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -417,10 +417,7 @@ pub struct Imported {
 pub async fn import_sound_file(app: AppHandle, path: String) -> Result<Imported, String> {
     blocking(move || {
         let path = PathBuf::from(path);
-        let file = fs::File::open(&path).map_err(|error| crate::errors::in_english(&error))?;
-        let extension = path.extension().and_then(|extension| extension.to_str());
-        let decoded = import::decode(Box::new(file), extension).map_err(String::from)?;
-        keep_imported(&app, decoded, &path)
+        keep_imported(&app, decode_file(&path)?, &path)
     })
     .await?
 }
@@ -428,45 +425,88 @@ pub async fn import_sound_file(app: AppHandle, path: String) -> Result<Imported,
 /// A file dropped on the window, its bytes as the body and its name in the `name` header
 #[tauri::command]
 pub async fn import_sound_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Imported, String> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(import::UNSUPPORTED.into());
-    };
-    let bytes = bytes.clone();
-    let name = request
-        .headers()
-        .get("name")
-        .and_then(|name| name.to_str().ok())
-        .map(percent_decoded)
-        .unwrap_or_default();
+    let (bytes, path) = dropped(&request)?;
+    blocking(move || keep_imported(&app, decode_dropped(bytes, &path)?, &path)).await?
+}
+
+/// One of several files picked at once, straight into the list as a new sound, trimmed to where it is heard and not
+/// sent; `untitled` names it if its file has no name. Whether only its first minutes were kept.
+#[tauri::command]
+pub async fn add_sound_file(app: AppHandle, path: String, untitled: String) -> Result<bool, String> {
     blocking(move || {
-        let path = PathBuf::from(name);
-        let extension = path.extension().and_then(|extension| extension.to_str());
-        let decoded = import::decode(Box::new(std::io::Cursor::new(bytes)), extension).map_err(String::from)?;
-        keep_imported(&app, decoded, &path)
+        let path = PathBuf::from(path);
+        add_imported(&app, decode_file(&path)?, &path, untitled)
     })
     .await?
 }
 
-fn keep_imported(app: &AppHandle, decoded: import::Decoded, path: &std::path::Path) -> Result<Imported, String> {
-    let path_to = file(app, None)?;
-    if let Some(folder) = path_to.parent() {
-        fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
-    }
-    fs::write(&path_to, audio::wav(&decoded.frames)).map_err(|error| crate::errors::in_english(&error))?;
-    forget_open(app);
-    let name = path
-        .file_stem()
+/// As `add_sound_file`, for a file dropped: sent as to `import_sound_data`, with `untitled` in a header too
+#[tauri::command]
+pub async fn add_sound_data(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<bool, String> {
+    let (bytes, path) = dropped(&request)?;
+    let untitled = header(&request, "untitled");
+    blocking(move || add_imported(&app, decode_dropped(bytes, &path)?, &path, untitled)).await?
+}
+
+fn decode_file(path: &Path) -> Result<import::Decoded, String> {
+    let file = fs::File::open(path).map_err(|error| crate::errors::in_english(&error))?;
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    import::decode(Box::new(file), extension).map_err(String::from)
+}
+
+/// A file dropped: its bytes, and its name as a path
+fn dropped(request: &tauri::ipc::Request<'_>) -> Result<(Vec<u8>, PathBuf), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(import::UNSUPPORTED.into());
+    };
+    Ok((bytes.clone(), PathBuf::from(header(request, "name"))))
+}
+
+fn decode_dropped(bytes: Vec<u8>, path: &Path) -> Result<import::Decoded, String> {
+    let extension = path.extension().and_then(|extension| extension.to_str());
+    import::decode(Box::new(std::io::Cursor::new(bytes)), extension).map_err(String::from)
+}
+
+fn keep_imported(app: &AppHandle, decoded: import::Decoded, path: &Path) -> Result<Imported, String> {
+    Ok(Imported {
+        seconds: keep_recording(app, &decoded.frames)?,
+        name: name_of(path),
+        cut_short: decoded.cut_short,
+    })
+}
+
+fn add_imported(app: &AppHandle, decoded: import::Decoded, path: &Path, untitled: String) -> Result<bool, String> {
+    let (start, end) = audio::loud_span(&decoded.frames).ok_or(import::SILENT)?;
+    let cut = Cut {
+        start,
+        end,
+        fade: true,
+        even: true,
+    };
+    let name = Some(name_of(path)).filter(|name| !name.is_empty()).unwrap_or(untitled);
+    add_sound(app, &decoded.frames, name, cut, Origin::Recorded)?;
+    Ok(decoded.cut_short)
+}
+
+/// A file's name without its extension, as long as a sound's can be
+fn name_of(path: &Path) -> String {
+    path.file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default()
         .trim()
         .chars()
         .take(MAX_NAME)
-        .collect();
-    Ok(Imported {
-        seconds: audio::seconds(&decoded.frames),
-        name,
-        cut_short: decoded.cut_short,
-    })
+        .collect()
+}
+
+/// A header the window sent, as `encodeURIComponent` writes it
+fn header(request: &tauri::ipc::Request<'_>, name: &str) -> String {
+    request
+        .headers()
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(percent_decoded)
+        .unwrap_or_default()
 }
 
 /// The window sends a file's name as `encodeURIComponent` does, headers being ASCII

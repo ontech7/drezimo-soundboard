@@ -83,6 +83,23 @@ interface Imported {
   cutShort: boolean;
 }
 
+/** A file picked, by its path, or dropped */
+type Source = string | File;
+
+function nameOf(source: Source): string {
+  return typeof source === "string" ? (source.split(/[\\/]/).pop() ?? source) : source.name;
+}
+
+/** Several files imported at once */
+interface ImportReport {
+  added: number;
+  failed: { name: string; reason: string }[];
+  /** Of which only the first minutes were kept */
+  cutShort: string[];
+  /** One among them, opened once the report is read */
+  pack: Source | null;
+}
+
 export type SoundsTab = "sounds" | "quick";
 const TABS: SoundsTab[] = ["sounds", "quick"];
 
@@ -112,6 +129,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  // Several files, one after the other
+  const [progress, setProgress] = useState<{ at: number; count: number } | null>(null);
+  const [report, setReport] = useState<ImportReport | null>(null);
   const [dropping, setDropping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [pack, setPack] = useState<PackSummary | null>(null);
@@ -185,41 +205,90 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       name: imported.name || texts.importer.untitled,
       imported: { cutShort: imported.cutShort },
     });
-  const notOpened = (reason: unknown) =>
-    setToast(texts.importer.reasons[String(reason)] ?? texts.packs.reasons[String(reason)] ?? texts.importer.reasons.damaged);
+  const reasonOf = (reason: unknown) =>
+    texts.importer.reasons[String(reason)] ?? texts.packs.reasons[String(reason)] ?? texts.importer.reasons.damaged;
+  const notOpened = (reason: unknown) => setToast(reasonOf(reason));
 
-  // A sound or video opens in the editor; a pack of sounds says what it adds
+  const openPack = (source: Source) =>
+    (typeof source === "string"
+      ? invoke<PackSummary>("open_pack_file", { path: source })
+      : source.arrayBuffer().then((buffer) => invoke<PackSummary>("open_pack_data", new Uint8Array(buffer)))
+    ).then(setPack);
+
+  // In the editor, as the latest recording
+  const openSound = (source: Source) =>
+    (typeof source === "string"
+      ? invoke<Imported>("import_sound_file", { path: source })
+      : source.arrayBuffer().then((buffer) =>
+          invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
+            headers: { name: encodeURIComponent(source.name) },
+          })
+        )
+    ).then(opened);
+
+  // Straight into the list: whether only its first minutes were kept
+  const addSound = (source: Source) =>
+    typeof source === "string"
+      ? invoke<boolean>("add_sound_file", { path: source, untitled: texts.importer.untitled })
+      : source.arrayBuffer().then((buffer) =>
+          invoke<boolean>("add_sound_data", new Uint8Array(buffer), {
+            headers: { name: encodeURIComponent(source.name), untitled: encodeURIComponent(texts.importer.untitled) },
+          })
+        );
+
+  // One file opens in the editor, or says what its pack adds. Several go into the list one after the other, and a pack
+  // among them opens after
+  const importAll = async (sources: Source[]) => {
+    const tooBig = (source: Source) => typeof source !== "string" && source.size > MAX_DROPPED;
+    setImporting(true);
+    if (sources.length === 1) {
+      const [source] = sources;
+      if (tooBig(source)) setToast(texts.importer.tooBig);
+      else await (isPack(nameOf(source)) ? openPack(source) : openSound(source)).catch(notOpened);
+      setImporting(false);
+      return;
+    }
+    const [pack, ...morePacks] = sources.filter((source) => isPack(nameOf(source)));
+    const outcome: ImportReport = {
+      added: 0,
+      failed: morePacks.map((source) => ({ name: nameOf(source), reason: texts.importer.reasons.onePack })),
+      cutShort: [],
+      pack: null,
+    };
+    const files = sources.filter((source) => !isPack(nameOf(source)));
+    for (const [index, source] of files.entries()) {
+      setProgress({ at: index + 1, count: files.length });
+      const name = nameOf(source);
+      if (tooBig(source)) {
+        outcome.failed.push({ name, reason: texts.importer.tooBig });
+        continue;
+      }
+      try {
+        if (await addSound(source)) outcome.cutShort.push(name);
+        outcome.added++;
+      } catch (reason) {
+        outcome.failed.push({ name, reason: reasonOf(reason) });
+      }
+    }
+    setProgress(null);
+    setImporting(false);
+    if (pack && tooBig(pack)) outcome.failed.push({ name: nameOf(pack), reason: texts.importer.tooBig });
+    else if (pack) outcome.pack = pack;
+    if (outcome.failed.length > 0 || outcome.cutShort.length > 0) {
+      setReport(outcome);
+      return;
+    }
+    if (outcome.added > 0) setToast(texts.importer.imported(outcome.added));
+    if (outcome.pack) openPack(outcome.pack).catch(notOpened);
+  };
+
   const importFile = async () => {
-    const path = await open({
-      multiple: false,
+    const paths = await open({
+      multiple: true,
       directory: false,
       filters: [{ name: texts.importer.files, extensions: [...IMPORTED, PACK_EXTENSION] }],
     });
-    if (typeof path !== "string") return;
-    setImporting(true);
-    const reading = isPack(path)
-      ? invoke<PackSummary>("open_pack_file", { path }).then(setPack)
-      : invoke<Imported>("import_sound_file", { path }).then(opened);
-    reading.catch(notOpened).finally(() => setImporting(false));
-  };
-
-  const importDropped = (file: File) => {
-    if (file.size > MAX_DROPPED) {
-      setToast(texts.importer.tooBig);
-      return;
-    }
-    setImporting(true);
-    file
-      .arrayBuffer()
-      .then((buffer) =>
-        isPack(file.name)
-          ? invoke<PackSummary>("open_pack_data", new Uint8Array(buffer)).then(setPack)
-          : invoke<Imported>("import_sound_data", new Uint8Array(buffer), {
-              headers: { name: encodeURIComponent(file.name) },
-            }).then(opened)
-      )
-      .catch(notOpened)
-      .finally(() => setImporting(false));
+    if (paths && paths.length > 0) importAll(paths);
   };
 
   // Files from outside, dropped anywhere on the page but its dialogs; the window turns any other drop away
@@ -241,8 +310,8 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       event.preventDefault();
       event.stopPropagation();
       setDropping(false);
-      const file = event.dataTransfer.files[0];
-      if (file && !importing) importDropped(file);
+      const files = Array.from(event.dataTransfer.files);
+      if (files.length > 0 && !importing) importAll(files);
     },
   };
 
@@ -305,6 +374,10 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
     </ul>
   );
 
+  let importLabel = texts.importer.button;
+  if (progress) importLabel = texts.importer.progress(progress.at, progress.count);
+  else if (importing) importLabel = texts.importer.opening;
+
   const tools = (
     <>
       {sounds && sounds.length > 0 && (
@@ -314,7 +387,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       )}
       <button type="button" className="button secondary with-icon" disabled={importing} onClick={importFile}>
         <ImportIcon />
-        {importing ? texts.importer.opening : texts.importer.button}
+        {importLabel}
       </button>
       <button type="button" className="button with-icon" onClick={() => setView({ kind: "record" })}>
         <PlusIcon />
@@ -411,6 +484,15 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           onDone={(count) => {
             setExporting(false);
             setToast(count === null ? texts.packs.notExported : texts.packs.exported(count));
+          }}
+        />
+      )}
+      {report && (
+        <ImportReportDialog
+          report={report}
+          onClose={() => {
+            setReport(null);
+            if (report.pack) openPack(report.pack).catch(notOpened);
           }}
         />
       )}
@@ -754,6 +836,43 @@ function PadPlacer({ sound, pages, onPlace, onWait, onClose }: PlacerProps) {
         <p />
         <button type="button" className="button secondary" onClick={onClose}>
           {texts.later}
+        </button>
+      </footer>
+    </Dialog>
+  );
+}
+
+/** Which of several files were imported, which not and why */
+function ImportReportDialog({ report, onClose }: { report: ImportReport; onClose: () => void }) {
+  const texts = useTexts().sounds.importer.report;
+  return (
+    <Dialog
+      label={texts.title(report.added)}
+      title={texts.title(report.added)}
+      subtitle={report.added > 0 ? texts.text : undefined}
+      className="compact pack-dialog"
+      onClose={onClose}
+    >
+      <div className="dialog-body">
+        {report.failed.length > 0 && (
+          <>
+            <p>{texts.failed}</p>
+            <ul className="pack-names import-failed">
+              {report.failed.map(({ name, reason }, i) => (
+                <li key={i}>
+                  {name}
+                  <small>{reason}</small>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {report.cutShort.length > 0 && <p className="muted">{texts.cutShort(report.cutShort.join(", "))}</p>}
+      </div>
+      <footer>
+        <p />
+        <button type="button" className="button" data-autofocus onClick={onClose}>
+          {texts.close}
         </button>
       </footer>
     </Dialog>
