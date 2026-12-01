@@ -1428,7 +1428,7 @@ const ENGLISH = {
       },
       {
         title: "Your pages",
-        text: "Make pages of your own and put a sound, a voice, an action or a macro on each pad, with its label, its colour and the sound's mode in Voicemod. A pad also works the computer: a shortcut, a program or a link, a ready text, a random sound or the roulette. Drag a pad below the page to clear it. Pick a pad: ▶ on its corner plays it as the pad would.",
+        text: `Make pages of your own and put a sound, a voice, an action or a macro on each pad, with its label, its colour and the sound's mode in Voicemod. A pad also works the computer: a shortcut, a program or a link, a ready text, a random sound or the roulette. Drag a pad below the page to clear it, ${MAC ? "⌘Z" : "Ctrl+Z"} brings it back. Pick a pad: ▶ on its corner plays it as the pad would.`,
       },
       {
         title: "Your own sounds",
@@ -1451,7 +1451,7 @@ const ENGLISH = {
       { title: "Display", text: "The page, the last sound and Voicemod's state." },
       {
         title: "Knob",
-        text: "Turn it to change page, tap it for the list. Hold it and press a pad to read its name. What each gesture does can be changed on the Drezimo page.",
+        text: "Turn it to change page, tap it for the list, a long press opens the action wheel. Hold it and press a pad to read its name. What each gesture does can be changed on the Drezimo page.",
       },
       { title: "Function keys", text: "Previous and next page, Stop, Mute me, Voice and Hear me." },
       { title: "36 pads", text: "Sounds, voices, actions and macros: the colour tells what they do and what is happening." },
@@ -2923,7 +2923,7 @@ const ITALIAN: Texts = {
       },
       {
         title: "Le tue pagine",
-        text: "Crea pagine tue e metti su ogni pad un suono, una voce, un'azione o una macro, con etichetta, colore e modalità del suono in Voicemod. Un pad comanda anche il computer: una scorciatoia, un programma o un link, un testo pronto, un suono a caso o la roulette. Trascina un pad sotto la pagina per svuotarlo. Scegli un pad: ▶ nel suo angolo lo suona come farebbe il pad.",
+        text: `Crea pagine tue e metti su ogni pad un suono, una voce, un'azione o una macro, con etichetta, colore e modalità del suono in Voicemod. Un pad comanda anche il computer: una scorciatoia, un programma o un link, un testo pronto, un suono a caso o la roulette. Trascina un pad sotto la pagina per svuotarlo, ${MAC ? "⌘Z" : "Ctrl+Z"} lo riporta. Scegli un pad: ▶ nel suo angolo lo suona come farebbe il pad.`,
       },
       {
         title: "I tuoi suoni",
@@ -2946,7 +2946,7 @@ const ITALIAN: Texts = {
       { title: "Display", text: "La pagina, l'ultimo suono e lo stato di Voicemod." },
       {
         title: "Manopola",
-        text: "Ruota per cambiare pagina, tocca per l'elenco. Tienila premuta e premi un pad per leggerne il nome. Cosa fa ogni gesto si cambia nella pagina Drezimo.",
+        text: "Ruota per cambiare pagina, tocca per l'elenco, una pressione lunga apre la ruota delle azioni. Tienila premuta e premi un pad per leggerne il nome. Cosa fa ogni gesto si cambia nella pagina Drezimo.",
       },
       { title: "Tasti funzione", text: "Pagina precedente e successiva, Stop, Muto, Voce e Senti." },
       { title: "36 pad", text: "Suoni, voci, azioni e macro: il colore dice cosa fanno e cosa sta succedendo." },
