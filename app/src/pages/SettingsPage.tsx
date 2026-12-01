@@ -5,7 +5,7 @@ import { Row, Section, Segmented, Toggle } from "../controls";
 import { type Texts, useTexts } from "../i18n";
 import { type Language, type SettingsView, saveSettings } from "../settings";
 import { newsOfLine } from "../news/changelog";
-import type { Status } from "../status";
+import type { FirmwareUpdate, Status } from "../status";
 import { type UpdateState, useUpdateState } from "../updates";
 import { Tabs } from "../Tabs";
 import { TrophiesTab, WrappedTab } from "../wrapped/WrappedSettings";
@@ -15,6 +15,7 @@ export const SETTINGS_TABS: SettingsTab[] = ["general", "advanced", "trophies"];
 
 interface About {
   version: string;
+  /** The firmware the app gives Drezimo */
   firmware: string;
 }
 
@@ -78,6 +79,12 @@ function UpdateRow({ update }: { update: PublishedUpdateState }) {
   );
 }
 
+/** Under Drezimo's firmware: the update the app is giving it, or one that did not go through */
+function firmwareNote(texts: Texts, update: FirmwareUpdate | null, firmware: string): string | undefined {
+  if (!update) return undefined;
+  return update.state === "failed" ? texts.boardFirmwareFailed(firmware) : texts.boardFirmwareUpdating(update.to);
+}
+
 export function languages(texts: Texts): { value: Language; label: string }[] {
   return [
     { value: "system", label: texts.system },
@@ -123,6 +130,7 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
   const [loginFailed, setLoginFailed] = useState(false);
   const [about, setAbout] = useState<About>();
   const update = useUpdateState();
+  const { board } = status;
 
   useEffect(() => {
     invoke<boolean | null>("start_at_login").then(setStartAtLogin);
@@ -190,8 +198,11 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
               </button>
             </Row>
           )}
-          <Row label={texts.boardFirmware}>
-            <span className="value">{about.firmware}</span>
+          <Row label={texts.boardFirmware} text={firmwareNote(texts, status.firmwareUpdate, about.firmware)}>
+            <span className="value">{board.state === "connected" ? board.firmware : "—"}</span>
+          </Row>
+          <Row label={texts.voicemodVersion}>
+            <span className="value">{status.voicemodVersion ?? "—"}</span>
           </Row>
           <Row label={texts.voicemodLicense}>
             <span className="value">{status.license ? texts.license(status.license) : "—"}</span>
