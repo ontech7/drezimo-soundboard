@@ -208,6 +208,8 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose, forPad, on
   const targets = useMemo(() => pageTargets(pages ?? [], library, shownPages, texts), [pages, library, shownPages, texts]);
   // Not while the guide is open: its time line has its own, and the macro under it is out of sight
   const undoKeys = useUndoKeys();
+  // Until a macro is shown: once the last one is deleted, its changes are not to be undone
+  undoKeys.current = null;
 
   // The time line draws each sound as long as it is
   useEffect(() => readSoundLengths(), []);
