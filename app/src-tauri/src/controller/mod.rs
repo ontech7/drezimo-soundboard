@@ -1235,7 +1235,8 @@ impl Controller {
         self.roulette = None;
         let current = if first_soundboards {
             self.resume.take()
-        } else if self.soundboards_loaded {
+        } else if self.soundboards_loaded || self.voicemod_down() {
+            // Without Voicemod, one of the user's own pages
             self.page_id(self.page)
         } else {
             // The voices came first: the first page until the soundboards come

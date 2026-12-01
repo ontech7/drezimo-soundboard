@@ -4640,6 +4640,33 @@ fn without_voicemod_the_pads_that_need_none_still_work() {
 }
 
 #[test]
+fn without_voicemod_a_change_in_the_window_keeps_the_page_shown() {
+    let (mut controller, now) = ready(three_soundboards());
+    let one = own_page("one", vec![custom_pad(action(Action::GameRoom))]);
+    let two = own_page("two", vec![custom_pad(action(Action::GameRoom))]);
+    controller.set_custom_pages(vec![one.clone(), two.clone()]);
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
+    controller.go_to_page(1);
+    assert_eq!(controller.page().unwrap().name, "TWO");
+
+    controller.set_texts(&ENGLISH);
+    assert_eq!(controller.page().unwrap().name, "TWO", "a setting saved");
+    controller.set_custom_pages(vec![one, two]);
+    assert_eq!(controller.page().unwrap().name, "TWO", "the pages saved");
+    controller.set_shown_pages(ShownPages {
+        voices: false,
+        ..ShownPages::default()
+    });
+    assert_eq!(controller.page().unwrap().name, "TWO", "Voicemod's pages picked");
+    controller.set_macros(Vec::new());
+    assert_eq!(controller.page().unwrap().name, "TWO", "the macros saved");
+
+    controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Connected), now);
+    controller.voicemod_event(VoicemodEvent::Soundboards(three_soundboards()), now);
+    assert_eq!(controller.page().unwrap().name, "TWO", "nor once Voicemod is back");
+}
+
+#[test]
 fn without_voicemod_and_no_pages_of_ones_own_everything_blinks_red() {
     let (mut controller, now) = ready(three_soundboards());
     controller.voicemod_event(VoicemodEvent::Status(VoicemodStatus::Unreachable), now);
