@@ -303,7 +303,8 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
   };
   undoKeys.current = undoable;
   const running = status.runningMacro?.id === item.id ? status.runningMacro : null;
-  const playable = status.voicemod.state === "connected" && timeline.clips.length + timeline.actions.length > 0;
+  const voicemodOn = status.voicemod.state === "connected";
+  const playable = voicemodOn && timeline.clips.length + timeline.actions.length > 0;
   const only = selection.length === 1 ? selection[0] : null;
   const selectedClip = only?.kind === "clip" ? timeline.clips[only.index] : undefined;
   const selectedAction = only?.kind === "action" ? timeline.actions[only.index] : undefined;
@@ -369,10 +370,12 @@ export function MacrosPage({ status, shownPages, guide, onGuideClose }: Props) {
             onAnimation={(animation) => saveMacro({ ...item, animation })}
           />
           <p className="muted used">{texts.usedOn(places.length, places.join(", "))}</p>
+          {!running && !voicemodOn && <p className="muted try-needs">{texts.tryNeedsVoicemod}</p>}
           <button
             type="button"
             className={running ? "button" : "button outline"}
             disabled={!running && !playable}
+            title={!running && !voicemodOn ? texts.tryNeedsVoicemod : undefined}
             // The latest change saved first, so Try runs what is shown
             onClick={() => (running ? stopMacro() : flush().then(() => tryMacro(item.id)))}
           >

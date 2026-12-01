@@ -120,6 +120,7 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
   };
   // Undefined until known; null where the app cannot change it
   const [startAtLogin, setStartAtLogin] = useState<boolean | null>();
+  const [loginFailed, setLoginFailed] = useState(false);
   const [about, setAbout] = useState<About>();
   const update = useUpdateState();
 
@@ -129,10 +130,14 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
   }, []);
 
   const changeStartAtLogin = (enabled: boolean) => {
+    setLoginFailed(false);
     invoke("set_start_at_login", { enabled })
       .catch((error) => console.error("cannot change the login item", error))
       .then(() => invoke<boolean | null>("start_at_login"))
-      .then(setStartAtLogin);
+      .then((now) => {
+        setStartAtLogin(now);
+        setLoginFailed(now !== enabled);
+      });
   };
 
   return (
@@ -151,6 +156,7 @@ export function SettingsPage({ settings, status, onTour, onNews, onStyleFound, o
             <Row
               label={texts.startAtLogin}
               text={startAtLogin === null ? texts.onlyInstalled : texts.startAtLoginText}
+              note={loginFailed ? texts.startAtLoginFailed : undefined}
               disabled={startAtLogin === null}
             >
               <Toggle

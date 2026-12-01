@@ -399,6 +399,7 @@ const ENGLISH = {
   startAtLogin: MAC ? "Start with macOS" : "Start with Windows",
   startAtLoginText: MAC ? "In the menu bar, without the window." : "In the notification area, without the window.",
   onlyInstalled: "Only in the installed app.",
+  startAtLoginFailed: "It could not be changed: try again.",
   about: "About",
   version: "Version",
   boardFirmware: "Drezimo firmware",
@@ -752,6 +753,7 @@ const ENGLISH = {
   modeInVoicemodHint:
     "What Voicemod does when the sound is pressed while it plays. Changed in Voicemod too, on every soundboard that has the sound.",
   modeNeedsBridge: "Voicemod's bridge was not found: change it in Voicemod",
+  modeNotChanged: "The mode did not change: Voicemod is closed or refused it.",
   modeNames: {
     PlayRestart: "Starts over",
     PlayOverlap: "Overlapping copies",
@@ -819,6 +821,7 @@ const ENGLISH = {
   usedOn: (count: number, places: string) =>
     count === 0 ? "Not on a pad yet" : `On ${count === 1 ? "1 pad" : `${count} pads`}: ${places}`,
   tryMacro: "Try",
+  tryNeedsVoicemod: "Trying it needs Voicemod open.",
   stopMacro: "Stop",
   estimatedLength: "Estimated length",
   stepOf: (number: number, count: number) => `Step ${number} of ${count}`,
@@ -1868,6 +1871,7 @@ const ITALIAN: Texts = {
     ? "Nella barra dei menu, senza aprire la finestra."
     : "Nell'area di notifica, senza aprire la finestra.",
   onlyInstalled: "Solo nell'app installata.",
+  startAtLoginFailed: "Non si è potuto cambiare: riprova.",
   about: "Informazioni",
   version: "Versione",
   boardFirmware: "Firmware di Drezimo",
@@ -2221,6 +2225,7 @@ const ITALIAN: Texts = {
   modeInVoicemodHint:
     "Cosa fa Voicemod se premi il suono mentre suona. Cambia anche in Voicemod, su tutte le soundboard che hanno il suono.",
   modeNeedsBridge: "Il bridge di Voicemod non è stato trovato: cambiala in Voicemod",
+  modeNotChanged: "La modalità non è cambiata: Voicemod è chiuso o l'ha rifiutata.",
   modeNames: {
     PlayRestart: "Riparte da capo",
     PlayOverlap: "Copie sovrapposte",
@@ -2286,6 +2291,7 @@ const ITALIAN: Texts = {
   tooManyMacros: "Al massimo 100 macro",
   usedOn: (count, places) => (count === 0 ? "Non è ancora su un pad" : `Su ${count} pad: ${places}`),
   tryMacro: "Prova",
+  tryNeedsVoicemod: "Per provarla serve Voicemod aperto.",
   stopMacro: "Ferma",
   estimatedLength: "Durata stimata",
   stepOf: (number, count) => `Passo ${number} di ${count}`,

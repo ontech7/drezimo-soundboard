@@ -17,6 +17,8 @@ export function Section({ title, text, children }: { title?: string; text?: stri
 interface RowProps {
   label: string;
   text?: string;
+  /** Something that went wrong, in red under the text */
+  note?: string;
   disabled?: boolean;
   /** A ▶ beside the name, showing how the row's choice works */
   onExplain?: () => void;
@@ -47,6 +49,11 @@ export function Row(props: RowProps) {
           )}
         </p>
         {props.text && <p className="muted">{props.text}</p>}
+        {props.note && (
+          <p className="recorder-note failed" role="alert">
+            {props.note}
+          </p>
+        )}
       </div>
       {props.children && <div className="row-control">{props.children}</div>}
     </div>
