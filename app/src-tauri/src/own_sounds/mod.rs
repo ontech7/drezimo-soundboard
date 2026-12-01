@@ -969,6 +969,22 @@ pub async fn delete_own_sound(app: AppHandle, id: String, from_voicemod: bool) -
     Ok(())
 }
 
+/// The pad a sound not in Voicemod yet goes on once there. One that got there meanwhile goes on it now: the pad it went
+/// on, none while it waits.
+#[tauri::command]
+pub fn set_own_sound_place(app: AppHandle, id: String, place: pad::Place) -> Result<Option<u8>, String> {
+    let mut there = None;
+    change(&app, |sounds| {
+        if let Some(sound) = sounds.iter_mut().find(|sound| sound.id == id) {
+            match &sound.voicemod {
+                Some(copy) => there = Some((copy.id.clone(), sound.name.clone(), sound.colour)),
+                None => sound.place = Some(place.clone()),
+            }
+        }
+    })?;
+    Ok(there.and_then(|(copy, name, colour)| pad::put_on_pad(&app, &place, &copy, &name, colour)))
+}
+
 #[tauri::command]
 pub fn set_own_sound_colour(app: AppHandle, id: String, colour: Option<[u8; 3]>) -> Result<(), String> {
     let before = app.state::<OwnSoundsState>().get(&id);

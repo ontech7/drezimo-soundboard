@@ -205,9 +205,8 @@ export function shortened(text: string, max: number): string {
 const PAGES_STORE = { event: "custom-pages", read: "custom_pages", write: "set_custom_pages", argument: "pages" };
 
 /** The user's pages, saved a moment after the last change, and why the last save failed, if it did */
-export function useCustomPages(): [CustomPage[] | null, (pages: CustomPage[]) => void, string | null] {
-  const [pages, save, error] = useSaved<CustomPage>(PAGES_STORE);
-  return [pages, save, error];
+export function useCustomPages(): [CustomPage[] | null, (pages: CustomPage[]) => void, string | null, () => Promise<void>] {
+  return useSaved<CustomPage>(PAGES_STORE);
 }
 
 export function useLibrary(): Library | null {

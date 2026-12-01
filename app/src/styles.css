@@ -5789,6 +5789,13 @@ button.wheel-label {
   outline-offset: -2px;
 }
 
+/* Taken, for a sound that waits for Voicemod: it only goes on a free pad */
+.placer-pad:disabled {
+  outline: none;
+  cursor: default;
+  opacity: 0.45;
+}
+
 .placer-pad.empty .icon {
   width: 16px;
   height: 16px;

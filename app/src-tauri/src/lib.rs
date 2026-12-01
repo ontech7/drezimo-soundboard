@@ -151,6 +151,7 @@ pub fn run() {
             own_sounds::import_sound_file,
             own_sounds::import_sound_data,
             own_sounds::loud_span_of,
+            own_sounds::set_own_sound_place,
             own_sounds::set_own_sound_colour,
             own_sounds::set_own_sound_picture,
             own_sounds::export_pack,

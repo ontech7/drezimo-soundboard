@@ -105,9 +105,9 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
   const sounds = useOwnSounds();
   const settings = useSettings();
   const library = useLibrary();
-  const [pages, savePages] = useCustomPages();
+  const [pages, savePages, , savePagesNow] = useCustomPages();
   const [placing, setPlacing] = useState<string | null>(null);
-  // Just saved for Voicemod: once it is there, the pad picker opens, or a toast says so
+  // Just saved for Voicemod: once it is there, or waits for it, the pad picker opens, or a toast says so
   const [waiting, setWaiting] = useState<{ id: string; onPad: boolean } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -168,7 +168,8 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
       setWaiting(null);
     } else if (sound.pending) {
       setWaiting(null);
-      setToast(texts.toasts.pending);
+      if (waiting.onPad) setPlacing(sound.id);
+      else setToast(texts.toasts.pending);
     } else if (sound.voicemod && !sound.outdated) {
       setWaiting(null);
       if (waiting.onPad) setPlacing(sound.id);
@@ -278,7 +279,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
     );
   }
 
-  const placingSound = sounds?.find((sound) => sound.id === placing && sound.voicemod);
+  const placingSound = sounds?.find((sound) => sound.id === placing);
   const deletingSound = sounds?.find((sound) => sound.id === deleting);
   const mine = sounds?.filter((sound) => sound.origin !== "replay") ?? null;
   const replays = sounds?.filter((sound) => sound.origin === "replay") ?? null;
@@ -373,6 +374,20 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
             savePages(next);
             setPlacing(null);
             setToast(texts.toasts.placed(page, pad + 1));
+          }}
+          onWait={async (page, pad, made) => {
+            setPlacing(null);
+            if (made) {
+              savePages(made);
+              await savePagesNow();
+            }
+            invoke<number | null>("set_own_sound_place", { id: placingSound.id, place: { page: page.id, pad } })
+              .then((placed) =>
+                setToast(
+                  placed === null ? texts.toasts.placeLater(page.name, pad + 1) : texts.toasts.placed(page.name, placed + 1)
+                )
+              )
+              .catch((reason) => console.error("cannot keep the sound's pad", reason));
           }}
           onClose={() => setPlacing(null)}
         />
@@ -469,6 +484,8 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
   const inVoicemod = stillInVoicemod(sound, library);
   const state = stateOf(sound, inVoicemod);
   const place = inVoicemod && sound.voicemod ? placeOf(pages, sound.voicemod.id) : null;
+  // Kept for when Voicemod has it
+  const waitsFor = sound.place && pages.find((page) => page.id === sound.place?.page);
 
   // Again when its size changes, or it shows empty
   useEffect(() => {
@@ -523,8 +540,10 @@ function SoundRow({ sound, library, pages, onEdit, onPlace, onDelete, onExported
         {texts.update}
       </button>
     );
-  } else if (state === "voicemod") {
-    const placeText = place ? texts.onPage(place.page, place.pad) : texts.onPad;
+  } else if (state === "voicemod" || state === "pending") {
+    let placeText = texts.onPad;
+    if (place) placeText = texts.onPage(place.page, place.pad);
+    else if (waitsFor) placeText = texts.goesOn(waitsFor.name, sound.place!.pad + 1);
     action = (
       <button type="button" className="button secondary" title={placeText} onClick={onPlace}>
         {placeText}
@@ -629,18 +648,30 @@ interface PlacerProps {
   pages: CustomPage[];
   /** The pages with the sound on its pad, and where it went */
   onPlace: (pages: CustomPage[], page: string, pad: number) => void;
+  /** Not in Voicemod yet: the free pad it goes on once there, and the pages to save first when one was made for it */
+  onWait: (page: CustomPage, pad: number, made: CustomPage[] | null) => void;
   onClose: () => void;
 }
 
-/** Puts a sound in Voicemod on a pad of the user's own pages */
-function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
+/** Puts a sound in Voicemod on a pad of the user's own pages; one waiting for Voicemod, on a free pad once there */
+function PadPlacer({ sound, pages, onPlace, onWait, onClose }: PlacerProps) {
   const texts = useTexts().sounds.picker;
   const [pageId, setPageId] = useState(pages[0]?.id ?? "");
   const page = pages.find((one) => one.id === pageId) ?? pages[0];
-  const pad = { kind: "sound" as const, id: sound.voicemod!.id, name: sound.name, label: "", colour: sound.colour };
+  const pad = sound.voicemod && {
+    kind: "sound" as const,
+    id: sound.voicemod.id,
+    name: sound.name,
+    label: "",
+    colour: sound.colour,
+  };
 
   // A page without gaps takes it on its first free pad
   const placeAt = (index: number) => {
+    if (!pad) {
+      onWait(page, page.compact ? page.pads.indexOf(null) : index, null);
+      return;
+    }
     const placed = page.pads.map((old, i) => (i === index ? pad : old));
     const pads = page.compact ? closedUp(placed) : placed;
     onPlace(
@@ -654,7 +685,7 @@ function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
     <Dialog
       label={texts.title(sound.name)}
       title={texts.title(sound.name)}
-      subtitle={texts.text}
+      subtitle={pad ? texts.text : texts.waitText}
       className="placer"
       onClose={onClose}
     >
@@ -679,13 +710,16 @@ function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
                 const currentName = current
                   ? current.label || ("name" in current && current.name) || (current.kind === "action" ? "•" : "")
                   : "";
+                let label = texts.free(i + 1);
+                if (current) label = pad ? texts.replace(i + 1, currentName || "") : texts.used(i + 1, currentName || "");
                 return (
                   <button
                     key={i}
                     type="button"
                     className={current ? "pad placer-pad used" : "pad placer-pad empty"}
-                    title={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
-                    aria-label={current ? texts.replace(i + 1, currentName || "") : texts.free(i + 1)}
+                    title={label}
+                    aria-label={label}
+                    disabled={!pad && !!current}
                     onClick={() => placeAt(i)}
                   >
                     {current ? <span>{currentName}</span> : <PlusIcon />}
@@ -703,8 +737,12 @@ function PadPlacer({ sound, pages, onPlace, onClose }: PlacerProps) {
               data-autofocus
               onClick={() => {
                 const made = emptyPage(texts.pageName);
-                made.pads[0] = pad;
-                onPlace([made], made.name, 0);
+                if (pad) {
+                  made.pads[0] = pad;
+                  onPlace([made], made.name, 0);
+                } else {
+                  onWait(made, 0, [made]);
+                }
               }}
             >
               {texts.makePage}
