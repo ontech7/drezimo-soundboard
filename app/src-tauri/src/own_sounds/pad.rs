@@ -134,11 +134,16 @@ pub fn cancel(app: &AppHandle) {
     app.state::<OwnSoundsState>().pad.send(Job::Cancel);
 }
 
-/// The hold's recording as a sound on `place`
-pub async fn finish(app: &AppHandle, place: Place) -> PadOutcome {
+/// The hold's recording as a sound on `place`. The recorder is asked for it at once, in the order the board's loop
+/// asks: a hold that starts right after does not overtake it.
+pub fn finish(app: &AppHandle, place: Place) -> impl Future<Output = PadOutcome> + use<> {
     let (answer, answered) = oneshot::channel();
     app.state::<OwnSoundsState>().pad.send(Job::Finish(answer));
-    let frames = answered.await.ok().flatten();
+    let app = app.clone();
+    async move { save(&app, place, answered.await.ok().flatten()).await }
+}
+
+async fn save(app: &AppHandle, place: Place, frames: Option<Vec<Frame>>) -> PadOutcome {
     let Some(frames) = frames.filter(|frames| !frames.is_empty()) else {
         crate::errors::log("a recording on a pad has nothing: its sources did not start");
         return PadOutcome::Failed;

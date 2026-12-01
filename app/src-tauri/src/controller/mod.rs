@@ -309,8 +309,8 @@ pub struct Controller {
     /// Empty pads of the user's own pages record while held
     record_on_pads: bool,
     pad_hold: Option<pad_recording::PadHold>,
-    /// The pad whose recording is being saved, on its page
-    pad_saving: Option<(String, u8)>,
+    /// The pads whose recordings are being saved, on their pages: one let go while another still uploads
+    pad_saving: Vec<(String, u8)>,
     /// What the PC screen tells for a moment, as a replay saved, and until when
     notice: Option<(Notice, Instant)>,
     /// When `update` has something to do without any input
@@ -394,7 +394,7 @@ impl Default for Controller {
             replay_on: false,
             record_on_pads: false,
             pad_hold: None,
-            pad_saving: None,
+            pad_saving: Vec::new(),
             notice: None,
             next_update: None,
             outputs: Vec::new(),
@@ -958,7 +958,7 @@ impl Controller {
 
         if let Some(Pad::Macro { id, .. }) = self.pad_at(pad).cloned() {
             self.held.insert(pad, None);
-            if self.voicemod == VoicemodStatus::Connected {
+            if self.voicemod == VoicemodStatus::Connected || self.works_offline(pad) {
                 let running_before = self.running.as_ref().is_some_and(|running| running.item.id == id);
                 self.press_macro(&id, now);
                 if !running_before && self.running.as_ref().is_some_and(|running| running.item.id == id) {
@@ -1235,7 +1235,8 @@ impl Controller {
         self.roulette = None;
         let current = if first_soundboards {
             self.resume.take()
-        } else if self.soundboards_loaded {
+        } else if self.soundboards_loaded || self.voicemod_down() {
+            // Without Voicemod, one of the user's own pages
             self.page_id(self.page)
         } else {
             // The voices came first: the first page until the soundboards come
@@ -1434,6 +1435,7 @@ impl Controller {
     pub(super) fn works_offline(&self, pad: u8) -> bool {
         match self.pad_at(pad) {
             Some(Pad::Task { task, .. }) => !task.needs_voicemod(),
+            Some(Pad::Macro { id, .. }) => self.macro_works_offline(id),
             Some(Pad::Action { action, page, .. }) => match action {
                 Action::SaveReplay | Action::GameRoom => true,
                 Action::GoToPage => page
