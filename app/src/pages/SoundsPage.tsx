@@ -350,7 +350,7 @@ export function SoundsPage({ status, tab, onTab, view, onView: setView, onRecord
           if (!toVoicemod) setToast(texts.toasts.saved);
           else setWaiting({ id, onPad });
         }}
-        onLeave={(draft) => setView((current) => (current.kind === "edit" && !current.sound ? { ...current, draft } : current))}
+        onDraft={(draft) => setView((current) => (current.kind === "edit" && !current.sound ? { ...current, draft } : current))}
       />
     );
   }
