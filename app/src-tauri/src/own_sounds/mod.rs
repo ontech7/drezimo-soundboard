@@ -237,6 +237,9 @@ fn file(app: &AppHandle, sound: Option<&str>) -> Result<PathBuf, String> {
 }
 
 fn save_list(app: &AppHandle, sounds: &[OwnSound]) -> Result<(), String> {
+    // One at a time: two saves at once would share the file written aside
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let folder = folder(app).ok_or("no data folder")?;
     fs::create_dir_all(&folder).map_err(|error| crate::errors::in_english(&error))?;
     let text = serde_json::to_string_pretty(sounds).map_err(|error| error.to_string())?;

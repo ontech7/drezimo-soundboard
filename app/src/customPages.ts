@@ -85,6 +85,8 @@ export interface Library {
   voices: LibraryItem[];
   /** Whether the board has a Favourites page */
   favourites: boolean;
+  /** Whether it still has one with only the sounds in the licence shown */
+  licensedFavourites: boolean;
 }
 
 export const PAD_COUNT = 36;
@@ -164,7 +166,9 @@ export function pageTargets(pages: CustomPage[], library: Library | null, shown:
   const voices = shown.voices && library?.voices.some((voice) => voice.enabled);
   return [
     ...pages.map((page) => ({ id: page.id, name: page.name })),
-    ...(shown.favourites && library?.favourites ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }] : []),
+    ...(shown.favourites && (shown.onlyLicensed ? library?.licensedFavourites : library?.favourites)
+      ? [{ id: FAVOURITES_ID, name: texts.favouritesPage }]
+      : []),
     ...(voices ? [{ id: VOICES_ID, name: texts.voicesPage }] : []),
     ...shownSoundboards(library, shown)
       .filter((soundboard) => !emptiedByLicence(shown, soundboard))

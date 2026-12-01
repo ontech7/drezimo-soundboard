@@ -199,6 +199,7 @@ function GuideTimeline(props: Props & { start: Start }) {
     soundboards: [{ id: "guide", name: "", custom: false, sounds: SOUNDS.map((id) => sampleSound(id, words.sounds[id])) }],
     voices: [],
     favourites: false,
+    licensedFavourites: false,
   }));
   const [timeline, setTimeline] = useState<Timeline>(() => ({
     clips: start.clips.map((clip) => ({ ...clip, name: words.sounds[clip.id] })),

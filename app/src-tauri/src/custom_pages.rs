@@ -129,6 +129,8 @@ pub struct Library {
     voices: Vec<LibraryItem>,
     /// Whether the board has a Favourites page
     favourites: bool,
+    /// Whether it still has one with only the sounds in the licence shown
+    licensed_favourites: bool,
     /// The sounds' lengths known so far, in seconds
     #[serde(skip)]
     lengths: HashMap<String, f32>,
@@ -174,9 +176,14 @@ impl Library {
     }
 
     pub fn set_soundboards(&mut self, soundboards: &[Soundboard]) {
-        self.favourites = soundboards
-            .iter()
-            .any(|soundboard| soundboard.sounds.iter().any(|sound| sound.favorited));
+        let favourites = || {
+            soundboards
+                .iter()
+                .flat_map(|soundboard| &soundboard.sounds)
+                .filter(|sound| sound.favorited)
+        };
+        self.favourites = favourites().next().is_some();
+        self.licensed_favourites = favourites().any(|sound| sound.enabled);
         self.soundboards = soundboards
             .iter()
             .map(|soundboard| LibrarySoundboard {

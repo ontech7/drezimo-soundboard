@@ -12,6 +12,7 @@ use crate::wheel::WheelSettings;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -335,18 +336,24 @@ pub fn load(app: &AppHandle) -> SettingsState {
 }
 
 fn load_from(path: &Path) -> Settings {
-    let Ok(text) = fs::read_to_string(path) else {
-        return Settings::default();
-    };
-    match read(&text) {
+    // No file is no error: a first start
+    let text =
+        fs::read_to_string(path).map_err(|error| (error.kind() != ErrorKind::NotFound).then(|| error.to_string()));
+    match text.and_then(|text| read(&text).map_err(|error| Some(error.to_string()))) {
         Ok(settings) => settings.checked(),
-        Err(error) => {
-            // Kept aside rather than written over at the next save
+        Err(None) => Settings::default(),
+        Err(Some(error)) => {
             crate::errors::log(format!("unreadable settings, using the defaults: {error}"));
-            let _ = fs::rename(path, path.with_extension("json.unreadable"));
+            set_aside(path);
             Settings::default()
         }
     }
+}
+
+/// Kept rather than written over at the next save, each under its own name so an earlier one stays too
+fn set_aside(path: &Path) {
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let _ = fs::rename(path, path.with_extension(format!("json.{stamp}.unreadable")));
 }
 
 /// A settings file, the choices of older apps included: a single one for every pad before the choice by mode, the
@@ -395,6 +402,9 @@ fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
 }
 
 fn write(path: &Path, settings: &Settings) -> Result<(), String> {
+    // One at a time: two saves at once would share the file written aside
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let folder = path.parent().ok_or("no config folder")?;
     fs::create_dir_all(folder).map_err(|error| crate::errors::in_english(&error))?;
     let text = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
@@ -884,16 +894,17 @@ mod tests {
         let path = folder.join(FILE_NAME);
         fs::write(&path, "{ not quite json").unwrap();
         assert_eq!(load_from(&path), Settings::default());
-        assert_eq!(
-            fs::read_to_string(folder.join("settings.json.unreadable")).unwrap(),
-            "{ not quite json"
-        );
+        let aside = || {
+            fs::read_dir(&folder)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.to_string_lossy().ends_with(".unreadable"))
+                .map(|path| fs::read_to_string(path).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(aside(), ["{ not quite json"]);
         write(&path, &Settings::default()).unwrap();
-        assert_eq!(
-            fs::read_to_string(folder.join("settings.json.unreadable")).unwrap(),
-            "{ not quite json",
-            "still there after a save"
-        );
+        assert_eq!(aside(), ["{ not quite json"], "still there after a save");
         let _ = fs::remove_dir_all(&folder);
     }
 
