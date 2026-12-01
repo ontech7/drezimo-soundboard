@@ -196,7 +196,7 @@ interface PagesProps {
   onOpenMacros: () => void;
 }
 
-interface Preview {
+export interface Preview {
   playing: string | null;
   possible: boolean;
 }
@@ -453,6 +453,7 @@ export function PagesPage(props: PagesProps) {
           shownPages={shownPages}
           lookup={lookup}
           macros={macros ?? []}
+          preview={props.preview}
           onOpenMacros={onOpenMacros}
           onPlace={place}
           onClose={() => setPicking(null)}

@@ -743,6 +743,8 @@ const ENGLISH = {
   previewSoundHint:
     "Plays it as this pad does, at its volume, to hear how it sounds. It goes through Voicemod: in a call, the others hear it too.",
   previewNeedsVoicemod: "The preview needs Voicemod open, with this sound in it.",
+  previewChoiceHint: "Plays it to hear how it sounds. It goes through Voicemod: in a call, the others hear it too.",
+  doubleClickHint: "A double-click puts it on the pad at once",
   padVolume: "Volume on this pad",
   padVolumeVoicemods: "As in Voicemod",
   padVolumeHint:
@@ -2220,6 +2222,8 @@ const ITALIAN: Texts = {
   previewSoundHint:
     "Lo suona come fa questo pad, al suo volume, per sentire com'è. Passa da Voicemod: se sei in chiamata, lo sentono anche gli altri.",
   previewNeedsVoicemod: "Per l'anteprima serve Voicemod aperto, con questo suono.",
+  previewChoiceHint: "Lo suona per sentire com'è. Passa da Voicemod: se sei in chiamata, lo sentono anche gli altri.",
+  doubleClickHint: "Con un doppio clic va subito nel pad",
   padVolume: "Volume su questo pad",
   padVolumeVoicemods: "Come in Voicemod",
   padVolumeHint:

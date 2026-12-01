@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   ACTIONS,
@@ -11,13 +12,13 @@ import {
   shownSoundboards,
 } from "../customPages";
 import { useTexts } from "../i18n";
-import { CheckIcon, CloseIcon, LockIcon, PlusIcon, SearchIcon } from "../icons";
+import { CheckIcon, CloseIcon, LockIcon, PlayIcon, PlusIcon, SearchIcon, StopIcon } from "../icons";
 import { type Macro, macroLength, stepsOf } from "../macros";
 import { PadPicture } from "../PadPicture";
 import { SearchSelect } from "../SearchSelect";
 import type { ShownPages } from "../settings";
 import { newTask, TASKS, type TaskKind } from "../tasks";
-import type { Lookup } from "./PagesPage";
+import type { Lookup, Preview } from "./PagesPage";
 
 export type Tab = "sounds" | "voices" | "actions" | "macros";
 
@@ -49,6 +50,8 @@ interface Choice {
   task?: TaskKind;
   tint?: Rgb;
   locked: boolean;
+  /** A sound's id, to preview it */
+  sound?: string;
 }
 
 /** A modal dialog: Escape and a click beside it close it. */
@@ -109,13 +112,14 @@ interface PickerProps {
   shownPages: ShownPages;
   lookup: Lookup;
   macros: Macro[];
+  preview: Preview;
   onOpenMacros: () => void;
   onPlace: (pad: number, contents: CustomPad[]) => void;
   onClose: () => void;
 }
 
 export function Picker(props: PickerProps) {
-  const { page, start, library, shownPages, lookup, macros, onOpenMacros, onPlace, onClose } = props;
+  const { page, start, library, shownPages, lookup, macros, preview, onOpenMacros, onPlace, onClose } = props;
   const texts = useTexts();
   const [tab, setTab] = useState<Tab>(start.tab);
   const [chosen, setChosen] = useState<string[]>(start.chosen);
@@ -123,6 +127,16 @@ export function Picker(props: PickerProps) {
   const [soundboard, setSoundboard] = useState("");
   const current = page.pads[start.pad];
   const soundboards = useMemo(() => shownSoundboards(library, shownPages), [library, shownPages]);
+  // A preview started here stops with the picker, as a looping one would play on
+  const started = useRef<string | null>(null);
+  const playing = useRef(preview.playing);
+  playing.current = preview.playing;
+  useEffect(
+    () => () => {
+      if (started.current && playing.current === started.current) invoke("stop_preview").catch(() => {});
+    },
+    []
+  );
 
   const choices = useMemo((): Choice[] => {
     const search = query.trim().toLowerCase();
@@ -141,6 +155,7 @@ export function Picker(props: PickerProps) {
                 sub: board.name,
                 picture: sound.picture,
                 locked: !sound.enabled,
+                sound: sound.id,
               }))
           );
         // Across every soundboard, those in the licence first
@@ -295,15 +310,17 @@ export function Picker(props: PickerProps) {
           <div className={tab === "sounds" || tab === "voices" ? "choices" : "choices wide"}>
             {choices.map((choice) => {
               const on = chosen.includes(choice.key);
-              return (
+              const button = (
                 <button
                   key={choice.id}
                   type="button"
                   className={["choice", on ? "on" : "", choice.locked ? "locked" : ""].join(" ")}
                   aria-pressed={on}
                   disabled={choice.locked}
-                  title={choice.locked ? texts.locked : choice.name}
+                  title={choice.locked ? texts.locked : `${choice.name} · ${texts.doubleClickHint}`}
                   onClick={() => toggle(choice.key)}
+                  // The two clicks before it have chosen it and let it go: it goes on the pad alone
+                  onDoubleClick={() => onPlace(start.pad, [content(choice.key)])}
                 >
                   <PadPicture
                     voice={choice.voice}
@@ -324,6 +341,31 @@ export function Picker(props: PickerProps) {
                   )}
                   {choice.locked && <LockIcon />}
                 </button>
+              );
+              const sound = choice.locked ? undefined : choice.sound;
+              if (!sound) return button;
+              const heard = preview.playing === sound;
+              return (
+                <div key={choice.id} className="sound-choice">
+                  {button}
+                  <button
+                    type="button"
+                    className={heard ? "choice-preview playing" : "choice-preview"}
+                    aria-label={`${heard ? texts.stopPreview : texts.previewSound}: ${choice.name}`}
+                    title={
+                      preview.possible ? (heard ? texts.stopPreview : texts.previewChoiceHint) : texts.previewNeedsVoicemod
+                    }
+                    disabled={!preview.possible && !heard}
+                    onClick={() => {
+                      started.current = sound;
+                      (heard ? invoke("stop_preview") : invoke("preview_sound", { id: sound, volume: null })).catch((error) =>
+                        console.error("cannot preview the sound", error)
+                      );
+                    }}
+                  >
+                    {heard ? <StopIcon /> : <PlayIcon />}
+                  </button>
+                </div>
               );
             })}
             {tab === "macros" && (
